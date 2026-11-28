@@ -10,7 +10,7 @@ import { createZip, readZip } from "../zip.js";
 import { toJsonFiles, toMarkdownFiles, importFiles } from "../vault.js";
 import { folderSupported } from "../adapters/folder.js";
 import { LOCATION_TYPES, PUSH_MINUTES, locationTypeConfigured, cloudProvider } from "../adapters/locations.js";
-import { connectGdrive, gdriveName, cleanFolderName } from "../adapters/gdrive.js";
+import { connectGdrive, gdriveName, cleanFolderName, signInGdrivePick, takePendingGdrivePick, gdriveFolderBrowser, gdrivePickedHandle, pathSegment } from "../adapters/gdrive.js";
 import { connectOnedrive, onedriveName } from "../adapters/onedrive.js";
 import { tokenStore, onCloudWarning, takeRedirectNotice } from "../adapters/oauth.js";
 import { openUnlockKeyDialog } from "./security.js";
@@ -433,8 +433,16 @@ export function createVaultUi(ctx) {
       appdata: "Denotation can only see the files it creates. The hidden app folder isn't visible in Drive (Drive settings \u203a Manage apps can delete it)."
     };
     const spaceHint = h("p", { class: "hint cloud-space-hint", "aria-live": "polite" });
+    // Full access: the folder is picked in a browser after sign-in instead of typed here.
+    const folderLabel = h("label", {}, "Workspace folder", folder);
+    const pickHint = h("p", { class: "hint cloud-pick-hint" }, "After you sign in, choose a folder anywhere in My Drive (or create one there).");
+    const roleHint = h("p", { class: "hint" });
     const drawSeg = () => {
       spaceHint.textContent = SPACE_HINT[space];
+      const pick = type === "gdrive" && space === "full";
+      folderLabel.hidden = pick;
+      pickHint.hidden = !pick;
+      roleHint.textContent = `${role === "main" ? "The main location syncs both ways." : "A backup only receives copies."} ${pick ? "Pick the same folder on every device." : "Use the same folder name on every device."}`;
       drawSegButtons();
     };
     const drawSegButtons = () => seg.replaceChildren(...[["drive", "Folder in My Drive"], ["full", "Full access (existing files)"], ["appdata", "Hidden app folder"]].map(([v, text]) => h("button", {
@@ -448,17 +456,19 @@ export function createVaultUi(ctx) {
     drawSeg();
     const nameFor = () => (type === "gdrive" ? gdriveName({ folder: cleanFolderName(folder.value), space }) : onedriveName({ folder: cleanFolderName(folder.value) }));
     const body = h("div", { class: "cloud-add" },
-      h("label", {}, "Workspace folder", folder),
+      folderLabel,
+      type === "gdrive" ? pickHint : null,
       type === "gdrive" ? h("p", { class: "set-label" }, "Where") : null,
       type === "gdrive" ? seg : null,
       type === "gdrive" ? spaceHint : h("p", { class: "hint" }, "Files go to Apps \u203a Denotation in your OneDrive. Denotation can't see your other files."),
-      h("p", { class: "hint" }, `${role === "main" ? "The main location syncs both ways." : "A backup only receives copies."} Use the same folder name on every device.`));
+      roleHint);
     openModal({
       title: `${label} as ${role === "main" ? (mainLoc() ? "new main" : "main") : "backup"}`,
       content: body,
       actions: [
         { label: "Cancel" },
         { label: "Sign in\u2026", class: "primary cloud-signin", run: () => {
+          if (type === "gdrive" && space === "full") return void finishPick(role, signInGdrivePick({ role })); // opens the popup now
           const name = cleanFolderName(folder.value);
           if (!name) throw new Error("Use a folder name of 1\u201360 characters without / \\ : * ? \" < > | # %.");
           if (st().locations.some((l) => l.type === type && l.name === nameFor())) throw new Error(`"${nameFor()}" is already connected.`);
@@ -483,12 +493,16 @@ export function createVaultUi(ctx) {
       await store.flush().catch(() => {});
       return void (type === "gdrive" ? connectGdrive({ ...opts, mode: "redirect" }) : connectOnedrive({ ...opts, mode: "redirect" }));
     }
+    await addCloudHandle(type, role, r.handle);
+  });
+  /** Add a signed-in cloud location; its token is deleted again when adding fails. */
+  const addCloudHandle = async (type, role, handle) => {
     await ctx.flush();
     let added;
     try {
-      added = await store.addLocation(cloudProvider(r.handle), { role });
+      added = await store.addLocation(cloudProvider(handle), { role });
     } catch (e) {
-      await tokenStore().delete(r.handle.tokenKey).catch(() => {});
+      await tokenStore().delete(handle.tokenKey).catch(() => {});
       if (e?.code === "locked") {
         const loc = st().locations.find((l) => l.state === "locked" && l.type === type);
         if (loc && /unlock to sync/.test(loc.error)) return unlockLoc(loc);
@@ -501,7 +515,141 @@ export function createVaultUi(ctx) {
     else if (role === "backup") toast(`Backing up to "${name}".`);
     else if (added.counts?.manual) toast(`"${name}" is the main location. Manual sync: use Pull or Push.`);
     else toast(`Syncing with "${name}"${added.counts?.pulled || added.counts?.pushed ? `: ${added.counts.pulled} loaded, ${added.counts.pushed} saved` : ""}.`);
+  };
+  /** Google Drive full access: after the sign-in (popup, or a redirect when pop-ups are blocked) choose the folder. */
+  const finishPick = (role, started) => run("Add location", async () => {
+    let r;
+    try {
+      r = await started;
+    } catch (e) {
+      if (e?.code === "access_denied") return toast("Sign-in was cancelled.");
+      if (e?.code !== "popup-blocked") throw e;
+      const ok = await confirmDialog("The sign-in window was blocked. Sign in to Google Drive in this tab instead? Denotation reloads when you come back, and then asks for the folder.", { title: "Sign in in this tab", confirmLabel: "Continue", danger: false });
+      if (!ok) return;
+      await ctx.flush();
+      await store.flush().catch(() => {});
+      return void signInGdrivePick({ role, mode: "redirect" });
+    }
+    openFolderBrowser({ tokenKey: r.tokenKey, account: r.account, role });
   });
+  /**
+   * Browse My Drive's folders (full access) and pick the workspace folder, or create one in the folder shown.
+   * Closing it without a pick deletes the sign-in, so nothing is left behind.
+   */
+  const openFolderBrowser = ({ tokenKey, account, role }) => {
+    const forget = () => tokenStore().delete(tokenKey).catch(() => {});
+    let browser;
+    try {
+      browser = gdriveFolderBrowser(tokenKey);
+    } catch (e) {
+      forget();
+      return toast(`Add location failed: ${e.message}`, "error");
+    }
+    const trail = [{ id: "root", name: "My Drive" }];
+    const here = () => trail[trail.length - 1];
+    let folders = [];
+    let next = "";
+    let seq = 0;
+    let chosen = false;
+    const status = h("p", { class: "hint gd-status", role: "status", "aria-live": "polite" });
+    const crumbs = h("nav", { class: "gd-crumbs", "aria-label": "Folder path" });
+    const list = h("ul", { class: "gd-list", "aria-label": "Folders" });
+    const more = h("button", { type: "button", class: "chip-btn gd-more", hidden: true, onClick: () => load(true) }, "More folders…");
+    const body = h("div", { class: "gd-browser" }, crumbs, status, list, more);
+    const draw = () => {
+      crumbs.replaceChildren(...trail.flatMap((c, i) => [
+        i ? h("span", { class: "gd-sep", "aria-hidden": "true" }, "/") : null,
+        i === trail.length - 1
+          ? h("span", { class: "gd-here", "aria-current": "location" }, i ? null : ico("hard-drive"), c.name)
+          : h("button", { type: "button", class: "chip-btn", onClick: () => go(i) }, i ? null : ico("hard-drive"), c.name)
+      ]).filter(Boolean));
+      list.replaceChildren(...folders.map((f) => h("li", {}, h("button", { type: "button", class: "gd-folder", "aria-label": `Open ${f.name}`, onClick: () => openSub(f) }, ico("folder"), h("span", { class: "gd-name" }, f.name), ico("chevron-right")))));
+      more.hidden = !next;
+    };
+    // After the folder shown changes, the clicked button is gone: keep the keyboard focus inside the dialog.
+    const refocus = () => {
+      if (!body.isConnected || body.contains(document.activeElement)) return;
+      (list.querySelector("button") ?? crumbs.querySelector("button"))?.focus();
+    };
+    const load = async (append = false) => {
+      const my = ++seq;
+      const at = here().id;
+      if (!append) {
+        folders = [];
+        next = "";
+        draw();
+      }
+      status.textContent = "Loading folders…";
+      try {
+        const r = await browser.list(at, append ? next : "");
+        if (my !== seq) return; // a newer folder was opened meanwhile
+        folders = append ? [...folders, ...r.folders] : r.folders;
+        next = r.next;
+        status.textContent = folders.length ? `${here().name}: ${plural(folders.length, "folder")}${next ? " (more below)" : ""}` : `${here().name}: no folders here.`;
+        draw();
+        refocus();
+      } catch (e) {
+        if (my === seq) status.textContent = `Couldn't list the folders: ${e?.message ?? e}`;
+      }
+    };
+    const openSub = (f) => {
+      trail.push(f);
+      load();
+    };
+    const go = (i) => {
+      trail.length = i + 1;
+      load();
+    };
+    const newFolder = () => {
+      const at = here();
+      const input = h("input", { type: "text", class: "gd-new-name", value: "Denotation", maxlength: 60, autocomplete: "off", spellcheck: "false" });
+      input.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        input.closest(".modal")?.querySelector(".modal-actions .primary")?.click();
+      });
+      openModal({
+        title: "New folder",
+        content: h("div", {}, h("label", {}, `Folder name (inside ${at.name})`, input)),
+        actions: [
+          { label: "Cancel" },
+          { label: "Create", class: "primary", run: async () => {
+            const name = cleanFolderName(input.value);
+            if (!name) throw new Error("Use a folder name of 1–60 characters without / \\ : * ? \" < > | # %.");
+            const made = await browser.create(name, at.id);
+            if (here() === at && body.isConnected) openSub(made);
+          } }
+        ]
+      });
+      input.focus();
+      input.select();
+    };
+    openModal({
+      title: "Choose the workspace folder",
+      content: body,
+      actions: [
+        { label: "Cancel" },
+        { label: "New folder…", class: "gd-new", run: () => {
+          newFolder();
+          return false;
+        } },
+        { label: "Use this folder", class: "primary gd-use", run: () => {
+          if (trail.length < 2) throw new Error("Open a folder first: My Drive itself can't be the workspace folder.");
+          const cur = here();
+          const handle = gdrivePickedHandle({ tokenKey, account, folderId: cur.id, name: cur.name, path: trail.slice(1).map((c) => pathSegment(c.name)).join("/") });
+          if (!handle) throw new Error("That folder can't be used.");
+          if (st().locations.some((l) => l.type === "gdrive" && l.name === gdriveName(handle))) throw new Error(`"${gdriveName(handle)}" is already connected.`);
+          chosen = true;
+          run("Add location", () => addCloudHandle("gdrive", role, handle));
+        } }
+      ],
+      onClose: () => {
+        seq++;
+        if (!chosen) forget();
+      }
+    });
+    load();
+  };
   const makeMain = (loc) => run("Make main", async () => {
     const ok = await confirmDialog(`Make "${loc.name}" the main location? It syncs both ways from now on${mainLoc() ? ` and "${mainLoc().name}" becomes a backup` : ""}. ${store.mode === "manual" ? "Manual mode: nothing changes until you Pull or Push." : "The first sync keeps the newest version of each item."}`, { title: "Make main", confirmLabel: "Make main", danger: false });
     if (!ok) return;
@@ -649,8 +797,13 @@ export function createVaultUi(ctx) {
     });
     const notice = takeRedirectNotice();
     if (notice) toast(notice.text, notice.kind === "error" ? "error" : "info");
-    const r = await store.init();
-    if (r.needsPermission.length) arm();
+    const pick = takePendingGdrivePick(); // a full-access redirect sign-in: choose its folder once storage is up
+    try {
+      const r = await store.init();
+      if (r.needsPermission.length) arm();
+    } finally {
+      if (pick) openFolderBrowser(pick);
+    }
   }
 
   // ---------- menus ----------

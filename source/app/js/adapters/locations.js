@@ -303,15 +303,23 @@ export function folderProvider(dir) {
 /**
  * True when two cloud handles point at the same folder: same provider, same folder name (case-insensitive, as Drive and
  * OneDrive treat names), same Drive space and the same account (an unknown account on either side counts as the same).
+ * A Google Drive folder picked by id (folderId): the same as another picked folder only with the same id; the same as a
+ * folder named at the top of My Drive only when the picked one is itself top level (its path has no "/") and the names
+ * match. The hidden app folder is never the same as a My Drive folder.
  */
 export function sameCloudFolder(a, b) {
   if (!a || !b || typeof a !== "object" || typeof b !== "object" || !a.cloud || a.cloud !== b.cloud) return false;
-  const name = (h) => String(h.folder ?? "").trim().toLowerCase();
-  if (!name(a) || name(a) !== name(b)) return false;
-  if (a.cloud === "gdrive" && (a.space === "appdata") !== (b.space === "appdata")) return false;
   const ia = a.account?.id;
   const ib = b.account?.id;
-  return !ia || !ib || ia === ib;
+  if (ia && ib && ia !== ib) return false;
+  if (a.cloud === "gdrive" && (a.space === "appdata") !== (b.space === "appdata")) return false;
+  const name = (h) => String(h.folder ?? "").trim().toLowerCase();
+  if (a.cloud === "gdrive" && (a.folderId || b.folderId)) {
+    if (a.folderId && b.folderId) return a.folderId === b.folderId;
+    const picked = a.folderId ? a : b;
+    if (String(picked.path || picked.folder || "").includes("/")) return false; // nested: never the top-level name
+  }
+  return !!name(a) && name(a) === name(b);
 }
 /** A cloud descriptor's provider, or null when `h` isn't one. A damaged descriptor throws. */
 export function cloudProvider(h, deps = {}) {

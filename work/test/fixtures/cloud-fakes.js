@@ -39,14 +39,14 @@ export function fakeDrive({ tokens = ["gtoken"], user = { permissionId: "perm-1"
   const lag = { hideNew: 0, hidden: new Set() }; // search lag: newly created files stay hidden from searches for N searches
   const stats = { search: 0, download: 0, upload: 0, update: 0, delete: 0, trash: 0 };
   const mk = (name, mimeType, parents, content = "") => {
-    const id = `f${++seq}`;
+    const id = `fileid${String(++seq).padStart(6, "0")}`; // Drive-like length (ids are checked against /^[A-Za-z0-9_-]{10,200}$/)
     const t = tick();
     files.set(id, { id, name, mimeType, parents, content, createdTime: t, modifiedTime: t, trashed: false });
     if (lag.hideNew) lag.hidden.add(id);
     return files.get(id);
   };
   const ROOT = "root";
-  const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, modifiedTime: f.modifiedTime, createdTime: f.createdTime, trashed: f.trashed });
+  const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, modifiedTime: f.modifiedTime, createdTime: f.createdTime, trashed: f.trashed, parents: [...(f.parents ?? [])] });
   function search(qs) {
     const name = /name = '((?:\\.|[^'\\])*)'/.exec(qs)?.[1]?.replace(/\\(.)/g, "$1");
     const mime = /mimeType = '((?:\\.|[^'\\])*)'/.exec(qs)?.[1];

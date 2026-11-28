@@ -8,12 +8,15 @@
 //   space "appdata" (scope drive.appdata): the hidden per-app folder, appDataFolder/<folder>/...
 //   space "full"    (scope drive):         My Drive/<folder>/..., same layout as "drive", but files that were already in
 //                    the folder (made by hand, Drive for desktop or other apps) are visible too. The token could reach the
-//                    whole Drive, so the provider confines itself (see "confinement" below).
+//                    whole Drive, so the provider confines itself (see "confinement" below). A full-access location can
+//                    also use a folder picked anywhere in My Drive, by id (handle.folderId; see gdriveFolderBrowser).
 // Confinement (every space): the only ids ever used in a by-id request (download, upload, trash, delete, metadata) are
 // ids this provider found inside the workspace folder tree (the workspace folder, folders listed under it with
 // "'<id>' in parents", files listed under those, and files and folders it created there). Search results are checked
 // against the folder ids they were asked for. Any other id throws before a request is made. The only search without a
 // known parent folder is the workspace-folder lookup itself, which is pinned to the top of My Drive (or the app folder).
+// A picked folder (handle.folderId) is never searched for or created: one metadata GET on that id checks that it is a
+// folder outside the trash, and only then does the id count as known.
 // Drive is id-based and allows several files with the same name in one folder (e.g. two devices creating
 // pages/x.json at the same moment). Paths are resolved by name with a small cache:
 //   - reading picks the most recently modified file of that name;
@@ -26,6 +29,8 @@
 // remembered and merged into listings.
 // The handle (stored in IndexedDB as the location's handle) is plain data:
 //   { cloud: "gdrive", v: 1, tokenKey, folder, space, account: { id, hint } }
+//   Full access with a picked folder adds { folderId, path }: folder is then only the folder's display name, and path a
+//   display path such as "Work/Notes/folder_a" ("/" inside a name is replaced, so no "/" means a top-level folder).
 import { authorize, tokenStore, authedFetch, permissionError, clientId, cloudWarning, MAX_CLOUD_FILE_BYTES, PROVIDERS, onRedirectPurpose, registerLocationFromRedirect, newTokenKey, validTokenKey } from "./oauth.js";
 
 const API = "https://www.googleapis.com/drive/v3";
@@ -45,14 +50,37 @@ export const cleanFolderName = (v) => {
   const s = String(v ?? "").trim();
   return NAME_RE.test(s) && s !== "." && s !== ".." ? s : "";
 };
+export const FOLDER_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
+const MAX_PATH = 300;
+// Display text for a picked folder (Drive allows any name there: "#", ":", long names...): no control characters.
+const displayText = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+/** One folder name as a display-path segment: a "/" inside the name would read as a level, so it becomes "∕". */
+export const pathSegment = (name) => displayText(name, 200).replace(/\//g, "∕") || "Folder";
+/** A display path ("Work/Notes/folder_a"); longer than 300 characters, the start is cut to "…/". */
+export function cleanGdrivePath(v) {
+  const parts = String(v ?? "").split("/").map((x) => displayText(x, 200)).filter(Boolean);
+  let s = parts.join("/");
+  while (s.length > MAX_PATH && parts.length > 1) {
+    parts.shift();
+    s = `…/${parts.join("/")}`;
+  }
+  return s.slice(-MAX_PATH);
+}
 export function sanitizeGdriveHandle(h) {
   if (!h || typeof h !== "object" || h.cloud !== "gdrive" || !validTokenKey(h.tokenKey) || !h.tokenKey.startsWith("tok:google:")) return null;
-  const folder = cleanFolderName(h.folder);
+  const space = gdriveSpace(h.space);
+  const picked = space === "full" && typeof h.folderId === "string" && FOLDER_ID_RE.test(h.folderId);
+  const folder = picked ? displayText(h.folder, 200) || "Folder" : cleanFolderName(h.folder);
   if (!folder) return null;
   const account = h.account && typeof h.account === "object" ? { id: String(h.account.id ?? "").slice(0, 200), hint: String(h.account.hint ?? "").slice(0, 200) } : null;
-  return { cloud: "gdrive", v: 1, tokenKey: h.tokenKey, folder, space: gdriveSpace(h.space), account };
+  const out = { cloud: "gdrive", v: 1, tokenKey: h.tokenKey, folder, space, account };
+  if (picked) {
+    out.folderId = h.folderId;
+    out.path = cleanGdrivePath(h.path) || pathSegment(folder);
+  }
+  return out;
 }
-export const gdriveName = (h) => `Google Drive${h.space === "appdata" ? " (app data)" : h.space === "full" ? " (full access)" : ""}: ${h.folder}`;
+export const gdriveName = (h) => `Google Drive${h.space === "appdata" ? " (app data)" : h.space === "full" ? " (full access)" : ""}: ${(h.space === "full" && h.path) || h.folder}`;
 /** The OAuth scope a space signs in with. */
 export const gdriveScope = (space) => PROVIDERS.google.scopes[gdriveSpace(space)];
 const scopeFor = gdriveScope;
@@ -100,6 +128,41 @@ async function aboutAccount(token, fetchFn) {
     return { id: "", hint: "" };
   }
 }
+/**
+ * Full access with a folder picked after sign-in: sign in from a click (the popup opens synchronously) and store the
+ * token. -> { tokenKey, account, record }. The caller then opens the folder browser (gdriveFolderBrowser) and either
+ * adds the location (gdrivePickedHandle) or deletes the token. mode "redirect": the page leaves; at the next boot the
+ * token is stored and takePendingGdrivePick() hands the pick to the UI.
+ */
+export function signInGdrivePick({ role = "backup", mode = "popup", signal, handles, fetch: fetchFn, win } = {}) {
+  const scope = scopeFor("full");
+  const tokenKey = newTokenKey("google");
+  const purpose = { kind: "pick-gdrive", role, tokenKey };
+  const started = authorize({ provider: "google", mode, scope, wantScope: scope, signal, handles, fetch: fetchFn, win, purpose, prompt: "select_account" });
+  return (async () => {
+    const rec = await started;
+    rec.account = await aboutAccount(rec.accessToken, fetchFn ?? globalThis.fetch);
+    await tokenStore(handles).put(tokenKey, rec);
+    return { tokenKey, account: rec.account, record: rec };
+  })();
+}
+/** The handle for a picked folder: { tokenKey, account, folderId, name, path } -> a full-access handle, or null. */
+export const gdrivePickedHandle = ({ tokenKey, account, folderId, name, path }) => sanitizeGdriveHandle({ cloud: "gdrive", v: 1, tokenKey, folder: name, folderId, path, space: "full", account });
+let pendingPick = null;
+/** After a redirect sign-in for a picked folder: { tokenKey, role, account } once, else null. */
+export function takePendingGdrivePick() {
+  const p = pendingPick;
+  pendingPick = null;
+  return p;
+}
+onRedirectPurpose("pick-gdrive", async (rec, purpose, { handles, fetch: fetchFn }) => {
+  if (!validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:google:")) throw new Error("The sign-in request was damaged.");
+  rec.account = await aboutAccount(rec.accessToken, fetchFn);
+  await tokenStore(handles).put(purpose.tokenKey, rec);
+  pendingPick = { tokenKey: purpose.tokenKey, role: purpose.role === "main" ? "main" : "backup", account: rec.account };
+  return "Signed in to Google Drive. Choose the workspace folder.";
+});
+
 // A full-page sign-in (popup blocked) finishes at the next boot, before the storage code starts.
 onRedirectPurpose("add-gdrive", async (rec, purpose, { handles, fetch: fetchFn }) => {
   const folder = cleanFolderName(purpose.folder);
@@ -202,7 +265,7 @@ export function gdriveProvider(handle, deps = {}) {
   const inParents = (ids) => `(${ids.map((id) => `${q(id)} in parents`).join(" or ")})`;
   async function createFolder(name, parent) {
     // Only inside the tree; the one exception is the workspace folder itself, at the top of My Drive / the app folder.
-    if (!(parent === parentRoot && name === h.folder)) own(parent);
+    if (!(!h.folderId && parent === parentRoot && name === h.folder)) own(parent);
     const made = await json(`${API}/files?fields=${FILE_FIELDS}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parent] }) });
     if (typeof made?.id === "string" && made.id) known.add(made.id);
     return made;
@@ -211,6 +274,18 @@ export function gdriveProvider(handle, deps = {}) {
   /** The workspace folder (created on first use). Several of the same name: the oldest. */
   function root() {
     rootP ??= (async () => {
+      if (h.folderId) {
+        // A picked folder: the one by-id request allowed before the id is known, and it only reads metadata.
+        const res = await http(`${API}/files/${encodeURIComponent(h.folderId)}?fields=id,name,mimeType,trashed`);
+        const gone = () => Object.assign(new Error("The Google Drive folder for this location was deleted or moved to the trash. Remove the location and add it again."), { code: "folder-gone" });
+        if (res.status === 404) throw gone();
+        if (!res.ok) throw Object.assign(new Error(`Google Drive request failed (HTTP ${res.status}).`), { status: res.status });
+        const b = await res.json();
+        if (!b || b.id !== h.folderId || b.trashed) throw gone();
+        if (b.mimeType !== FOLDER_MIME) throw Object.assign(new Error("The Google Drive item for this location isn't a folder. Remove the location and add it again."), { code: "not-folder" });
+        known.add(h.folderId);
+        return h.folderId;
+      }
       const find = async () => oldestFirst(await search(`name = ${q(h.folder)} and mimeType = ${q(FOLDER_MIME)} and ${q(parentRoot)} in parents and trashed = false`));
       const found = await find();
       if (found.length) {
@@ -384,6 +459,66 @@ export function gdriveProvider(handle, deps = {}) {
         if (path.startsWith(prefix) && !rest.includes("/") && !seen.has(rest) && e.mine && now() - e.mine < MINE_MS) seen.set(rest, "file");
       }
       return [...seen].map(([name, kind]) => ({ name, kind }));
+    }
+  };
+}
+
+/**
+ * The folder browser behind "Choose folder…" (full access): lists, inspects and creates folders in My Drive with the
+ * stored token. It only reads folder metadata and creates folders; it never downloads, uploads, changes or trashes
+ * anything. No quiet renewal: an expired sign-in throws a permission error (close the dialog and sign in again).
+ * deps (tests): { fetch, handles, sleep, now }
+ */
+export function gdriveFolderBrowser(tokenKey, deps = {}) {
+  if (!validTokenKey(tokenKey) || !tokenKey.startsWith("tok:google:")) throw new Error("This Google Drive sign-in is damaged.");
+  const fetchFn = deps.fetch ?? ((...a) => globalThis.fetch(...a));
+  const now = deps.now ?? (() => Date.now());
+  const tokens = tokenStore(deps.handles ?? null);
+  const getToken = async (force) => {
+    const t = force ? null : await tokens.get(tokenKey);
+    if (!t || !(t.expiresAt - 30_000 > now())) throw permissionError("The Google Drive sign-in expired. Close this and sign in again.");
+    return t.accessToken;
+  };
+  const http = (url, init = {}) => authedFetch(url, init, { getToken, label: "Google Drive", fetch: fetchFn, sleep: deps.sleep, isRateLimit });
+  const fail = (res) => Object.assign(new Error(`Google Drive request failed (HTTP ${res.status}).`), { status: res.status });
+  const parentOk = (id) => id === "root" || (typeof id === "string" && FOLDER_ID_RE.test(id));
+  const folderOf = (f) => (f && typeof f.id === "string" && FOLDER_ID_RE.test(f.id) && f.mimeType === FOLDER_MIME && !f.trashed ? { id: f.id, name: displayText(f.name, 200) || "Untitled folder" } : null);
+  return {
+    /** One page of the folders directly inside parentId ("root" = My Drive), by name. -> { folders: [{ id, name }], next } */
+    async list(parentId = "root", pageToken = "") {
+      if (!parentOk(parentId)) throw new Error("Unknown Google Drive folder.");
+      const p = new URLSearchParams({ q: `${q(parentId)} in parents and mimeType = ${q(FOLDER_MIME)} and trashed = false`, spaces: "drive", orderBy: "name", fields: "nextPageToken,files(id,name,mimeType,trashed,parents)", pageSize: "200" });
+      if (pageToken) p.set("pageToken", String(pageToken).slice(0, 2000));
+      const res = await http(`${API}/files?${p}`);
+      if (!res.ok) throw fail(res);
+      const b = await res.json();
+      const folders = [];
+      for (const f of b?.files ?? []) {
+        // Drive reports My Drive's real id (not "root") in parents, so only folders under a named id are checked.
+        if (parentId !== "root" && Array.isArray(f?.parents) && !f.parents.includes(parentId)) continue;
+        const x = folderOf(f);
+        if (x) folders.push(x);
+      }
+      return { folders, next: typeof b?.nextPageToken === "string" ? b.nextPageToken : "" };
+    },
+    /** A folder's { id, name }, or null when it is missing, trashed or not a folder. */
+    async meta(id) {
+      if (typeof id !== "string" || !FOLDER_ID_RE.test(id)) return null;
+      const res = await http(`${API}/files/${encodeURIComponent(id)}?fields=id,name,mimeType,trashed`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw fail(res);
+      return folderOf(await res.json());
+    },
+    /** Create a folder (cleanFolderName rules) inside parentId ("root" = My Drive). -> { id, name } */
+    async create(name, parentId = "root") {
+      const clean = cleanFolderName(name);
+      if (!clean) throw new Error("Use a folder name of 1–60 characters without / \\ : * ? \" < > | # %.");
+      if (!parentOk(parentId)) throw new Error("Unknown Google Drive folder.");
+      const res = await http(`${API}/files?fields=id,name,mimeType,trashed`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: clean, mimeType: FOLDER_MIME, parents: [parentId] }) });
+      if (!res.ok) throw fail(res);
+      const made = folderOf(await res.json());
+      if (!made) throw new Error("Google Drive didn't create the folder.");
+      return made;
     }
   };
 }

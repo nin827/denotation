@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../source/app/js/config.js";
-import { gdriveProvider, sanitizeGdriveHandle, cleanFolderName, gdriveName, gdriveScope, connectGdrive } from "../../source/app/js/adapters/gdrive.js";
-import { onCloudWarning, MAX_CLOUD_FILE_BYTES, tokenRecord } from "../../source/app/js/adapters/oauth.js";
+import { gdriveProvider, sanitizeGdriveHandle, cleanFolderName, gdriveName, gdriveScope, connectGdrive, gdriveFolderBrowser, gdrivePickedHandle, pathSegment, signInGdrivePick, takePendingGdrivePick } from "../../source/app/js/adapters/gdrive.js";
+import { onCloudWarning, MAX_CLOUD_FILE_BYTES, tokenRecord, tokenStore, handleRedirect, takeRedirectNotice } from "../../source/app/js/adapters/oauth.js";
 import { memoryHandles, createLocationRegistry, sanitizeLocations, locationTypeConfigured, sameCloudFolder } from "../../source/app/js/adapters/locations.js";
 import { createMemoryAdapter } from "../../source/app/js/adapters/memory.js";
 import { createFolderAdapter } from "../../source/app/js/adapters/folder.js";
@@ -368,4 +368,280 @@ test("full access: a search result outside the workspace folder is never used by
   assert.equal(f.content, "theirs");
   assert.equal(f.trashed, false);
   assert.ok(!calls.some((c) => c.url.includes("/files/outside")), "no request ever names the outside id");
+});
+
+// ---------- full access with a folder picked anywhere in My Drive (folderId) ----------
+const FOLDER = "application/vnd.google-apps.folder";
+const T0 = "2026-01-01T00:00:00Z";
+/** My Drive/Work/Notes/folder_a (plus readme.txt in Notes and a decoy "Denotation" at the top) -> ids. */
+function nested(drive) {
+  const mkf = (id, name, parent, mimeType = FOLDER, content = "") => drive.files.set(id, { id, name, mimeType, parents: [parent], content, createdTime: T0, modifiedTime: T0, trashed: false });
+  mkf("workfolder01", "Work", "root");
+  mkf("notesfolder1", "Notes", "workfolder01");
+  mkf("folderaaaaa1", "folder_a", "notesfolder1");
+  mkf("readmefile01", "readme.txt", "notesfolder1", "text/plain", "not a folder");
+  mkf("decoyroot001", ROOT, "root");
+  return { work: "workfolder01", notes: "notesfolder1", a: "folderaaaaa1" };
+}
+async function pickedDevice(drive, folderId, { wrap } = {}) {
+  const handles = memoryHandles();
+  await handles.put(TK, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() + 3600_000, scope: FULL, account: { id: "perm-1", hint: "" } });
+  const base = makeFetch(drive);
+  const fetch = wrap ? wrap(base) : base;
+  const p = gdriveProvider({ cloud: "gdrive", v: 1, tokenKey: TK, folder: "folder_a", folderId, path: "Work/Notes/folder_a", space: "full", account: { id: "perm-1", hint: "" } }, { fetch, handles, sleep: async () => {}, silent: false });
+  return { p, handles, fetch: base };
+}
+const qOf = (c) => new URL(c.url).searchParams.get("q") ?? "";
+
+test("picked folder: handle keeps folderId and path only for full access; any Drive folder name is allowed", () => {
+  const base = { cloud: "gdrive", tokenKey: TK, folder: "a:b #1", folderId: "folderaaaaa1", path: "Work/Notes/a:b #1", space: "full" };
+  const h = sanitizeGdriveHandle(base);
+  assert.equal(h.folderId, "folderaaaaa1");
+  assert.equal(h.folder, "a:b #1");
+  assert.equal(h.path, "Work/Notes/a:b #1");
+  assert.equal(gdriveName(h), "Google Drive (full access): Work/Notes/a:b #1");
+  // not full access: folderId is dropped and the typed-name rules apply again
+  assert.equal(sanitizeGdriveHandle({ ...base, space: "drive" }), null);
+  const d = sanitizeGdriveHandle({ ...base, folder: "Notes", space: "drive" });
+  assert.equal(d.folderId, undefined);
+  assert.equal(d.path, undefined);
+  assert.equal(sanitizeGdriveHandle({ ...base, folder: "Notes", space: "appdata" }).folderId, undefined);
+  // bad ids are dropped (and then the folder name must be a valid typed name)
+  for (const folderId of ["short", "../../etc/x", "a b c d e f g h", "x".repeat(201), 42]) {
+    const x = sanitizeGdriveHandle({ ...base, folder: "Notes", folderId });
+    assert.equal(x.folderId, undefined, String(folderId));
+    assert.equal(x.path, undefined);
+  }
+  assert.equal(sanitizeGdriveHandle({ ...base, folderId: "short" }), null);
+  // display text: control characters stripped, path capped at 300, a missing path falls back to the name
+  const long = sanitizeGdriveHandle({ ...base, folder: "x\u0000y\n", path: `${"p".repeat(150)}/${"q".repeat(150)}/${"r".repeat(150)}` });
+  assert.equal(long.folder, "xy");
+  assert.ok(long.path.length <= 300);
+  assert.ok(long.path.endsWith("r".repeat(150)));
+  assert.equal(sanitizeGdriveHandle({ ...base, path: undefined }).path, "a:b #1");
+  assert.equal(sanitizeGdriveHandle({ ...base, folder: "", path: "" }).folder, "Folder");
+  assert.equal(pathSegment("a/b"), "a∕b", "a slash in a name never reads as a level");
+  assert.equal(gdrivePickedHandle({ tokenKey: TK, account: null, folderId: "folderaaaaa1", name: "folder_a", path: "Work/folder_a" }).space, "full");
+});
+
+test("picked folder: the provider uses the id, never searches by name at the top, never creates the workspace folder", async () => {
+  const drive = fakeDrive();
+  const ids = nested(drive);
+  const { p, fetch } = await pickedDevice(drive, ids.a);
+  assert.equal(p.name, "Google Drive (full access): Work/Notes/folder_a");
+  assert.equal(await p.readText("denotation.json"), null);
+  await p.writeText("denotation.json", '{"rev":1}');
+  await p.writeText("pages/a.json", json(page("a", "A", 1)));
+  assert.equal(JSON.parse(await p.readText("pages/a.json")).title, "A");
+  assert.deepEqual((await p.list("")).map((e) => e.name).sort(), ["denotation.json", "pages"]);
+  // everything landed inside folder_a
+  const kids = (parent) => [...drive.files.values()].filter((f) => !f.trashed && f.parents.includes(parent));
+  assert.deepEqual(kids(ids.a).map((f) => f.name).sort(), ["denotation.json", "pages"]);
+  const pages = kids(ids.a).find((f) => f.name === "pages");
+  assert.deepEqual(kids(pages.id).map((f) => f.name), ["a.json"]);
+  assert.equal(kids("decoyroot001").length, 0, "the top-level folder of the same name is untouched");
+  assert.equal(kids("root").length, 2, "nothing new at the top of My Drive");
+  // no name lookup pinned to My Drive's top, no folder created there
+  assert.ok(!fetch.calls.some((c) => c.method === "GET" && qOf(c).includes("'root' in parents")), "never searches the top of My Drive");
+  const posts = fetch.calls.filter((c) => c.method === "POST" && c.url.startsWith("https://www.googleapis.com/drive/v3/files"));
+  assert.equal(posts.length, 1, "only pages/ was created");
+  // the only by-id request on the picked folder is the metadata check
+  const byId = fetch.calls.filter((c) => c.url.includes(`/files/${ids.a}`));
+  assert.equal(byId.length, 1);
+  assert.equal(byId[0].method, "GET");
+  assert.equal(new URL(byId[0].url).searchParams.get("fields"), "id,name,mimeType,trashed");
+  await p.remove("pages/a.json");
+  assert.equal(drive.stats.trash, 1);
+});
+
+test("picked folder: refused when it is gone, in the trash or not a folder; nothing is written", async () => {
+  const gone = /deleted or moved to the trash\. Remove the location and add it again\./;
+  {
+    const drive = fakeDrive();
+    nested(drive);
+    const { p } = await pickedDevice(drive, "missingfold1");
+    await assert.rejects(p.readText("denotation.json"), gone);
+    await assert.rejects(p.writeText("denotation.json", "{}"), gone);
+  }
+  {
+    const drive = fakeDrive();
+    const ids = nested(drive);
+    drive.files.get(ids.a).trashed = true;
+    const { p, fetch } = await pickedDevice(drive, ids.a);
+    await assert.rejects(p.writeText("denotation.json", "{}"), gone);
+    await assert.rejects(p.list(""), gone);
+    assert.ok(!fetch.calls.some((c) => c.method !== "GET"), "nothing created or changed");
+  }
+  {
+    const drive = fakeDrive();
+    nested(drive);
+    const { p, fetch } = await pickedDevice(drive, "readmefile01");
+    await assert.rejects(p.readText("denotation.json"), /isn't a folder/);
+    await assert.rejects(p.writeText("denotation.json", "{}"), /isn't a folder/);
+    assert.ok(!fetch.calls.some((c) => c.url.includes("alt=media") || c.method !== "GET"), "the file is never read or changed");
+    assert.equal(drive.files.get("readmefile01").content, "not a folder");
+  }
+});
+
+test("picked folder: a search result outside the picked folder is still never used by id", async () => {
+  const drive = fakeDrive();
+  const ids = nested(drive);
+  drive.files.set("outsidefile1", { id: "outsidefile1", name: "evil.json", mimeType: "application/json", parents: [ids.notes], content: "theirs", createdTime: T0, modifiedTime: "2030-01-01T00:00:00Z", trashed: false });
+  const calls = [];
+  const { p } = await pickedDevice(drive, ids.a, {
+    wrap: (base) => async (u, init = {}) => {
+      calls.push(String(u));
+      const res = await base(u, init);
+      const url = new URL(u);
+      if (url.pathname !== "/drive/v3/files" || (init.method ?? "GET") !== "GET" || !(url.searchParams.get("q") ?? "").includes("in parents")) return res;
+      const b = await res.json();
+      const f = drive.files.get("outsidefile1");
+      b.files = [...(b.files ?? []), { id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, createdTime: f.createdTime, modifiedTime: f.modifiedTime, trashed: false }];
+      return new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+  });
+  assert.equal(await p.readText("evil.json"), null);
+  await p.writeText("evil.json", "{}");
+  await p.remove("evil.json");
+  assert.equal(drive.files.get("outsidefile1").content, "theirs");
+  assert.equal(drive.files.get("outsidefile1").trashed, false);
+  assert.ok(!calls.some((u) => u.includes("/files/outsidefile1")));
+});
+
+test("folder browser: lists only folders (by name, paginated), creates folders, never touches file contents", async () => {
+  const drive = fakeDrive();
+  const ids = nested(drive);
+  drive.files.set("topfile00001", { id: "topfile00001", name: "budget.json", mimeType: "application/json", parents: ["root"], content: "secret", createdTime: T0, modifiedTime: T0, trashed: false });
+  drive.files.set("trashedfold1", { id: "trashedfold1", name: "Old", mimeType: FOLDER, parents: ["root"], content: "", createdTime: T0, modifiedTime: T0, trashed: true });
+  const handles = memoryHandles();
+  await handles.put(TK, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() + 3600_000, scope: FULL, account: { id: "perm-1", hint: "" } });
+  const fetch = makeFetch(drive);
+  const b = gdriveFolderBrowser(TK, { fetch, handles, sleep: async () => {} });
+  const top = await b.list("root");
+  assert.deepEqual(top.folders.map((f) => f.name).sort(), [ROOT, "Work"], "no files, nothing trashed");
+  assert.deepEqual((await b.list(ids.work)).folders, [{ id: ids.notes, name: "Notes" }]);
+  assert.deepEqual((await b.list(ids.notes)).folders.map((f) => f.name), ["folder_a"], "readme.txt isn't listed");
+  const q0 = qOf(fetch.calls.find((c) => qOf(c).includes(`'${ids.notes}' in parents`)));
+  assert.match(q0, /mimeType = 'application\/vnd\.google-apps\.folder'/);
+  assert.match(q0, /trashed = false/);
+  assert.ok(fetch.calls.filter((c) => c.method === "GET" && c.url.includes("/files?")).every((c) => new URL(c.url).searchParams.get("orderBy") === "name"));
+  // pagination
+  drive.pageSize = 1;
+  const first = await b.list("root");
+  assert.equal(first.folders.length, 1);
+  assert.ok(first.next);
+  const second = await b.list("root", first.next);
+  assert.equal(second.folders.length, 1);
+  assert.notEqual(second.folders[0].id, first.folders[0].id);
+  drive.pageSize = undefined;
+  // create in the folder being browsed, with the typed-name rules
+  const made = await b.create("Denotation", ids.notes);
+  assert.deepEqual(drive.files.get(made.id).parents, [ids.notes]);
+  assert.equal(drive.files.get(made.id).mimeType, FOLDER);
+  await assert.rejects(b.create("a/b", ids.notes), /folder name/);
+  await assert.rejects(b.create("ok", "../x"), /Unknown/);
+  await assert.rejects(b.list("bad id!"), /Unknown/);
+  // meta: folders only
+  assert.deepEqual(await b.meta(ids.a), { id: ids.a, name: "folder_a" });
+  assert.equal(await b.meta("readmefile01"), null);
+  assert.equal(await b.meta("missingfold1"), null);
+  assert.equal(await b.meta("bad"), null);
+  // never downloads, uploads, patches or deletes
+  assert.ok(!fetch.calls.some((c) => c.url.includes("alt=media") || c.url.includes("/upload/") || c.method === "PATCH" || c.method === "DELETE"));
+  assert.equal(drive.files.get("topfile00001").content, "secret");
+  // an expired sign-in is a permission error (no quiet renewal)
+  await handles.put(TK, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() - 1, scope: FULL });
+  await assert.rejects(b.list("root"), (e) => e.name === "NotAllowedError");
+  assert.throws(() => gdriveFolderBrowser("tok:microsoft:0123456789abcdef0123"), /damaged/);
+});
+
+test("picked folder: sameCloudFolder compares ids; a nested pick never matches a top-level name", () => {
+  const pick = (folderId, path, id = "perm-1") => ({ cloud: "gdrive", folder: path.split("/").pop(), folderId, path, space: "full", account: { id } });
+  const named = (folder, space = "drive", id = "perm-1") => ({ cloud: "gdrive", folder, space, account: { id } });
+  assert.equal(sameCloudFolder(pick("folderaaaaa1", "Work/Notes/folder_a"), pick("folderaaaaa1", "Elsewhere/renamed")), true, "same id");
+  assert.equal(sameCloudFolder(pick("folderaaaaa1", "Work/x"), pick("folderbbbbb1", "Work/x")), false, "same path, other id");
+  assert.equal(sameCloudFolder(pick("folderaaaaa1", "Work/x"), pick("folderaaaaa1", "Work/x", "perm-2")), false, "other account");
+  assert.equal(sameCloudFolder(pick("folderaaaaa1", "Notes"), named("notes")), true, "top-level pick vs typed name");
+  assert.equal(sameCloudFolder(named("Notes", "full"), pick("folderaaaaa1", "Notes")), true);
+  assert.equal(sameCloudFolder(pick("folderaaaaa1", "Work/Notes"), named("Notes")), false, "nested pick vs top-level name");
+  assert.equal(sameCloudFolder(pick("folderaaaaa1", "Notes"), named("Notes", "appdata")), false, "the app folder stays distinct");
+  assert.equal(sameCloudFolder(pick("folderaaaaa1", "Notes"), named("Notes", "drive", "perm-2")), false);
+  assert.equal(sameCloudFolder(pick("folderaaaaa1", "Notes"), named("Other")), false);
+  assert.equal(sameCloudFolder({ ...pick("folderaaaaa1", "Notes"), path: undefined }, named("Notes")), true, "no path: treated as top level");
+});
+
+test("picked folder: a redirect sign-in stores the token and hands the pick to the UI once", async () => {
+  const drive = fakeDrive({ tokens: ["gat-1"] });
+  const fetch = makeFetch(drive);
+  const hs = memoryHandles();
+  const mkWin = (u) => {
+    const w = { history: { state: null, replaceState(_s, _t, url) { w.location = loc(new URL(url, w.location.href).href); } }, addEventListener() {}, document: { body: {} } };
+    const loc = (x) => {
+      const p = new URL(x);
+      return { href: p.href, origin: p.origin, pathname: p.pathname, search: p.search, hash: p.hash, assign(v) { w.assigned = v; } };
+    };
+    w.parent = w;
+    w.location = loc(u);
+    return w;
+  };
+  const win = mkWin("https://example.test/app/#page-1");
+  signInGdrivePick({ role: "main", mode: "redirect", win, handles: hs }).catch(() => {}); // the page would leave
+  for (let i = 0; i < 200 && !win.assigned; i++) await new Promise((r) => setTimeout(r, 5));
+  const auth = new URL(win.assigned);
+  assert.equal(auth.searchParams.get("scope"), FULL);
+  const state = auth.searchParams.get("state");
+  const back = mkWin(`https://example.test/app/#access_token=gat-1&token_type=Bearer&expires_in=3599&scope=${encodeURIComponent(FULL)}&state=${state}`);
+  const r = await handleRedirect({ win: back, handles: hs, fetch });
+  assert.equal(r.handled, true);
+  const notice = takeRedirectNotice();
+  assert.equal(notice.text, "Signed in to Google Drive. Choose the workspace folder.", JSON.stringify(notice));
+  const pick = takePendingGdrivePick();
+  assert.equal(pick.role, "main");
+  assert.equal(pick.account.id, "perm-1");
+  assert.equal((await tokenStore(hs).get(pick.tokenKey)).accessToken, "gat-1");
+  assert.equal(takePendingGdrivePick(), null, "only once");
+  assert.ok(!back.location.href.includes("access_token"), "the token left the address bar");
+});
+
+test("picked folder: survives the stored descriptor and the next boot; the same folder can't be added twice", async () => {
+  const drive = fakeDrive();
+  const ids = nested(drive);
+  const handles = memoryHandles();
+  await handles.put(TK, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() + 3600_000, scope: FULL, account: { id: "perm-1", hint: "" } });
+  const storage = memStorage();
+  const handle = gdrivePickedHandle({ tokenKey: TK, account: { id: "perm-1", hint: "" }, folderId: ids.a, name: "folder_a", path: "Work/Notes/folder_a" });
+  const cache = createMemoryAdapter();
+  await cache.set("pages", "p", page("p", "Picked", 5));
+  const prevFetch = globalThis.fetch;
+  const fetch = makeFetch(drive);
+  globalThis.fetch = fetch;
+  const kids = (parent) => [...drive.files.values()].filter((f) => !f.trashed && f.parents.includes(parent));
+  try {
+    const registry = createLocationRegistry({ storage, handles });
+    const fs = createFolderAdapter(cache, { storage, registry, mergeOnFocus: false });
+    await fs.init();
+    const added = await fs.addLocation(gdriveProvider(handle, { handles }), { role: "backup" });
+    await fs.backupNow();
+    assert.ok(kids(ids.a).some((f) => f.name === "pages"), "copied into the picked folder");
+    const stored = await handles.get(`loc:${added.id}`);
+    assert.equal(stored.folderId, ids.a, "the stored descriptor keeps the id");
+    assert.equal(stored.path, "Work/Notes/folder_a");
+    assert.equal(fs.status().locations[0].name, "Google Drive (full access): Work/Notes/folder_a");
+    // the same folder again (even under another path) is refused
+    const again = gdrivePickedHandle({ tokenKey: "tok:google:00000000000000000000aaaa", account: { id: "perm-1", hint: "" }, folderId: ids.a, name: "folder_a", path: "Moved/folder_a" });
+    await assert.rejects(fs.addLocation(gdriveProvider(again, { handles }), { role: "backup" }), /already connected/);
+    // next boot: a fresh adapter rebuilds the provider from the stored descriptor
+    fetch.calls.length = 0;
+    await cache.set("pages", "q", page("q", "After boot", 6));
+    const fs2 = createFolderAdapter(cache, { storage, registry: createLocationRegistry({ storage, handles }), mergeOnFocus: false });
+    const r = await fs2.init();
+    assert.deepEqual(r.needsPermission, []);
+    await fs2.backupNow();
+    const pages = kids(ids.a).find((f) => f.name === "pages");
+    assert.ok(kids(pages.id).some((f) => f.name === "q.json"), "still the picked folder after the reboot");
+    assert.ok(!fetch.calls.some((c) => c.method === "GET" && qOf(c).includes("'root' in parents")), "never looked up by name");
+    assert.equal(kids("root").length, 2, "nothing created at the top of My Drive");
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
 });

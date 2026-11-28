@@ -66,3 +66,9 @@ Then paste both IDs in chat (they are public) and they go into `source/app/js/co
 - To do: `folder.js` encryption toggle (~lines 377-420) rewrites any parseable `pages/ rows/ tombstones/<id>.json`; add a `valid()`/id check so foreign files in a full-access folder are never rewritten.
 - To do: the add dialog's duplicate pre-check compares display names, so drive vs full on the same folder is only refused after consent; compare both names when the space isn't appdata.
 - To do: give the fake Drive `meta()` a `parents` field, then make `search` drop results without `parents` when `within` is set.
+
+## Folder browser (2026-11-28)
+- Full access now picks a folder by id via an in-house browser (`gdriveFolderBrowser`, `openFolderBrowser` in vaultUi).
+- To do: closing or reloading the tab while the browser is open leaves the pick token in IndexedDB; sweep unreferenced `tok:google:*` keys at boot.
+- To do: add the `.gd-*` folder-browser styles to `work/design/`.
+- Not checked in a real browser yet (needs real Google sign-in); Playwright e2e not run (not installed).

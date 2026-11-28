@@ -447,6 +447,20 @@ button.icon.disabled { opacity: .35; cursor: not-allowed; }
 .seg button + button { border-left: 1px solid var(--border); }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .seg .icon-svg { width: var(--ico-md); height: var(--ico-md); flex: none; }
+/* Google Drive folder browser (full access: choose the workspace folder) */
+.gd-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); min-width: 0; }
+.gd-crumbs .chip-btn, .gd-here { display: inline-flex; align-items: center; gap: var(--sp-4); max-width: 100%; overflow-wrap: anywhere; }
+.gd-here { font-weight: 600; padding: 1px 4px; }
+.gd-sep { color: var(--muted); }
+.gd-crumbs .icon-svg { width: var(--ico-sm); height: var(--ico-sm); flex: none; }
+.gd-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: min(50vh, 360px); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.gd-list:empty { display: none; }
+.gd-list li + li { border-top: 1px solid var(--border); }
+.gd-folder { display: flex; align-items: center; gap: var(--sp-8); width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; padding: 8px 10px; }
+.gd-folder:focus-visible { outline-offset: -2px; }
+.gd-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gd-folder .icon-svg { width: var(--ico-md); height: var(--ico-md); flex: none; color: var(--muted); }
+.gd-more { margin-bottom: 8px; }
 .font-groups { margin: 0 0 10px; }
 .font-opt { display: flex; align-items: center; gap: var(--sp-8); width: 100%; text-align: left; border: 0; background: transparent; padding: 5px 8px; border-radius: var(--radius); }
 .font-opt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
@@ -754,6 +768,7 @@ body { overscroll-behavior-y: none; }
   .swatch-grid { gap: var(--sp-8); }
   .font-opt { min-height: 44px; }
   .seg button { min-height: 44px; }
+  .gd-folder { min-height: 44px; }
   .icon-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
   .chip-btn { min-height: 40px; padding: 4px 12px; }
   .cal-day { padding: 2px; }
