@@ -6,6 +6,14 @@
 //   space "drive"   (scope drive.file):    My Drive/<folder>/denotation.json, pages/<id>.json, ...
 //                    The app only sees files it created; other devices signed in to the same app see them too.
 //   space "appdata" (scope drive.appdata): the hidden per-app folder, appDataFolder/<folder>/...
+//   space "full"    (scope drive):         My Drive/<folder>/..., same layout as "drive", but files that were already in
+//                    the folder (made by hand, Drive for desktop or other apps) are visible too. The token could reach the
+//                    whole Drive, so the provider confines itself (see "confinement" below).
+// Confinement (every space): the only ids ever used in a by-id request (download, upload, trash, delete, metadata) are
+// ids this provider found inside the workspace folder tree (the workspace folder, folders listed under it with
+// "'<id>' in parents", files listed under those, and files and folders it created there). Search results are checked
+// against the folder ids they were asked for. Any other id throws before a request is made. The only search without a
+// known parent folder is the workspace-folder lookup itself, which is pinned to the top of My Drive (or the app folder).
 // Drive is id-based and allows several files with the same name in one folder (e.g. two devices creating
 // pages/x.json at the same moment). Paths are resolved by name with a small cache:
 //   - reading picks the most recently modified file of that name;
@@ -26,10 +34,13 @@ const FOLDER_MIME = "application/vnd.google-apps.folder";
 const FRESH_MS = 60_000; // a cached path from a listing this recent is used without another lookup
 const MINE_MS = 5 * 60_000; // files created here this recently are merged into listings (search lag)
 const FILE_FIELDS = "id,name,mimeType,modifiedTime,createdTime,trashed";
+const SEARCH_FIELDS = `${FILE_FIELDS},parents`;
 const ROOT_FILES = new Set(["denotation.json", "keys.json", "permissions.json"]); // always looked up fresh
 const NAME_RE = /^[^\\/:*?"<>|#%\u0000-\u001f]{1,60}$/;
 
-export const GDRIVE_SPACES = { drive: "drive.file", appdata: "drive.appdata" };
+export const GDRIVE_SPACES = { drive: "drive.file", appdata: "drive.appdata", full: "drive" };
+/** "drive" | "appdata" | "full"; anything else is "drive". */
+export const gdriveSpace = (v) => (v === "appdata" || v === "full" ? v : "drive");
 export const cleanFolderName = (v) => {
   const s = String(v ?? "").trim();
   return NAME_RE.test(s) && s !== "." && s !== ".." ? s : "";
@@ -39,10 +50,12 @@ export function sanitizeGdriveHandle(h) {
   const folder = cleanFolderName(h.folder);
   if (!folder) return null;
   const account = h.account && typeof h.account === "object" ? { id: String(h.account.id ?? "").slice(0, 200), hint: String(h.account.hint ?? "").slice(0, 200) } : null;
-  return { cloud: "gdrive", v: 1, tokenKey: h.tokenKey, folder, space: h.space === "appdata" ? "appdata" : "drive", account };
+  return { cloud: "gdrive", v: 1, tokenKey: h.tokenKey, folder, space: gdriveSpace(h.space), account };
 }
-export const gdriveName = (h) => `Google Drive${h.space === "appdata" ? " (app data)" : ""}: ${h.folder}`;
-const scopeFor = (space) => PROVIDERS.google.scopes[space === "appdata" ? "appdata" : "drive"];
+export const gdriveName = (h) => `Google Drive${h.space === "appdata" ? " (app data)" : h.space === "full" ? " (full access)" : ""}: ${h.folder}`;
+/** The OAuth scope a space signs in with. */
+export const gdriveScope = (space) => PROVIDERS.google.scopes[gdriveSpace(space)];
+const scopeFor = gdriveScope;
 const q = (s) => `'${String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 const time = (s) => Date.parse(s ?? "") || 0;
 const split = (path) => {
@@ -74,7 +87,7 @@ export function connectGdrive({ folder = "Denotation", space = "drive", mode = "
 async function finishGdrive(rec, { folder, space, tokenKey, handles, fetch: fetchFn = globalThis.fetch }) {
   rec.account = await aboutAccount(rec.accessToken, fetchFn);
   await tokenStore(handles).put(tokenKey, rec);
-  return { cloud: "gdrive", v: 1, tokenKey, folder, space: space === "appdata" ? "appdata" : "drive", account: rec.account };
+  return { cloud: "gdrive", v: 1, tokenKey, folder, space: gdriveSpace(space), account: rec.account };
 }
 /** The signed-in account ({ id: permissionId, hint: email }); used to check a later sign-in is the same person. */
 async function aboutAccount(token, fetchFn) {
@@ -92,7 +105,7 @@ onRedirectPurpose("add-gdrive", async (rec, purpose, { handles, fetch: fetchFn }
   const folder = cleanFolderName(purpose.folder);
   if (!folder || !validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:google:")) throw new Error("The sign-in request was damaged.");
   rec.account = await aboutAccount(rec.accessToken, fetchFn);
-  const handle = { cloud: "gdrive", v: 1, tokenKey: purpose.tokenKey, folder, space: purpose.space === "appdata" ? "appdata" : "drive", account: rec.account };
+  const handle = { cloud: "gdrive", v: 1, tokenKey: purpose.tokenKey, folder, space: gdriveSpace(purpose.space), account: rec.account };
   await registerLocationFromRedirect({ handles, descriptor: handle, rec, tokenKey: purpose.tokenKey, role: purpose.role, name: gdriveName(handle), type: "gdrive" });
   return `Added "${gdriveName(handle)}".`;
 });
@@ -125,6 +138,12 @@ export function gdriveProvider(handle, deps = {}) {
   const dirs = new Map(); // dir -> Promise<string[]> (folder ids, oldest first)
   const files = new Map(); // path -> { id, dups: [id], at, mine }
   const listedAt = new Map(); // dir -> when it was last listed in full
+  // Confinement: ids found inside the workspace folder tree (or created there). Only these are used by id.
+  const known = new Set();
+  const own = (id) => {
+    if (typeof id !== "string" || !known.has(id)) throw Object.assign(new Error("Denotation won't touch a Google Drive file outside its workspace folder."), { code: "outside-folder" });
+    return encodeURIComponent(id);
+  };
 
   // ---------- tokens ----------
   async function getToken(force) {
@@ -154,15 +173,27 @@ export function gdriveProvider(handle, deps = {}) {
     if (!res.ok) throw Object.assign(new Error(`Google Drive request failed (HTTP ${res.status}).`), { status: res.status });
     return res.json();
   };
-  /** files.list over every page. */
-  async function search(query) {
+  /**
+   * files.list over every page. Google Docs, shortcuts and other Drive-native files are skipped (they can't be
+   * downloaded as text and aren't Denotation's). within: the known folder ids the query asked for; each result must
+   * list one of them as a parent (when Drive reports parents) and then counts as inside the workspace tree.
+   */
+  async function search(query, within = null) {
     const out = [];
     let pageToken = "";
     for (let i = 0; i < 200; i++) {
-      const p = new URLSearchParams({ q: query, spaces: space, fields: `nextPageToken,files(${FILE_FIELDS})`, pageSize: "1000" });
+      const p = new URLSearchParams({ q: query, spaces: space, fields: `nextPageToken,files(${SEARCH_FIELDS})`, pageSize: "1000" });
       if (pageToken) p.set("pageToken", pageToken);
       const b = await json(`${API}/files?${p}`);
-      out.push(...(b.files ?? []).filter((f) => f && typeof f.id === "string" && !f.trashed));
+      for (const f of b.files ?? []) {
+        if (!f || typeof f.id !== "string" || !f.id || f.trashed) continue;
+        if (typeof f.mimeType === "string" && f.mimeType.startsWith("application/vnd.google-apps.") && f.mimeType !== FOLDER_MIME) continue;
+        if (within) {
+          if (Array.isArray(f.parents) && !f.parents.some((x) => within.includes(x))) continue; // not under the folder asked about
+          known.add(f.id);
+        }
+        out.push(f);
+      }
       pageToken = typeof b.nextPageToken === "string" ? b.nextPageToken : "";
       if (!pageToken) break;
     }
@@ -170,7 +201,11 @@ export function gdriveProvider(handle, deps = {}) {
   }
   const inParents = (ids) => `(${ids.map((id) => `${q(id)} in parents`).join(" or ")})`;
   async function createFolder(name, parent) {
-    return json(`${API}/files?fields=${FILE_FIELDS}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parent] }) });
+    // Only inside the tree; the one exception is the workspace folder itself, at the top of My Drive / the app folder.
+    if (!(parent === parentRoot && name === h.folder)) own(parent);
+    const made = await json(`${API}/files?fields=${FILE_FIELDS}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parent] }) });
+    if (typeof made?.id === "string" && made.id) known.add(made.id);
+    return made;
   }
   const oldestFirst = (list) => list.sort((a, b) => time(a.createdTime) - time(b.createdTime) || (a.id < b.id ? -1 : 1));
   /** The workspace folder (created on first use). Several of the same name: the oldest. */
@@ -178,12 +213,17 @@ export function gdriveProvider(handle, deps = {}) {
     rootP ??= (async () => {
       const find = async () => oldestFirst(await search(`name = ${q(h.folder)} and mimeType = ${q(FOLDER_MIME)} and ${q(parentRoot)} in parents and trashed = false`));
       const found = await find();
-      if (found.length) return found[0].id;
+      if (found.length) {
+        known.add(found[0].id);
+        return found[0].id;
+      }
       const made = await createFolder(h.folder, parentRoot);
       // Another device may have created it at the same moment: everyone settles on the oldest.
       const again = (await find()).filter((f) => f.id !== made.id);
       if (again.length && time(again[0].createdTime) <= time(made.createdTime)) {
+        known.add(again[0].id);
         await deleteId(made.id).catch(() => {});
+        known.delete(made.id);
         return again[0].id;
       }
       return made.id;
@@ -199,7 +239,7 @@ export function gdriveProvider(handle, deps = {}) {
     if (!dir) return [r];
     let p = dirs.get(dir);
     if (!p) {
-      p = search(`name = ${q(dir)} and mimeType = ${q(FOLDER_MIME)} and ${q(r)} in parents and trashed = false`).then((l) => oldestFirst(l).map((f) => f.id));
+      p = search(`name = ${q(dir)} and mimeType = ${q(FOLDER_MIME)} and ${q(r)} in parents and trashed = false`, [r]).then((l) => oldestFirst(l).map((f) => f.id));
       dirs.set(dir, p);
       p.then((ids) => ids.length || dirs.get(dir) !== p || dirs.delete(dir), () => dirs.delete(dir)); // not found: ask again next time
     }
@@ -223,7 +263,7 @@ export function gdriveProvider(handle, deps = {}) {
     if (cached && !fresh && !ROOT_FILES.has(path) && now() - cached.at < FRESH_MS) return cached;
     if (!cached && !fresh && dir && now() - (listedAt.get(dir) ?? -Infinity) < FRESH_MS) return null; // the listing just now didn't have it
     const ids = await dirIds(dir, false);
-    const found = ids.length ? (await search(`name = ${q(name)} and ${inParents(ids)} and trashed = false`)).filter((f) => f.mimeType !== FOLDER_MIME) : [];
+    const found = ids.length ? (await search(`name = ${q(name)} and ${inParents(ids)} and trashed = false`, ids)).filter((f) => f.mimeType !== FOLDER_MIME) : [];
     if (found.length) {
       const e = { ...pick(found), at: now(), mine: cached?.mine ?? 0 };
       if (cached?.mine && cached.id !== e.id && !e.dups.includes(cached.id)) e.dups.push(cached.id);
@@ -232,7 +272,7 @@ export function gdriveProvider(handle, deps = {}) {
     }
     if (cached?.mine && now() - cached.mine < MINE_MS) {
       // Just created here; search may not show it yet.
-      const res = await http(`${API}/files/${encodeURIComponent(cached.id)}?fields=id,trashed`);
+      const res = await http(`${API}/files/${own(cached.id)}?fields=id,trashed`);
       if (res.ok && !(await res.json()).trashed) return cached;
     }
     files.delete(path);
@@ -242,8 +282,8 @@ export function gdriveProvider(handle, deps = {}) {
   async function deleteId(id) {
     // My Drive: to the trash (recoverable for 30 days); the hidden app folder has no trash.
     const res = h.space === "appdata"
-      ? await http(`${API}/files/${encodeURIComponent(id)}`, { method: "DELETE" })
-      : await http(`${API}/files/${encodeURIComponent(id)}?fields=id`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) });
+      ? await http(`${API}/files/${own(id)}`, { method: "DELETE" })
+      : await http(`${API}/files/${own(id)}?fields=id`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) });
     if (!res.ok && !isGone(res)) throw Object.assign(new Error(`Google Drive couldn't delete a file (HTTP ${res.status}).`), { status: res.status });
   }
 
@@ -277,7 +317,7 @@ export function gdriveProvider(handle, deps = {}) {
       for (let attempt = 0; attempt < 2; attempt++) {
         const e = await resolve(path, { fresh: attempt > 0 });
         if (!e) return null;
-        const res = await http(`${API}/files/${encodeURIComponent(e.id)}?alt=media`);
+        const res = await http(`${API}/files/${own(e.id)}?alt=media`);
         if (res.ok) return res.text();
         files.delete(path); // gone since we looked: look again once
       }
@@ -291,7 +331,7 @@ export function gdriveProvider(handle, deps = {}) {
       }
       const e = await resolve(path);
       if (e) {
-        const res = await http(`${UPLOAD}/files/${encodeURIComponent(e.id)}?uploadType=media&fields=id,modifiedTime`, { method: "PATCH", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: text });
+        const res = await http(`${UPLOAD}/files/${own(e.id)}?uploadType=media&fields=id,modifiedTime`, { method: "PATCH", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: text });
         if (res.ok) {
           files.set(path, { id: e.id, dups: [], at: now(), mine: e.mine });
           for (const d of e.dups) await deleteId(d).catch(() => {});
@@ -302,9 +342,11 @@ export function gdriveProvider(handle, deps = {}) {
       }
       const [dir, name] = split(path);
       const parent = (await dirIds(dir, true))[0];
+      own(parent);
       const boundary = `denotation-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
       const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [parent], mimeType: "application/json" })}\r\n--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${text}\r\n--${boundary}--`;
       const made = await json(`${UPLOAD}/files?uploadType=multipart&fields=id,modifiedTime`, { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body });
+      if (typeof made?.id === "string" && made.id) known.add(made.id);
       files.set(path, { id: made.id, dups: [], at: now(), mine: now() });
     },
     async remove(path) {
@@ -318,7 +360,7 @@ export function gdriveProvider(handle, deps = {}) {
       const seen = new Map();
       const started = now();
       if (ids.length) {
-        const all = await search(`${inParents(ids)} and trashed = false`);
+        const all = await search(`${inParents(ids)} and trashed = false`, ids);
         const byName = new Map();
         for (const f of all) {
           if (typeof f.name !== "string") continue;

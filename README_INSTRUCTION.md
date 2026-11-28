@@ -569,7 +569,12 @@ In Chrome or Edge on a computer, **⋯ → Storage…** lets you choose where yo
 
 Other browsers (Firefox, Safari, phones) can't use folders. Use Google Drive, OneDrive or the ZIP export instead.
 
-**Adding Google Drive or OneDrive.** Open **⋯ → Storage… → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick **Folder in My Drive** (visible in Drive) or **Hidden app folder**. Press **Sign in…** and allow access in the window that opens. Denotation can only see the files it creates. If pop-ups are blocked, you can sign in in the same tab; the page reloads and adds the location.
+**Adding Google Drive or OneDrive.** Open **⋯ → Storage… → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick where the workspace lives:
+- **Folder in My Drive:** visible in Drive. Denotation only sees the files it creates.
+- **Full access (existing files):** the same folder in My Drive, but Denotation also sees files that were already there (added by hand, by Drive for desktop or by another device). Google asks for access to your whole Drive, but Denotation only ever reads, writes or trashes files inside that workspace folder, and skips Google Docs and shortcuts. The site's Google project must list the `drive` scope; while it is in testing, your account must be one of its test users.
+- **Hidden app folder:** not visible in Drive. Denotation only sees the files it creates.
+
+Press **Sign in…** and allow access in the window that opens. If pop-ups are blocked, you can sign in in the same tab; the page reloads and adds the location.
 
 Google sign-ins last about an hour and OneDrive sign-ins about a day. When one runs out, the location shows **Signed out**: press **Sign in…** to resume; your edits stay in this browser meanwhile. Encryption, Pull / Push, auto sync and restoring from a backup work as they do for folders. Items over 4 MB stay in this browser only (a warning says so). If the menu says **Not configured**, the site owner hasn't added a client ID yet.
 

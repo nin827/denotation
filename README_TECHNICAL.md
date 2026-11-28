@@ -271,7 +271,7 @@ All storage goes through `js/store.js`. Each adapter has the same small interfac
     checks on the Microsoft id_token, popup hand-off over a same-origin BroadcastChannel or a full-page redirect;
     `handleRedirect()` runs first in `main()`. `authedFetch` retries network errors, 408/429/5xx and Drive rate limits
     (Retry-After, ≤ 4) and renews once on 401 (else `NotAllowedError` → "needs permission"). `adapters/gdrive.js`: Drive v3,
-    name→id resolution, duplicates (newest wins, older deleted), search-lag merging, deletes to Drive trash.
+    name→id resolution, duplicates (newest wins, older deleted), search-lag merging, deletes to Drive trash. Spaces: `drive` (scope `drive.file`), `appdata` (`drive.appdata`, hidden app folder, hard delete) and `full` (`drive`, My Drive, also sees files the app didn't create; a restricted scope, fine for listed test users, leaving Testing needs Google verification). Confinement (every space): by-id calls (download, upload, trash, delete, metadata) only use ids found inside the workspace tree (the root, found by name at the top of My Drive / appDataFolder; results of `'<known id>' in parents` searches whose `parents` include a queried id; files the provider created); any other id throws before a request. Drive-native files (Docs, shortcuts) are skipped. `full` and `drive` on the same folder and account count as the same location (`sameCloudFolder`).
     `adapters/onedrive.js`: Graph `approot:/<folder>/<path>:`, If-Match on `denotation.json` / `keys.json` (a manifest
     conflict rewrites ours with `rev` past both). A location's handle is a descriptor `{ cloud, v, tokenKey, folder,
     space?, account }` at `loc:<id>`; its token is at `tok:<provider>:<hex>` in the same `handles` store and is deleted

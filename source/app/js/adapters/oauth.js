@@ -36,7 +36,7 @@ export const PROVIDERS = {
     label: "Google Drive",
     authorize: "https://accounts.google.com/o/oauth2/v2/auth",
     flow: "token",
-    scopes: { drive: "https://www.googleapis.com/auth/drive.file", appdata: "https://www.googleapis.com/auth/drive.appdata" }
+    scopes: { drive: "https://www.googleapis.com/auth/drive.file", appdata: "https://www.googleapis.com/auth/drive.appdata", full: "https://www.googleapis.com/auth/drive" }
   },
   microsoft: {
     label: "OneDrive",

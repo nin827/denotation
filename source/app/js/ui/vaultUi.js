@@ -427,7 +427,17 @@ export function createVaultUi(ctx) {
     const folder = h("input", { type: "text", class: "cloud-folder", value: "Denotation", maxlength: 60, autocomplete: "off", spellcheck: "false" });
     let space = "drive";
     const seg = h("div", { class: "seg cloud-space", role: "group", "aria-label": "Where in Google Drive" });
-    const drawSeg = () => seg.replaceChildren(...[["drive", "Folder in My Drive"], ["appdata", "Hidden app folder"]].map(([v, text]) => h("button", {
+    const SPACE_HINT = {
+      drive: "Denotation can only see the files it creates. The folder is visible in My Drive.",
+      full: "Denotation can also see files that were already in this folder (added by hand, Drive for desktop or other apps), and only ever touches this folder. Google asks for access to your whole Drive; the site's Google project must list the \u201cdrive\u201d scope and your account as a test user.",
+      appdata: "Denotation can only see the files it creates. The hidden app folder isn't visible in Drive (Drive settings \u203a Manage apps can delete it)."
+    };
+    const spaceHint = h("p", { class: "hint cloud-space-hint", "aria-live": "polite" });
+    const drawSeg = () => {
+      spaceHint.textContent = SPACE_HINT[space];
+      drawSegButtons();
+    };
+    const drawSegButtons = () => seg.replaceChildren(...[["drive", "Folder in My Drive"], ["full", "Full access (existing files)"], ["appdata", "Hidden app folder"]].map(([v, text]) => h("button", {
       type: "button",
       "aria-pressed": String(space === v),
       onClick: () => {
@@ -441,9 +451,7 @@ export function createVaultUi(ctx) {
       h("label", {}, "Workspace folder", folder),
       type === "gdrive" ? h("p", { class: "set-label" }, "Where") : null,
       type === "gdrive" ? seg : null,
-      h("p", { class: "hint" }, type === "gdrive"
-        ? "Denotation can only see the files it creates. \u201cFolder in My Drive\u201d is visible in Drive; the hidden app folder isn't (Drive settings \u203a Manage apps can delete it)."
-        : "Files go to Apps \u203a Denotation in your OneDrive. Denotation can't see your other files."),
+      type === "gdrive" ? spaceHint : h("p", { class: "hint" }, "Files go to Apps \u203a Denotation in your OneDrive. Denotation can't see your other files."),
       h("p", { class: "hint" }, `${role === "main" ? "The main location syncs both ways." : "A backup only receives copies."} Use the same folder name on every device.`));
     openModal({
       title: `${label} as ${role === "main" ? (mainLoc() ? "new main" : "main") : "backup"}`,

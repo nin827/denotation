@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../source/app/js/config.js";
-import { gdriveProvider, sanitizeGdriveHandle, cleanFolderName, gdriveName } from "../../source/app/js/adapters/gdrive.js";
-import { onCloudWarning, MAX_CLOUD_FILE_BYTES } from "../../source/app/js/adapters/oauth.js";
-import { memoryHandles, createLocationRegistry, sanitizeLocations, locationTypeConfigured } from "../../source/app/js/adapters/locations.js";
+import { gdriveProvider, sanitizeGdriveHandle, cleanFolderName, gdriveName, gdriveScope, connectGdrive } from "../../source/app/js/adapters/gdrive.js";
+import { onCloudWarning, MAX_CLOUD_FILE_BYTES, tokenRecord } from "../../source/app/js/adapters/oauth.js";
+import { memoryHandles, createLocationRegistry, sanitizeLocations, locationTypeConfigured, sameCloudFolder } from "../../source/app/js/adapters/locations.js";
 import { createMemoryAdapter } from "../../source/app/js/adapters/memory.js";
 import { createFolderAdapter } from "../../source/app/js/adapters/folder.js";
 import { createKeyFile, createKeyring, isEnvelope } from "../../source/app/js/crypto.js";
@@ -266,4 +266,106 @@ test("sync: a backup on Google Drive receives copies; init rebuilds it from the 
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+// ---------- full access (scope drive), confined to the workspace folder ----------
+const FULL = "https://www.googleapis.com/auth/drive";
+const FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+
+test("full access: handle, name, scope; drive and drive.file never stand in for each other", () => {
+  assert.equal(sanitizeGdriveHandle({ cloud: "gdrive", tokenKey: TK, folder: "W", space: "full" }).space, "full");
+  assert.equal(sanitizeGdriveHandle({ cloud: "gdrive", tokenKey: TK, folder: "W", space: "appdata" }).space, "appdata");
+  assert.equal(gdriveName({ folder: "W", space: "full" }), "Google Drive (full access): W");
+  assert.equal(gdriveName({ folder: "W", space: "drive" }), "Google Drive: W");
+  assert.equal(gdriveScope("full"), FULL);
+  assert.equal(gdriveScope("drive"), FILE_SCOPE);
+  assert.equal(gdriveScope("appdata"), "https://www.googleapis.com/auth/drive.appdata");
+  assert.equal(gdriveScope("weird"), FILE_SCOPE);
+  const res = (scope) => ({ access_token: "t", token_type: "Bearer", expires_in: "3599", scope });
+  assert.throws(() => tokenRecord("google", res(FILE_SCOPE), { wantScope: FULL }), /wasn't granted/);
+  assert.throws(() => tokenRecord("google", res(FULL), { wantScope: FILE_SCOPE }), /wasn't granted/);
+  assert.equal(tokenRecord("google", res(`openid ${FULL}`), { wantScope: FULL }).scope, `openid ${FULL}`);
+  // the same My Drive folder whether reached with drive.file or full access; the app folder is a different place
+  const loc = (space, id = "perm-1") => ({ cloud: "gdrive", folder: "Notes", space, account: { id } });
+  assert.equal(sameCloudFolder(loc("full"), loc("drive")), true);
+  assert.equal(sameCloudFolder(loc("full"), loc("appdata")), false);
+  assert.equal(sameCloudFolder(loc("full"), loc("full", "perm-2")), false);
+});
+
+test("full access: sign-in asks Google for the full drive scope", async () => {
+  const win = {
+    location: { href: "https://example.test/app/", origin: "https://example.test", pathname: "/app/", search: "", hash: "", assign(u) { win.assigned = u; } },
+    document: { body: {} },
+    addEventListener() {}
+  };
+  const handles = memoryHandles();
+  connectGdrive({ folder: "Notes", space: "full", mode: "redirect", win, handles }).catch(() => {}); // never resolves: the page would leave
+  for (let i = 0; i < 100 && !win.assigned; i++) await new Promise((r) => setTimeout(r, 0));
+  assert.ok(win.assigned, "the page was sent to Google");
+  const u = new URL(win.assigned);
+  assert.equal(u.origin, "https://accounts.google.com");
+  assert.equal(u.searchParams.get("scope"), FULL);
+  assert.equal(u.searchParams.get("include_granted_scopes"), "false");
+});
+
+test("full access: files already in the folder are read; Google Docs and files elsewhere are left alone", async () => {
+  const drive = fakeDrive();
+  // made before linking (Drive for desktop, by hand): not created by this app
+  drive.put(ROOT, "denotation.json", '{"rev":4}');
+  drive.put(ROOT, "pages/old.json", json(page("old", "From before", 7)));
+  drive.put(ROOT, "notes.txt", "keep me");
+  const rootId = drive.folderId(ROOT);
+  const t = "2026-01-01T00:00:00Z";
+  drive.files.set("gdoc", { id: "gdoc", name: "Plan", mimeType: "application/vnd.google-apps.document", parents: [rootId], content: "", createdTime: t, modifiedTime: t, trashed: false });
+  drive.files.set("toplevel", { id: "toplevel", name: "denotation.json", mimeType: "application/json", parents: ["root"], content: "not this one", createdTime: t, modifiedTime: t, trashed: false });
+  const { p, fetch } = await device(drive, { space: "full" });
+  assert.equal(p.name, "Google Drive (full access): Denotation");
+  assert.equal(await p.readText("denotation.json"), '{"rev":4}');
+  assert.deepEqual((await p.list("pages")).map((e) => e.name), ["old.json"]);
+  assert.equal(JSON.parse(await p.readText("pages/old.json")).title, "From before");
+  const top = (await p.list("")).map((e) => e.name).sort();
+  assert.deepEqual(top, ["denotation.json", "notes.txt", "pages"], "the Google Doc isn't listed");
+  await p.writeText("pages/old.json", json(page("old", "Edited", 8)));
+  assert.equal(drive.all(ROOT, "pages/old.json").length, 1, "updated in place");
+  await p.remove("pages/old.json");
+  assert.equal(drive.stats.trash, 1, "full access deletes go to the trash");
+  assert.equal(drive.files.get("toplevel").content, "not this one");
+  assert.equal(drive.read(ROOT, "notes.txt"), "keep me");
+  assert.ok(!fetch.calls.some((c) => /\/files\/(gdoc|toplevel)\b/.test(c.url)), "nothing outside the folder (or native) is fetched by id");
+  assert.ok(fetch.calls.some((c) => c.url.includes("spaces=drive")));
+});
+
+test("full access: a search result outside the workspace folder is never used by id", async () => {
+  const drive = fakeDrive();
+  const t = "2026-01-01T00:00:00Z";
+  // a real file elsewhere in the Drive, that a by-id request would happily read, overwrite or trash
+  drive.files.set("outside", { id: "outside", name: "evil.json", mimeType: "application/json", parents: ["elsewhere"], content: "theirs", createdTime: t, modifiedTime: "2030-01-01T00:00:00Z", trashed: false });
+  const base = makeFetch(drive);
+  let pagesId = null;
+  const calls = [];
+  // a misbehaving search: answers questions about pages/ with that outside file too
+  const fetch = async (u, init = {}) => {
+    calls.push({ url: String(u), method: init.method ?? "GET" });
+    const res = await base(u, init);
+    const url = new URL(u);
+    if (!pagesId || url.pathname !== "/drive/v3/files" || (init.method ?? "GET") !== "GET" || !(url.searchParams.get("q") ?? "").includes(`'${pagesId}' in parents`)) return res;
+    const b = await res.json();
+    const f = drive.files.get("outside");
+    b.files = [...(b.files ?? []), { id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, createdTime: f.createdTime, modifiedTime: f.modifiedTime, trashed: false }];
+    return new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  const handles = memoryHandles();
+  await handles.put(TK, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() + 3600_000, scope: FULL, account: { id: "perm-1", hint: "" } });
+  const p = gdriveProvider({ cloud: "gdrive", v: 1, tokenKey: TK, folder: ROOT, space: "full", account: { id: "perm-1", hint: "" } }, { fetch, handles, sleep: async () => {}, silent: false });
+  await p.writeText("pages/seed.json", "{}");
+  pagesId = drive.folderId(ROOT, "pages", false);
+  assert.ok(pagesId);
+  assert.deepEqual((await p.list("pages")).map((e) => e.name), ["seed.json"], "not listed");
+  assert.equal(await p.readText("pages/evil.json"), null, "not read");
+  await p.writeText("pages/evil.json", "{}"); // a new file in pages/, not an overwrite of theirs
+  await p.remove("pages/evil.json");
+  const f = drive.files.get("outside");
+  assert.equal(f.content, "theirs");
+  assert.equal(f.trashed, false);
+  assert.ok(!calls.some((c) => c.url.includes("/files/outside")), "no request ever names the outside id");
 });
