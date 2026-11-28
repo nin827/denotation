@@ -1,5 +1,6 @@
 import { previewFormula, formatResult, FUNCTIONS } from "../formula.js";
-import { COLUMN_TYPES, SCALAR_TYPES, validateColumn } from "../schema.js";
+import { COLUMN_TYPES, SCALAR_TYPES, ROLLUP_FNS, validateColumn } from "../schema.js";
+import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
@@ -17,11 +18,21 @@ const FUNCTION_GROUPS = {
 };
 const defaultConfig = (type) => structuredClone({
   select: { options: [] },
+  multiSelect: { options: [] },
+  relation: { target: null, limit: null },
+  rollup: { relation: null, target: null, fn: "show" },
   dictionary: { mode: "strict", fields: [{ key: "key", type: "text" }] },
   array: { itemType: "text", size: null },
   formula: { expr: "" }
 }[type] || {});
-const TYPE_LABEL = { json: "Custom (JSON)" };
+const TYPE_LABEL = { json: "Custom (JSON)", multiSelect: "Multi-select", relation: "Relation", rollup: "Rollup" };
+/** Rollup functions that suit a target column type (a hint only: any function can be picked). */
+const ROLLUP_SUITS = {
+  number: "sum, average, min, max, range",
+  date: "earliest, latest, min, max",
+  checkbox: "count checked, count unchecked, percent checked",
+  formula: "sum or average for numbers, earliest or latest for dates"
+};
 const typeOptions = (types) => types.map((t) => h("option", { value: t }, TYPE_LABEL[t] ?? t));
 const JSON_EXAMPLES = [
   ["Fields", "Dictionary{name: String, level: int(1..99), stats: Dictionary{hp: int, sp: int}}"],
@@ -30,9 +41,40 @@ const JSON_EXAMPLES = [
   ["List", "Array[String]"],
   ["Text or fields", "String | Dictionary{label: String, weight: float(0..1)}"]
 ];
-export function openColumnEditor({ column, columns = [], rows = [], onSave, onDelete }) {
+export function openColumnEditor({ column, columns = [], rows = [], ws = null, dbId = null, onSave, onDelete }) {
   const draft = column ? structuredClone(column) : { id: newId(), name: "", type: "text", config: {} };
   const configBox = h("div", {});
+  // All pages, for relation targets and rollup columns: null while loading (or when there is no workspace).
+  let pages = null;
+  let pagesFailed = false;
+  /** This database's columns as they will be after saving (the draft replaces or joins them). */
+  const liveColumns = () => [...columns.filter((c) => c.id !== draft.id), draft];
+  /** A database page by id; this database uses its live columns. */
+  const getDb = (id) => {
+    if (!id || !pages) return null;
+    const p = pages.find((x) => x.id === id) || null;
+    if (id === dbId) return { ...(p || { id, type: "database" }), columns: liveColumns() };
+    return p && !isTrashed(pages, p) ? p : null;
+  };
+  const databases = () => (pages || []).filter((p) => p.type === "database" && !p.sourceId && !isTrashed(pages, p));
+  const dbName = (p) => `${p.title || "Untitled"}${p.id === dbId ? " (this database)" : ""}`;
+  if (ws?.listPages) {
+    ws.listPages().then((list) => {
+      pages = Array.isArray(list) ? list : [];
+    }, () => {
+      pages = [];
+      pagesFailed = true;
+    }).then(() => {
+      if (draft.type === "relation" || draft.type === "rollup") drawConfig();
+    });
+  }
+  /** A hint shown while the page list is not available; null once it is. */
+  const pagesHint = () => {
+    if (!ws?.listPages) return h("p", { class: "hint" }, "Open this database to set up its relations.");
+    if (pagesFailed) return h("p", { class: "hint formula-status bad", role: "status" }, ico("triangle-exclamation-point"), " Could not load the databases.");
+    if (!pages) return h("p", { class: "hint", role: "status" }, "Loading…");
+    return null;
+  };
   const nameInput = h("input", {
     type: "text",
     value: draft.name,
@@ -45,8 +87,11 @@ export function openColumnEditor({ column, columns = [], rows = [], onSave, onDe
     value: draft.type,
     onChange: (e) => {
       if (e.target.value !== draft.type) {
+        const keepOptions = ["select", "multiSelect"].includes(draft.type) && ["select", "multiSelect"].includes(e.target.value);
+        const options = draft.config?.options;
         draft.type = e.target.value;
         draft.config = defaultConfig(draft.type);
+        if (keepOptions && Array.isArray(options)) draft.config.options = [...options];
         if (draft.type === "json") draft.typeText ??= "";
         else delete draft.typeText;
       }
@@ -92,7 +137,105 @@ export function openColumnEditor({ column, columns = [], rows = [], onSave, onDe
       );
       refresh();
     }
-    if (draft.type === "select") {
+    if (draft.type === "relation") {
+      const hint = pagesHint();
+      if (hint) parts.push(hint);
+      else {
+        const dbs = databases();
+        const missing = c.target && !dbs.some((p) => p.id === c.target);
+        parts.push(
+          h(
+            "label",
+            {},
+            "Related database",
+            h(
+              "select",
+              { value: c.target || "", onChange: (e) => {
+                c.target = e.target.value || null;
+              } },
+              h("option", { value: "" }, "Choose a database…"),
+              missing ? h("option", { value: c.target }, "(missing database)") : null,
+              dbs.map((p) => h("option", { value: p.id }, dbName(p)))
+            )
+          ),
+          h(
+            "label",
+            {},
+            "Rows per cell",
+            h(
+              "select",
+              { value: c.limit === 1 ? "one" : "any", onChange: (e) => {
+                c.limit = e.target.value === "one" ? 1 : null;
+              } },
+              h("option", { value: "any" }, "Any number of rows"),
+              h("option", { value: "one" }, "One row")
+            )
+          ),
+          dbs.length ? null : h("p", { class: "hint" }, "No databases yet. Create one first.")
+        );
+      }
+    }
+    if (draft.type === "rollup") {
+      const hint = pagesHint();
+      if (hint) parts.push(hint);
+      else {
+        const rels = liveColumns().filter((x) => x.type === "relation" && x.id !== draft.id);
+        const rel = rels.find((x) => x.id === c.relation) || null;
+        const target = rel ? getDb(rel.config?.target) : null;
+        const targetCols = target?.columns || [];
+        const tcol = targetCols.find((x) => x.id === c.target) || null;
+        parts.push(h(
+          "label",
+          {},
+          "Relation",
+          h(
+            "select",
+            { value: rel ? rel.id : "", onChange: (e) => {
+              c.relation = e.target.value || null;
+              c.target = null;
+              drawConfig();
+            } },
+            h("option", { value: "" }, "Choose a relation column…"),
+            c.relation && !rel ? h("option", { value: c.relation }, "(missing column)") : null,
+            rels.map((x) => h("option", { value: x.id }, x.name || "Untitled"))
+          )
+        ));
+        if (!rels.length) parts.push(h("p", { class: "hint" }, "Add a relation column first, then roll up its rows."));
+        if (rel && !target) parts.push(h("p", { class: "hint formula-status bad" }, ico("triangle-exclamation-point"), " The related database was not found."));
+        if (rel && target) {
+          parts.push(h(
+            "label",
+            {},
+            `Column in ${target.title || "Untitled"}`,
+            h(
+              "select",
+              { value: tcol ? tcol.id : "", onChange: (e) => {
+                c.target = e.target.value || null;
+                drawConfig();
+              } },
+              h("option", { value: "" }, "Choose a column…"),
+              c.target && !tcol ? h("option", { value: c.target }, "(missing column)") : null,
+              targetCols.filter((x) => x.id !== draft.id).map((x) => h("option", { value: x.id }, `${x.name || "Untitled"} (${TYPE_LABEL[x.type] ?? x.type})`))
+            )
+          ));
+        }
+        parts.push(h(
+          "label",
+          {},
+          "Calculate",
+          h(
+            "select",
+            { value: c.fn || "show", onChange: (e) => {
+              c.fn = e.target.value;
+            } },
+            ROLLUP_FNS.map((f) => h("option", { value: f.id }, f.label))
+          )
+        ));
+        const suits = tcol && ROLLUP_SUITS[tcol.type];
+        if (suits) parts.push(h("p", { class: "hint" }, `Suits ${TYPE_LABEL[tcol.type] ?? tcol.type}: ${suits}.`));
+      }
+    }
+    if (draft.type === "select" || draft.type === "multiSelect") {
       parts.push(h(
         "label",
         {},
@@ -263,7 +406,7 @@ export function openColumnEditor({ column, columns = [], rows = [], onSave, onDe
       if (draft.type === "dictionary" && draft.config.mode === "strict") {
         for (const f of draft.config.fields || []) f.key = f.key.trim();
       }
-      const err = validateColumn(draft);
+      const err = validateColumn(draft, pages && !pagesFailed ? { columns: liveColumns(), getDb } : null);
       if (err) throw new Error(err);
       await onSave(draft);
     }

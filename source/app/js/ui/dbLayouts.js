@@ -26,7 +26,8 @@ const MAX_PROPS = 3;
 const propText = (col, v) => {
   if (col.type === "checkbox") return v ? col.name : null;
   if (col.type === "array" || col.type === "dictionary" || col.type === "json") return `${col.name}: ${summarize(col, v)}`;
-  return `${col.name}: ${v}`;
+  // the table's text: option lists, relation titles, rollup and formula results
+  return `${col.name}: ${cellText(col, v)}`;
 };
 // Card properties follow the column's display: hide skips it, obfuscate shows ———, marquee scrolls, wrap wraps.
 function chips(a, row, skip) {

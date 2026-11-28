@@ -10,19 +10,26 @@ import { findRepo, constantById, constantsOf, constantResolver, formatConstant, 
 import { check as checkFormula, evalExpression, formulaRefs, lookupError, formatResult } from "../formula.js";
 import { resolveValue, keyList, matchKeys, listChipPresets, findChipPreset, resolvePreset, presetKey, cleanChipPresets, newChipPreset, countChipPresetUsers, presetNameTaken } from "../preview.js";
 import { walk } from "../blocks/model.js";
+import { loadRelated, hasRelations } from "../relations.js";
 import { confirmDialog, toast } from "./dialogs.js";
 import { sourceList, sourceLabel, isTableSourceId, findTableSource, tableSources } from "../sources.js";
 
 // ---------- data ----------
 const CACHE_MS = 300; // enough to share one load between all chips of a render, short enough to see edits
 const cache = new Map();
+/** Rows of a database, with the relation titles of its columns loaded (cells, filters and labels read them synchronously). */
+const withRelated = async (ctx, id, rows) => {
+  const db = ctx.livePages?.().find((p) => p.id === id);
+  if (db && hasRelations(db.columns)) await loadRelated(ctx.ws, db.columns, { pages: ctx.livePages(), self: { db, rows } }).catch(() => null);
+  return rows;
+};
 function rowsOf(ctx, dbId) {
   // a table block used as a data source: its rows come from the block, not the store
   if (isTableSourceId(dbId)) return Promise.resolve(findTableSource(ctx.livePages(), dbId)?.rows ?? []);
   const k = `${dbId}`;
   const hit = cache.get(k);
   if (hit && hit.ws === ctx.ws && Date.now() - hit.t < CACHE_MS) return hit.p;
-  const p = Promise.resolve(ctx.ws.listRows(dbId)).catch(() => []);
+  const p = Promise.resolve(ctx.ws.listRows(dbId)).catch(() => []).then((rows) => withRelated(ctx, dbId, rows));
   cache.set(k, { t: Date.now(), ws: ctx.ws, p });
   return p;
 }

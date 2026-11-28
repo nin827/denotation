@@ -1,3 +1,5 @@
+import { relationTitles } from "./relationIndex.js";
+
 const FormulaError = class extends Error {
   constructor(code, detail) {
     super(detail ? `${code} ${detail}` : code);
@@ -699,7 +701,8 @@ const constantsFor = (rows) => {
     return void 0;
   }
 };
-function contextFor(columns, rows, index, cache = new Map(), memo = null, constant = constantsFor(rows)) {
+// A relation cell reads as the related rows' titles (a list, like an array column); other cells as stored.
+function contextFor(columns, rows, index, cache = new Map(), memo = null, constant = constantsFor(rows), titles = relationTitles) {
   const row = rows[index];
   const col = (name) => {
     const c = findColumn(columns, name);
@@ -707,6 +710,7 @@ function contextFor(columns, rows, index, cache = new Map(), memo = null, consta
     return c;
   };
   const val = (r, c) => {
+    if (c.type === "relation") return titles(c, r.values?.[c.id]);
     const v = r.values?.[c.id];
     return v === void 0 ? null : v;
   };
@@ -734,12 +738,13 @@ export function applyFormulas(columns, rows, opts = {}) {
   const memo = new Map();
   const cache = new Map();
   const constant = opts.constants ?? constantsFor(rows);
+  const titles = opts.relationTitles ?? relationTitles;
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
     for (const c of fcols) {
       const p = parsed.get(c.id);
       rows.forEach((row, i) => {
-        const v = p.ok ? evaluate(p.ast, contextFor(columns, rows, i, cache, memo, constant)) : "#ERROR!";
+        const v = p.ok ? evaluate(p.ast, contextFor(columns, rows, i, cache, memo, constant, titles)) : "#ERROR!";
         const old = row.values[c.id];
         if (old !== v && !(old === void 0 && v === null)) {
           row.values[c.id] = v;

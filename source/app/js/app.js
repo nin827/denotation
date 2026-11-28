@@ -14,6 +14,7 @@ import { createVaultUi } from "./ui/vaultUi.js";
 import { createFolderAdapter, folderSupported } from "./adapters/folder.js";
 import { handleRedirect, cloudConfigured, defaultTokenLock, finishDeferredRedirect } from "./adapters/oauth.js";
 import { renderDatabase } from "./ui/dbView.js";
+import { loadRelated, hasRelations, applyRollups } from "./relations.js";
 import { makePersistence, renderRowPage, renderHeader, renderDocPage, archiveWithConfirm } from "./ui/pageView.js";
 import { renderTrash, renderArchive, renderRepoBody, openQuickFind } from "./ui/workspaceViews.js";
 import { openFeedback } from "./ui/feedback.js";
@@ -296,6 +297,11 @@ async function route() {
       drawSidebar();
       mainEl.scrollTop = 0;
       followLocalGraph(env, db.id);
+      // relation titles (read synchronously by the cells) and fresh rollups before the properties render
+      if (hasRelations(db.columns)) {
+        const related = await loadRelated(ws, db.columns, { pages }).catch(() => null);
+        if (related) applyRollups(db.columns, [row], related);
+      }
       return renderRowPage(mainEl, env, db, row);
     }
   }

@@ -170,6 +170,7 @@ export function propsFromRow(columns, row, textOf = (c, v) => (v == null ? "" : 
     let p;
     if (["text", "number", "checkbox", "date"].includes(col.type)) p = { name: col.name, type: col.type, value: v };
     else if (col.type === "select") p = { name: col.name, type: "select", options: col.config?.options ?? [], value: v };
+    else if (col.type === "multiSelect") p = { name: col.name, type: "multi", options: col.config?.options ?? [], value: Array.isArray(v) ? v : [] };
     else p = { name: col.name, type: "text", value: textOf(col, v) };
     out.push(cleanProp(p));
   }
@@ -181,7 +182,11 @@ export function valuesFromProps(columns, props) {
   const out = {};
   for (const col of columns ?? []) {
     const p = byName.get(String(col.name).toLowerCase());
-    if (!p || col.type === "formula") continue;
+    if (!p || col.type === "formula" || col.type === "rollup" || col.type === "relation") continue;
+    if (col.type === "multiSelect") {
+      out[col.id] = Array.isArray(p.value) ? p.value : typeof p.value === "string" && p.value ? [p.value] : [];
+      continue;
+    }
     out[col.id] = col.type === "select" || col.type === "text" || col.type === "number" || col.type === "checkbox" || col.type === "date" ? p.value : null;
     if (col.type === "text") out[col.id] = propText(p);
   }

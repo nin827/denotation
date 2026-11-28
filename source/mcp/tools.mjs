@@ -6,7 +6,9 @@ import { makeResolver } from "../app/js/permissions.js";
 import { isTrashed, isArchived, descendantIds } from "../app/js/workspace.js";
 import { blocksToMarkdown, markdownToBlocks } from "../app/js/blocks/markdown.js";
 import { newBlock, plainText, walk } from "../app/js/blocks/model.js";
-import { validate, defaultValue } from "../app/js/schema.js";
+import { validate, defaultValue, isComputed, rollupText } from "../app/js/schema.js";
+import { applyRollups, rowTitle as relRowTitle } from "../app/js/relations.js";
+import { splitOptions } from "../app/js/dbviews.js";
 import { applyFormulas } from "../app/js/formula.js";
 import { toText } from "../app/js/dbviews.js";
 import { propsSearchText } from "../app/js/pageProps.js";
@@ -19,7 +21,7 @@ const fail = (msg) => {
 
 const TITLE_MAX = 500;
 const MD_MAX = 200 * 1024;
-const NEW_COL_TYPES = ["text", "number", "checkbox", "date", "select"];
+const NEW_COL_TYPES = ["text", "number", "checkbox", "date", "select", "multiSelect"];
 const newId = () => crypto.randomUUID();
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -77,7 +79,52 @@ async function snapshot(store) {
   };
   const rowsOf = (dbId) => rows.filter((r) => r.dbId === dbId);
   const archived = (p) => !!p && isArchived(pages, p);
-  return { pages, rows, pageMap, rowMap, perms, can, allowed, readable, isLive, livePage, label, need, titleOf, rowTitle, rowsOf, archived };
+  // relation targets: a live source database, else every id dangles
+  const targetDb = (col) => {
+    const db = pageMap.get(col?.config?.target);
+    return db && db.type === "database" && !db.sourceId && livePage(db) ? db : null;
+  };
+  /** Live related rows of a relation cell (dangling ids dropped); onlyReadable hides rows the assistant cannot read. */
+  const relatedRows = (col, ids, onlyReadable) => {
+    const db = targetDb(col);
+    if (!db || !Array.isArray(ids)) return [];
+    return ids.map((x) => rowMap.get(x)).filter((r) => r && r.dbId === db.id && (!onlyReadable || allowed(r.id, "read")));
+  };
+  // full titles: what the app computes into caches (formulas, rollups); shown titles: readable rows only
+  const relTitles = (col, ids) => relatedRows(col, ids, false).map((r) => relRowTitle(targetDb(col), r));
+  const related = (columns) => {
+    const out = new Map();
+    for (const c of columns) {
+      if (c.type !== "relation" || out.has(c.config?.target)) continue;
+      const db = targetDb(c);
+      const list = db ? rowsOf(db.id) : [];
+      out.set(c.config?.target, { db, rows: list, byId: new Map(list.map((r) => [r.id, r])) });
+    }
+    return out;
+  };
+  // Does a relation cell of `row` reach a live row the assistant cannot read? Rollups over it, and the row's formulas
+  // (which can read [Relation] as titles), were computed from that row, so they are withheld.
+  const hidesRow = (col, row) => relatedRows(col, row?.values?.[col.id], false).some((r) => !allowed(r.id, "read"));
+  const NO_ACCESS = "(no access)";
+  /** A cell as the tools show it: relation -> [{ id, title }] of readable rows; computed values built from unreadable rows are withheld. */
+  const cellOut = (db, col, row) => {
+    const v = row?.values?.[col.id];
+    if (col.type === "relation") return relatedRows(col, v, true).map((r) => ({ id: r.id, title: relRowTitle(targetDb(col), r) }));
+    if (col.type === "rollup") {
+      const rel = db.columns.find((c) => c.id === col.config?.relation && c.type === "relation");
+      if (rel && hidesRow(rel, row)) return NO_ACCESS;
+    }
+    if (col.type === "formula" && db.columns.some((c) => c.type === "relation" && hidesRow(c, row))) return NO_ACCESS;
+    return v ?? null;
+  };
+  const cellText = (db, col, row) => {
+    const out = cellOut(db, col, row);
+    if (out === NO_ACCESS) return "";
+    if (col.type === "relation") return out.map((x) => x.title).join(", ");
+    if (col.type === "rollup") return rollupText(col, out);
+    return toText(col, out);
+  };
+  return { pages, rows, pageMap, rowMap, perms, can, allowed, readable, isLive, livePage, label, need, titleOf, rowTitle, rowsOf, archived, targetDb, relatedRows, relTitles, related, cellOut, cellText };
 }
 
 const mdCtx = (s) => ({
@@ -107,10 +154,40 @@ function columnKeyMap(columns) {
   for (const c of columns) counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
   return new Map(columns.map((c) => [c.id, counts.get(c.name) > 1 ? `${c.name} (${c.id})` : c.name]));
 }
-const describeColumn = (c) => ({ id: c.id, name: c.name, type: c.type, ...(c.type === "select" ? { options: c.config?.options ?? [] } : {}) });
+const describeColumn = (c) => ({
+  id: c.id, name: c.name, type: c.type,
+  ...(c.type === "select" || c.type === "multiSelect" ? { options: c.config?.options ?? [] } : {}),
+  ...(c.type === "relation" ? { target: c.config?.target ?? null, limit: c.config?.limit === 1 ? 1 : null } : {}),
+  ...(c.type === "rollup" ? { relation: c.config?.relation ?? null, target: c.config?.target ?? null, fn: c.config?.fn ?? null } : {})
+});
 
+/**
+ * Relation input: row ids or titles (a list, or one string; titles may be comma-separated) of readable live rows of the
+ * target database. Unknown ids or titles are refused.
+ */
+function relationInput(s, col, value) {
+  const t = s.targetDb(col);
+  if (!t) fail(`Column "${col.name}": the related database is missing.`);
+  if (value == null || value === "") return [];
+  const list = typeof value === "string" ? (s.rowMap.get(value)?.dbId === t.id ? [value] : splitOptions(value, null)) : value;
+  if (!Array.isArray(list) || list.length > 1000) fail(`Column "${col.name}": give a list of row ids or titles.`);
+  const rows = s.rowsOf(t.id).filter((r) => s.allowed(r.id, "read"));
+  const byTitle = new Map();
+  for (const r of rows) {
+    const k = relRowTitle(t, r).trim().toLowerCase();
+    if (k && !byTitle.has(k)) byTitle.set(k, r.id);
+  }
+  return list.map((x) => {
+    if (typeof x !== "string") fail(`Column "${col.name}": related rows are row ids or titles.`);
+    const r = s.rowMap.get(x);
+    if (r && r.dbId === t.id && s.allowed(r.id, "read")) return x;
+    const id = byTitle.get(x.trim().toLowerCase());
+    if (!id) fail(`Column "${col.name}": no row "${x.slice(0, 100)}" in the related database.`);
+    return id;
+  });
+}
 /** Turn { "<column name or id>": value } into clean values for `db`. */
-function cleanValues(db, input) {
+function cleanValues(db, input, s = null) {
   if (input == null) return {};
   if (!isObj(input)) fail('"values" must be an object of { "column name or id": value }.');
   const out = {};
@@ -119,18 +196,24 @@ function cleanValues(db, input) {
       db.columns.find((c) => c.name === key) ??
       db.columns.find((c) => c.name.toLowerCase() === String(key).toLowerCase());
     if (!col) fail(`No column "${key}". Columns: ${db.columns.map((c) => c.name).join(", ")}.`);
-    if (col.type === "formula") fail(`Column "${col.name}" is a formula; its value is computed.`);
-    const r = validate(col, value);
+    if (isComputed(col)) fail(`Column "${col.name}" is a ${col.type}; its value is computed.`);
+    const r = validate(col, col.type === "relation" && s ? relationInput(s, col, value) : value);
     if (!r.ok) fail(`Column "${col.name}": ${r.error}`);
     out[col.id] = r.value;
   }
   return out;
 }
-const withFormulas = (db, allRows, row) => {
+const withFormulas = (db, allRows, row, s = null) => {
   const list = allRows.filter((r) => r.id !== row.id).map((r) => ({ ...r, values: { ...r.values } }));
   list.push(row);
   list.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
-  applyFormulas(db.columns, list);
+  // rollups first (formulas read them), from the snapshot's related databases, as the app computes them
+  if (s) {
+    const related = s.related(db.columns);
+    if (related.has(db.id)) related.set(db.id, { db, rows: list, byId: new Map(list.map((r) => [r.id, r])) });
+    applyRollups(db.columns, [row], related, { titles: s.relTitles });
+  }
+  applyFormulas(db.columns, list, s ? { relationTitles: s.relTitles } : {});
   return row;
 };
 
@@ -256,7 +339,7 @@ const handlers = {
       const names = columnKeyMap(db.columns);
       return json({
         kind: "row", id: row.id, databaseId: db.id, database: s.readable(db.id) ? db.title || "Untitled" : undefined, title: s.rowTitle(row),
-        values: Object.fromEntries(db.columns.map((c) => [names.get(c.id), row.values?.[c.id] ?? null])),
+        values: Object.fromEntries(db.columns.map((c) => [names.get(c.id), s.cellOut(db, c, row)])),
         markdown: toMd(s, row.blocks)
       });
     }
@@ -275,7 +358,7 @@ const handlers = {
     const all = s.rowsOf(src.id).filter((r) => s.allowed(r.id, "read"));
     const rows = all.slice(offset, offset + limit).map((r) => ({
       id: r.id,
-      values: Object.fromEntries(src.columns.map((c) => [names.get(c.id), r.values?.[c.id] ?? null])),
+      values: Object.fromEntries(src.columns.map((c) => [names.get(c.id), s.cellOut(src, c, r)])),
       hasBody: !!plainText(r.blocks ?? []).trim()
     }));
     return json({
@@ -309,7 +392,7 @@ const handlers = {
       if (p.type === "database" && !p.sourceId) {
         for (const r of s.rowsOf(p.id)) {
           if (!s.allowed(r.id, "read")) continue;
-          const text = p.columns.map((c) => toText(c, r.values?.[c.id])).join(" · ");
+          const text = p.columns.map((c) => s.cellText(p, c, r)).join(" · ");
           const title = s.rowTitle(r);
           const body = snip(`${text}\n${r.blocks ? plainText(r.blocks) : ""}`);
           if (title.toLowerCase().includes(query) || body) {
@@ -350,7 +433,7 @@ const handlers = {
         const t = c.type ?? "text";
         if (!NEW_COL_TYPES.includes(t)) fail(`Column type must be one of ${NEW_COL_TYPES.join(", ")}.`);
         const config = {};
-        if (t === "select") {
+        if (t === "select" || t === "multiSelect") {
           const opts = c.options ?? [];
           if (!Array.isArray(opts) || opts.length > 100 || opts.some((o) => typeof o !== "string" || !o.trim() || o.length > 100)) fail("Select options must be non-empty strings.");
           config.options = [...new Set(opts.map((o) => o.trim()))];
@@ -414,11 +497,11 @@ const handlers = {
       if (!db || !s.livePage(db)) fail("Denotation: the source of this linked database is missing.");
     }
     s.need(db.id, "create");
-    const values = { ...Object.fromEntries(db.columns.map((c) => [c.id, defaultValue(c)])), ...cleanValues(db, args.values) };
+    const values = { ...Object.fromEntries(db.columns.map((c) => [c.id, defaultValue(c)])), ...cleanValues(db, args.values, s) };
     const now = Date.now();
     const row = { id: newId(), dbId: db.id, createdAt: now, updatedAt: now, values };
     if (body && body.trim()) row.blocks = blocksFrom(body);
-    withFormulas(db, s.rowsOf(db.id), row);
+    withFormulas(db, s.rowsOf(db.id), row, s);
     await store.writeRecord("rows", row);
     return json({ created: { id: row.id, databaseId: db.id } });
   },
@@ -432,10 +515,10 @@ const handlers = {
     if (!row || !s.isLive(target)) fail(`Denotation: no row with id ${target}.`);
     s.need(target, "edit");
     const db = s.pageMap.get(row.dbId);
-    row.values = { ...row.values, ...cleanValues(db, args.values) };
+    row.values = { ...row.values, ...cleanValues(db, args.values, s) };
     if (body !== undefined) row.blocks = blocksFrom(body, row.blocks);
     row.updatedAt = Date.now();
-    withFormulas(db, s.rowsOf(db.id), row);
+    withFormulas(db, s.rowsOf(db.id), row, s);
     await store.writeRecord("rows", row);
     return json({ updated: { id: row.id } });
   },

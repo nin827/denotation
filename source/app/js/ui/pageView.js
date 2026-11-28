@@ -558,8 +558,9 @@ async function newRowTemplate(env, db) {
   const parent = all.find((p) => p.id === db.parentId && ["doc", "repo"].includes(p.type));
   const t = await ws.createPage({ type: "doc", title: `${db.title || "Untitled"} row`, parentId: parent?.id ?? db.parentId ?? null });
   const src = db.sourceId ? all.find((p) => p.id === db.sourceId) ?? db : db;
-  const typeOf = (c) => (["text", "number", "checkbox", "date", "select"].includes(c.type) ? c.type : "text");
-  t.props = cleanProps(src.columns.slice(1).filter((c) => c.type !== "formula").map((c) => ({ name: c.name, type: typeOf(c), options: c.config?.options ?? [], value: null })));
+  const typeOf = (c) => (["text", "number", "checkbox", "date", "select"].includes(c.type) ? c.type : c.type === "multiSelect" ? "multi" : "text");
+  // computed and relation columns have no page-property equivalent
+  t.props = cleanProps(src.columns.slice(1).filter((c) => !["formula", "rollup", "relation"].includes(c.type)).map((c) => ({ name: c.name, type: typeOf(c), options: c.config?.options ?? [], value: null })));
   if (!t.props.length) delete t.props;
   t.template = true;
   t.templateFor = src.id;

@@ -6,6 +6,7 @@ import { openAnchoredEditor } from "./anchoredEditor.js";
 import { evalExpression } from "../formula.js";
 import { sourceList, sourceLabel, isTableSourceId, findTableSource } from "../sources.js";
 import * as chips from "./inlineChips.js";
+import { loadRelated, hasRelations } from "../relations.js";
 import {
   KINDS, AGGS, SIZES, HUES, LIMITS, cleanSpec, sourceOf, parseNumbers, formatNumbers, literalData, dataFromRows, dataFromFormula,
   labelsFor, progressMax, progressValue, describe, fmtNum, stats, sparkGeometry, barGeometry, pieGeometry, progressGeometry, sliceHue
@@ -23,11 +24,17 @@ const hueStyle = (hue) => (typeof hue === "number" ? `--ch:${hue}` : null);
 const BLOCK_W = 560;
 
 // ---------- data ----------
+/** Rows of a database, with the relation titles of its columns loaded (cells, filters and labels read them synchronously). */
+const withRelated = async (ctx, id, rows) => {
+  const db = ctx.livePages?.().find((p) => p.id === id);
+  if (db && hasRelations(db.columns)) await loadRelated(ctx.ws, db.columns, { pages: ctx.livePages(), self: { db, rows } }).catch(() => null);
+  return rows;
+};
 const rowCache = new Map();
 const rowsOf = (ctx, id) => {
   const hit = rowCache.get(id);
   if (hit && hit.ws === ctx.ws && Date.now() - hit.t < 300) return hit.p;
-  const p = Promise.resolve(ctx.ws.listRows(id)).catch(() => []);
+  const p = Promise.resolve(ctx.ws.listRows(id)).catch(() => []).then((rows) => withRelated(ctx, id, rows));
   rowCache.set(id, { t: Date.now(), ws: ctx.ws, p });
   return p;
 };

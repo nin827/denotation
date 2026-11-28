@@ -13,7 +13,9 @@ import { parseCsv } from "../csv.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openValueEditor } from "./valueEditors.js";
-import { formulaCell, openCellDialog, jsonIssues, cellText, watchMarquee } from "./cellEditors.js";
+import { computedCell, openCellDialog, jsonIssues, cellText, watchMarquee } from "./cellEditors.js";
+import { isPicker } from "./relationEditors.js";
+import { isComputed } from "../schema.js";
 import { headerRows, OBFUSCATED } from "../columns.js";
 import { groupHeaderCell } from "./dbGroups.js";
 import { toast } from "./dialogs.js";
@@ -25,7 +27,8 @@ import { windowedRows } from "./bigLists.js";
 
 const sel = new Map();
 const RN = 38;
-const COMPOSITE = (c) => c.type === "array" || c.type === "dictionary" || c.type === "json";
+// edited in a dialog or picker, never as inline text
+const COMPOSITE = (c) => c.type === "array" || c.type === "dictionary" || c.type === "json" || isPicker(c);
 export function renderSheet(a) {
   const R = a.rows.length;
   const C = a.cols.length;
@@ -74,7 +77,8 @@ export function renderSheet(a) {
     if (mode === "hide") return document.createTextNode("");
     if (mode === "obfuscate") return document.createTextNode(cellText(col, v) ? OBFUSCATED : "");
     if (mode === "marquee") return watchMarquee(h("div", { class: "mq-box" }, h("span", { class: "mq-text" }, cellText(col, v))));
-    if (col.type === "formula") return formulaCell(col, v, rowId);
+    if (isComputed(col)) return computedCell(col, v, rowId);
+    if (isPicker(col)) return document.createTextNode(cellText(col, v));
     if (col.type === "checkbox") return h("span", { class: `sheet-check${v ? " on" : ""}` }, v ? ico("check") : null);
     if (col.type === "json") {
       const bad = jsonIssues(col, v).length;
@@ -86,7 +90,7 @@ export function renderSheet(a) {
   const setText = (r, c, text, opts) => {
     const col = a.cols[c];
     const row = a.rows[r];
-    if (!col || !row || col.type === "formula" || col.stub) return { ok: true };
+    if (!col || !row || isComputed(col) || col.stub) return { ok: true };
     const v = fromText(col, text);
     if (v === void 0) return { ok: false, error: `${col.name}: cannot read that value.` };
     return a.setCell(row, col, v, opts);
@@ -109,8 +113,9 @@ export function renderSheet(a) {
         refreshCell(r, c);
       }, { rowId: row.id });
     }
-    if (col.type === "formula") {
-      toast("Formula cells are computed. Click the column name to edit the formula.");
+    if (isComputed(col)) {
+      const kind = col.type === "rollup" ? "rollup" : "formula";
+      toast(`${kind === "rollup" ? "Rollup" : "Formula"} cells are computed. Click the column name to edit the ${kind}.`);
       return;
     }
     if (td.querySelector("input, select")) return; // already editing (a double tap fires mousedown and dblclick)
@@ -172,7 +177,7 @@ export function renderSheet(a) {
     const touched = [];
     for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
       if (!setText(r, c, "", { defer: true }).ok) bad++;
-      else if (a.rows[r] && a.cols[c] && a.cols[c].type !== "formula" && !a.cols[c].stub) touched.push(a.rows[r]);
+      else if (a.rows[r] && a.cols[c] && !isComputed(a.cols[c]) && !a.cols[c].stub) touched.push(a.rows[r]);
     }
     a.commitRows(touched);
     for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) refreshCell(r, c);
@@ -207,7 +212,7 @@ export function renderSheet(a) {
       const row = targets[g.r1 + i];
       if (c >= C || !row) return;
       const col = a.cols[c];
-      if (col.stub || col.type === "formula") return;
+      if (col.stub || isComputed(col)) return;
       const v = fromText(col, t);
       if (v === void 0 || !a.setCell(row, col, v, { defer: true }).ok) bad++;
       else touched.push(row);

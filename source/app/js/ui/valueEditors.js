@@ -2,10 +2,13 @@ import { validate, defaultScalar, coerceScalar } from "../schema.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
+import { isPicker, openPicker } from "./relationEditors.js";
 import { scalarInput } from "./inputs.js";
 import { parseType, validate as validateJson, defaultFor, clamp, shapeIndex, shapeLabel, formatType, issueText } from "../typespec.js";
 
+/** The dialog editor of a composite (array, dictionary, JSON) or picker (multi-select, relation) cell. */
 export function openValueEditor(col, value, onSave) {
+  if (isPicker(col)) return openPicker(col, value, onSave);
   if (col.type === "json") return openJsonEditor(col, value, onSave);
   return col.type === "dictionary" ? openDictionaryEditor(col, value, onSave) : openArrayEditor(col, value, onSave);
 }

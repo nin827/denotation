@@ -1,4 +1,5 @@
 import { fromText, toText } from "./dbviews.js";
+import { isComputed } from "./schema.js";
 
 const DELIMS = [",", ";", "	", "|"];
 function parseDelimited(text, delim) {
@@ -109,7 +110,8 @@ export function rowsFromCsv(grid, columns) {
     const values = {};
     columns.forEach((c, i) => {
       const at = positional ? i : map[i];
-      if (at < 0 || at >= r.length || c.type === "formula") return;
+      // computed columns (formula, rollup) are never imported; relation cells match the target's row titles (loadRelated first)
+      if (at < 0 || at >= r.length || isComputed(c)) return;
       const v = fromText(c, r[at]);
       if (v !== void 0) values[c.id] = v;
     });

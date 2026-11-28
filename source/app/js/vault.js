@@ -20,6 +20,7 @@ import { previewMarkdown, resolveValue, findChipPreset, resolvePreset, presetKey
 import { blocksToMarkdown, markdownToBlocks } from "./blocks/markdown.js";
 import { newBlock } from "./blocks/model.js";
 import { databaseToCsv } from "./csv.js";
+import { indexRows } from "./relations.js";
 import { toText } from "./dbviews.js";
 import { isHidden } from "./workspace.js";
 import { frontMatter, propsFromFrontMatter, cleanProps } from "./pageProps.js";
@@ -207,6 +208,13 @@ export function toMarkdownFiles({ pages, rows }) {
       const src = p.sourceId ? byId.get(p.sourceId) : p;
       const path = join(dir, `${base}.csv`);
       target.set(p.id, path);
+      // relation cells export as the related rows' titles: index each target from the rows at hand
+      for (const c of src?.columns ?? []) {
+        if (c.type !== "relation" || typeof c.config?.target !== "string") continue;
+        const t = byId.get(c.config.target);
+        const live = t && t.type === "database" && !t.sourceId && liveIds.has(t.id);
+        indexRows(live ? t : null, live ? rowsByDb.get(t.id) ?? [] : [], c.config.target);
+      }
       files.push({ path, data: `﻿${databaseToCsv(src?.columns ?? [], rowsByDb.get(src?.id) ?? [])}` });
     } else if (p.type === "doc" || (p.blocks?.length && md(p.blocks, bodyCtx))) {
       const path = join(dir, `${base}.md`);

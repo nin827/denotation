@@ -1,4 +1,5 @@
-import { summarize } from "./schema.js";
+import { summarize, rollupKind, rollupText } from "./schema.js";
+import { relationTitles, hasTitles, idsForTitles } from "./relationIndex.js";
 import { newId } from "./ids.js";
 import { specOf, specAt, getPath, scalarKind } from "./typespec.js";
 import { resolveDisplay, HIDE_WIDTH, isDisplay } from "./columns.js";
@@ -59,6 +60,8 @@ const OPS = {
   date: ["is", "before", "after", "empty", "not_empty"],
   select: ["is", "is_not", "empty", "not_empty"],
   array: ["contains", "empty", "not_empty"],
+  multiSelect: ["contains", "not_contains", "empty", "not_empty"],
+  relation: ["contains", "not_contains", "empty", "not_empty"],
   dictionary: ["contains", "empty", "not_empty"],
   json: ["contains", "not_contains", "empty", "not_empty"]
 };
@@ -83,7 +86,10 @@ export const OP_LABEL = {
 };
 export const needsValue = (op) => !["empty", "not_empty", "checked", "unchecked"].includes(op);
 /** Filter operators of a column; for a Custom (JSON) column with a dotted path, those of the field's type. */
-export const opsFor = (col, path) => col?.type === "json" && path ? OPS[pathCol(col, path).type] : OPS[col?.type] ?? OPS.text;
+export const opsFor = (col, path) => col?.type === "json" && path ? OPS[pathCol(col, path).type] : col?.type === "rollup" ? OPS[rollupCol(col).type] : OPS[col?.type] ?? OPS.text;
+/** A stand-in column for a rollup, typed by what its function gives: number, date, or text (lists, min / max). */
+const ROLLUP_AS = { number: "number", date: "date", list: "array", any: "text" };
+export const rollupCol = (col) => ({ id: col.id, name: col.name, type: ROLLUP_AS[rollupKind(col)], config: {} });
 /** A stand-in column for a field of a Custom (JSON) column: { type: "number" | "checkbox" | "text" }. */
 export const pathCol = (col, path) => ({ id: `${col.id}.${path}`, name: `${col.name}.${path}`, type: scalarKind(specAt(specOf(col.typeText), path)), config: {} });
 /** The value a filter / sort reads: the whole cell, or a field of a Custom (JSON) cell at a dotted path. */
@@ -92,9 +98,13 @@ export const ruleValue = (col, values, path) => {
   return col.type === "json" && path ? getPath(v, path) : v;
 };
 const jsonText = (v) => v == null ? "" : typeof v === "string" ? v : JSON.stringify(v);
-export const isNumeric = (col) => col.type === "number" || col.type === "formula";
+export const isNumeric = (col) => col.type === "number" || col.type === "formula" || col.type === "rollup" && rollupKind(col) === "number";
+/** Text of a multi-select / relation cell for filters and sorts (relation: the related rows' titles). */
+const listText = (col, v) => col.type === "relation" ? relationTitles(col, v).join(", ") : Array.isArray(v) ? v.join(", ") : "";
 export function isEmpty(col, v) {
   if (col.type === "checkbox") return false;
+  // relation: only live related rows count (dangling ids of deleted rows are ignored once the target is loaded)
+  if (col.type === "relation") return !Array.isArray(v) || !v.length || hasTitles(col.config?.target) && !relationTitles(col, v).length;
   if (v == null || v === "") return true;
   if (Array.isArray(v)) return v.every((x) => x == null || x === "");
   if (typeof v === "object") return Object.values(v).every((x) => x == null || x === "");
@@ -103,6 +113,7 @@ export function isEmpty(col, v) {
 const low = (v) => String(v ?? "").toLowerCase();
 const flat = (v) => Array.isArray(v) ? v.join(" ") : typeof v === "object" && v ? Object.entries(v).map(([k, x]) => `${k} ${x}`).join(" ") : String(v ?? "");
 function matchRule(col, value, rule) {
+  if (col.type === "rollup") return matchRule(rollupCol(col), typeof value === "string" && value.startsWith("#") ? null : value, rule);
   const { op } = rule;
   const arg = rule.value;
   if (op === "empty") return isEmpty(col, value);
@@ -124,6 +135,11 @@ function matchRule(col, value, rule) {
     case "array":
     case "dictionary":
       return op === "contains" ? low(flat(value)).includes(low(arg)) : true;
+    case "multiSelect":
+    case "relation": {
+      const has = low(listText(col, value)).includes(low(arg));
+      return op === "contains" ? has : op === "not_contains" ? !has : true;
+    }
     default: {
       const t = low(value);
       const q = low(arg);
@@ -155,6 +171,12 @@ function applyFilter(rows, columns, filter) {
 const collator = new Intl.Collator(void 0, { numeric: true, sensitivity: "base" }); // same ordering as localeCompare with these options, built once
 function compareValues(col, a, b) {
   switch (col.type) {
+    case "multiSelect":
+    case "relation":
+      return collator.compare(listText(col, a), listText(col, b));
+    case "rollup":
+      if (typeof a === "number" && typeof b === "number") return a - b;
+      return collator.compare(rollupText(col, a), rollupText(col, b));
     case "number":
     case "checkbox":
       return Number(a) - Number(b);
@@ -230,7 +252,7 @@ export function groupRows(rows, columns, colId) {
       none.rows.push(r);
       continue;
     }
-    const text = col.type === "array" || col.type === "dictionary" || col.type === "json" ? summarize(col, v) : String(v);
+    const text = col.type === "array" || col.type === "dictionary" || col.type === "json" ? summarize(col, v) : ["multiSelect", "relation", "rollup"].includes(col.type) ? toText(col, v) : String(v);
     (index.get(`v:${text}`) ?? add(`v:${text}`, text, col.type === "select" || col.type === "text" ? text : void 0)).rows.push(r);
   }
   if (col.type !== "select") groups.sort((a, b) => groupCollator.compare(a.label, b.label));
@@ -325,7 +347,7 @@ export function calculate(col, rows, calc) {
       return col.type === "checkbox" ? vals.filter((v) => v !== true).length : vals.length - filled.length;
     default: {
       if (!isNumeric(col) || !["sum", "avg", "min", "max"].includes(calc)) return null;
-      const n = (col.type === "formula" ? filled.filter((v) => typeof v === "number") : filled).map(Number).filter(Number.isFinite);
+      const n = (col.type === "formula" || col.type === "rollup" ? filled.filter((v) => typeof v === "number") : filled).map(Number).filter(Number.isFinite);
       if (!n.length) return null;
       const sum = n.reduce((a, b) => a + b, 0);
       const r = { sum, avg: sum / n.length, min: Math.min(...n), max: Math.max(...n) }[calc];
@@ -339,7 +361,12 @@ export function toText(col, v) {
     case "checkbox":
       return v ? "true" : "false";
     case "array":
+    case "multiSelect":
       return Array.isArray(v) ? v.map((x) => x ?? "").join(", ") : String(v);
+    case "relation":
+      return relationTitles(col, v).join(", ");
+    case "rollup":
+      return rollupText(col, v);
     case "dictionary":
       return v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).length ? JSON.stringify(v) : "" : String(v);
     case "json":
@@ -360,6 +387,14 @@ export function fromText(col, text) {
       return t.trim() === "" ? null : t.trim();
     case "array":
       return t.trim() === "" ? [] : t.split(/\s*,\s*/);
+    case "multiSelect":
+      return splitOptions(t, col.config?.options);
+    // titles (or row ids) of the target's rows, comma-separated; needs the target's titles loaded (loadRelated)
+    case "relation":
+      return t.trim() === "" ? [] : idsForTitles(col, splitOptions(t, null));
+    case "formula":
+    case "rollup":
+      return void 0;
     case "dictionary": {
       if (t.trim() === "") return {};
       try {
@@ -380,6 +415,26 @@ export function fromText(col, text) {
     default:
       return t;
   }
+}
+/**
+ * Split comma-separated text into options: the longest run of comma-joined pieces that is an option wins, so an option
+ * whose name has a comma still matches; other pieces are kept as they are (validate rejects them, reconcile drops them).
+ */
+export function splitOptions(text, options) {
+  const t = String(text ?? "").trim();
+  if (!t) return [];
+  const known = new Set(Array.isArray(options) ? options : []);
+  if (known.has(t)) return [t];
+  const parts = t.split(",");
+  const out = [];
+  for (let i = 0; i < parts.length;) {
+    let j = parts.length;
+    for (; j > i + 1; j--) if (known.has(parts.slice(i, j).join(",").trim())) break;
+    const piece = parts.slice(i, j).join(",").trim();
+    if (piece && !out.includes(piece)) out.push(piece);
+    i = j;
+  }
+  return out;
 }
 export const CHART_TYPES = [{ id: "bar", label: "Bar" }, { id: "line", label: "Line" }, { id: "pie", label: "Pie" }];
 export const CHART_AGGS = [{ id: "count", label: "Count" }, { id: "sum", label: "Sum" }, { id: "avg", label: "Average" }, { id: "min", label: "Min" }, { id: "max", label: "Max" }];

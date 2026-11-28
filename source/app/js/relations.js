@@ -1,0 +1,222 @@
+// Relation and rollup columns: row titles, loading related databases, and the pure rollup computation.
+// A relation cell holds row ids of its target database (config.target). A rollup column (config.relation = a relation
+// column of the same database, config.target = a column of the related database, config.fn) is computed from the
+// related rows' cached values and cached in row.values like a formula. Rollups read the related rows as they are stored,
+// so a rollup of a formula or of another rollup is as fresh as that database's own cache (one level, never recursive,
+// so relation cycles cannot loop). Rollups run before formulas, so formulas can read them.
+import { ROLLUP_FNS, isComposite, summarize, isRowId } from "./schema.js";
+export { rollupKind, rollupText } from "./schema.js";
+import { toText, isEmpty } from "./dbviews.js";
+import { setTitles, titleEntry, indexedDbs, forgetTitles, relationTitles } from "./relationIndex.js";
+
+export const SHOW_MAX = 1000;
+const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const DAY = 864e5;
+const dayOf = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / DAY;
+
+/** The column that names a database's rows: its primary key column if set, else its first text column, else null. */
+export function titleColumn(db) {
+  const cols = Array.isArray(db?.columns) ? db.columns : [];
+  const pk = cols.find((c) => c.id === db?.primaryKey && c.type !== "relation");
+  return pk ?? cols.find((c) => c.type === "text") ?? null;
+}
+const titleText = (col, row) => (col ? toText(col, row?.values?.[col.id]).trim() : "") || "Untitled";
+/** The title of a row as relation cells show it. */
+export const rowTitle = (db, row) => titleText(titleColumn(db), row);
+
+/** True when `page` or one of its ancestors is in the trash (`byId` = Map of pages; without it only the page counts). */
+function trashed(page, byId) {
+  for (let p = page, n = 0; p && n < 1e4; p = byId?.get(p.parentId), n++) if (p.trashedAt) return true;
+  return false;
+}
+/** Index the titles of a target database's rows (a missing or trashed target indexes nothing: every id dangles). */
+export function indexRows(db, rows, id = db?.id) {
+  const col = db ? titleColumn(db) : null;
+  const titles = new Map();
+  if (db) for (const r of rows ?? []) if (r && typeof r.id === "string") titles.set(r.id, titleText(col, r));
+  setTitles(id, col, titles);
+}
+/** Keep the title index current after a row was saved through the workspace. */
+export function noteRow(row) {
+  const e = row && titleEntry(row.dbId);
+  if (e && typeof row.id === "string") e.titles.set(row.id, titleText(e.col, row));
+}
+/** ... after a row was deleted. */
+export function noteRowRemoved(id) {
+  for (const dbId of indexedDbs()) titleEntry(dbId)?.titles.delete(id);
+}
+/** ... after a page was saved: a target whose title column changed, or that was trashed, is dropped (reloaded next time). */
+export function notePage(page) {
+  const e = page && titleEntry(page.id);
+  if (!e) return;
+  const col = titleColumn(page);
+  if (page.trashedAt || col?.id !== e.col?.id || col?.type !== e.col?.type) forgetTitles(page.id);
+}
+
+/** Database ids a set of columns needs loaded: relation targets, plus the targets of relations that rollups roll up. */
+function neededTargets(columns) {
+  const out = new Set();
+  // targets come from stored (possibly synced or imported) column definitions: only id-shaped strings are looked up
+  for (const c of columns ?? []) if (c?.type === "relation" && isRowId(c.config?.target)) out.add(c.config.target);
+  return out;
+}
+/**
+ * Load the databases that `columns` relate to: Map(dbId -> { db, rows, byId }) with db = null when missing or trashed
+ * (then every id dangles). Each database is loaded once (pass the same `cache` Map to share loads across databases).
+ * Also indexes their row titles, and the titles of relation columns those rollups roll up (one more level, titles only).
+ * `ws` provides getPage / listRows; `pages` (optional) lets trashed ancestors count; `self` = { db, rows } is used as is.
+ */
+export async function loadRelated(ws, columns, { cache = new Map(), pages = null, self = null } = {}) {
+  const byId = pages ? new Map(pages.map((p) => [p.id, p])) : null;
+  const load = async (id) => {
+    if (cache.has(id)) {
+      const hit = cache.get(id);
+      if (!titleEntry(id)) indexRows(hit.db, hit.rows, id);
+      return hit;
+    }
+    let entry;
+    if (self?.db?.id === id) entry = { db: self.db, rows: self.rows, byId: new Map(self.rows.map((r) => [r.id, r])) };
+    else {
+      let db = null;
+      try {
+        db = byId?.get(id) ?? await ws.getPage(id);
+      } catch {
+        db = null;
+      }
+      if (!db || db.type !== "database" || db.sourceId || trashed(db, byId)) entry = { db: null, rows: [], byId: new Map() };
+      else {
+        const rows = await ws.listRows(id).catch(() => []);
+        entry = { db, rows, byId: new Map(rows.map((r) => [r.id, r])) };
+      }
+    }
+    cache.set(id, entry);
+    indexRows(entry.db, entry.rows, id);
+    return entry;
+  };
+  const targets = neededTargets(columns);
+  for (const id of targets) await load(id);
+  // a rollup of a relation column shows that relation's titles: index its target too
+  for (const c of columns ?? []) {
+    if (c?.type !== "rollup") continue;
+    const rel = columns.find((x) => x.id === c.config?.relation && x.type === "relation");
+    const t = rel && cache.get(rel.config?.target);
+    const tc = t?.db?.columns?.find((x) => x.id === c.config?.target);
+    if (tc?.type === "relation" && isRowId(tc.config?.target)) await load(tc.config.target);
+  }
+  const out = new Map();
+  for (const id of targets) out.set(id, cache.get(id));
+  return out;
+}
+/** Does a database have columns whose values come from other databases? */
+export const hasRelations = (columns) => (columns ?? []).some((c) => c?.type === "relation" || c?.type === "rollup");
+
+const sameValue = (a, b) => a === b || (a !== null && b !== null && typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
+const round = (n) => Number(n.toPrecision(12));
+const scalarOf = (v) => (v == null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : JSON.stringify(v));
+
+/** The values a related row contributes for target column `tc` (relation -> titles, lists flattened one level). */
+function valuesOf(tc, v, titles) {
+  if (tc.type === "relation") return titles(tc, Array.isArray(v) ? v : []);
+  if (Array.isArray(v)) return v.map(scalarOf);
+  if (v != null && typeof v === "object") return [isComposite(tc) ? summarize(tc, v) : JSON.stringify(v)];
+  return [v];
+}
+const blank = (v) => v === null || v === undefined || v === "";
+
+/**
+ * One rollup result. `related` = the live related rows (dangling ids already dropped), `tc` = the target column.
+ * Counts are numbers (0 for no rows); sum is 0 for none; average / min / max / range / earliest / latest /
+ * percentChecked are null when there is nothing to compute; percentChecked is 0-100 (two decimals); range of dates is in
+ * days; show is an array of the values (at most SHOW_MAX).
+ */
+export function computeRollup(fn, tc, related, titles = relationTitles) {
+  const per = related.map((r) => r?.values?.[tc.id]);
+  const vals = [];
+  for (const v of per) for (const x of valuesOf(tc, v, titles)) if (!blank(x)) vals.push(x);
+  const nums = vals.filter((x) => typeof x === "number" && Number.isFinite(x));
+  const dates = vals.filter(isDate).sort();
+  switch (fn) {
+    case "show":
+      return vals.slice(0, SHOW_MAX);
+    case "count":
+      return related.length;
+    case "countValues":
+      return vals.length;
+    case "countUnique":
+      return new Set(vals.map((x) => `${typeof x}:${x}`)).size;
+    case "empty":
+      return per.filter((v) => tc.type !== "checkbox" && (tc.type === "relation" ? !titles(tc, Array.isArray(v) ? v : []).length : isEmpty(tc, v))).length;
+    case "notEmpty":
+      return related.length - computeRollup("empty", tc, related, titles);
+    case "sum":
+      return round(nums.reduce((a, b) => a + b, 0));
+    case "average":
+      return nums.length ? round(nums.reduce((a, b) => a + b, 0) / nums.length) : null;
+    case "min":
+      return nums.length ? Math.min(...nums) : dates[0] ?? null;
+    case "max":
+      return nums.length ? Math.max(...nums) : dates.at(-1) ?? null;
+    case "range":
+      if (nums.length) return round(Math.max(...nums) - Math.min(...nums));
+      return dates.length ? dayOf(dates.at(-1)) - dayOf(dates[0]) : null;
+    case "earliest":
+      return dates[0] ?? null;
+    case "latest":
+      return dates.at(-1) ?? null;
+    case "checked":
+      return per.filter((v) => v === true).length;
+    case "unchecked":
+      return per.filter((v) => v !== true).length;
+    case "percentChecked":
+      return related.length ? Math.round(per.filter((v) => v === true).length / related.length * 1e4) / 100 : null;
+    default:
+      return "#REF!";
+  }
+}
+
+export const isRollupFn = (fn) => ROLLUP_FNS.some((f) => f.id === fn);
+
+/**
+ * Recompute every rollup column of `rows` (mutated). `related` is loadRelated's Map. Returns the rows that changed.
+ * A rollup whose relation column or target column is gone gets "#REF!". Pure apart from reading the title index
+ * (pass opts.titles(col, ids) to override it).
+ */
+export function applyRollups(columns, rows, related, opts = {}) {
+  const rcols = (columns ?? []).filter((c) => c?.type === "rollup");
+  if (!rcols.length || !rows?.length) return [];
+  const titles = opts.titles ?? relationTitles;
+  const changed = new Set();
+  for (const c of rcols) {
+    const cfg = c.config ?? {};
+    const rel = columns.find((x) => x.id === cfg.relation && x.type === "relation");
+    const target = rel ? related?.get(rel.config?.target) : null;
+    const tc = target?.db?.columns?.find((x) => x.id === cfg.target);
+    // the related database itself missing or trashed: no related rows (not an error); a deleted column: #REF!
+    const broken = !rel || !isRollupFn(cfg.fn) || (target?.db && !tc) || tc?.id === c.id;
+    for (const row of rows) {
+      if (!row.values || typeof row.values !== "object") row.values = {};
+      let v;
+      if (broken) v = "#REF!";
+      else if (!target?.db || !tc) v = computeRollup(cfg.fn, { id: "", type: "text" }, [], titles);
+      else {
+        const ids = Array.isArray(row.values[rel.id]) ? row.values[rel.id] : [];
+        const live = [];
+        const seen = new Set();
+        for (const id of ids) {
+          const r = typeof id === "string" && !seen.has(id) ? target.byId.get(id) : null;
+          if (r) {
+            seen.add(id);
+            live.push(r);
+          }
+        }
+        v = computeRollup(cfg.fn, tc, live, titles);
+      }
+      const old = row.values[c.id];
+      if (!sameValue(old, v) && !(old === undefined && v === null)) {
+        row.values[c.id] = v;
+        changed.add(row);
+      }
+    }
+  }
+  return [...changed];
+}

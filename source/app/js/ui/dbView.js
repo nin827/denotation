@@ -1,5 +1,7 @@
 import { applyFormulas, formatResult, isErrorValue, renameColumnRefs } from "../formula.js";
-import { validate, describe, typeLabel } from "../schema.js";
+import { validate, describe, typeLabel, rollupText, rollupFnLabel } from "../schema.js";
+import { applyRollups, loadRelated, hasRelations } from "../relations.js";
+import { refreshRelated } from "../formulaRefresh.js";
 import {
   ensureViews,
   visibleRows,
@@ -86,6 +88,12 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     }, enumerable: true }
   });
   let rows = await ws.listRows(data.id);
+  // related databases (relation titles, rollup sources): loaded fresh on every open and reload, once each
+  let related = new Map();
+  const loadRel = async () => {
+    related = hasRelations(data.columns) ? await loadRelated(ws, data.columns, { pages: ws.listPages ? await ws.listPages().catch(() => null) : null, self: { db: data, rows } }).catch(() => new Map()) : new Map();
+  };
+  await loadRel();
   const rowPages = data.rowPages !== false;
   const openLabel = rowPages ? "Open as page" : "Open properties";
   // row templates of this database ("New row from template")
@@ -98,6 +106,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
   const noWrite = () => ({ ok: false, error: "This table is a read-only data source. Edit the table block itself." });
   const reload = async () => {
     rows = await ws.listRows(data.id);
+    await loadRel();
     settle();
     draw();
   };
@@ -118,17 +127,42 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     next.then(done, done);
     return next;
   };
+  // After rows change, databases that roll this one up are recomputed in the background (debounced, newest wins).
+  let settled = false;
+  let depTimer = null;
+  let depGen = 0;
+  const refreshDependents = () => {
+    if (readOnly || !ws.listPages) return;
+    clearTimeout(depTimer);
+    const gen = ++depGen;
+    depTimer = setTimeout(async () => {
+      try {
+        await refreshRelated(ws, await ws.listPages(), data.id, { isStale: () => gen !== depGen });
+      } catch {
+      }
+    }, 1500);
+  };
   const settle = () => {
-    const ch = applyFormulas(db.columns, rows);
+    // rollups first (formulas can read them); a self relation reads the live rows
+    if (related.has(data.id)) related.set(data.id, { db: data, rows, byId: new Map(rows.map((r) => [r.id, r])) });
+    const changedRows = new Set(applyRollups(db.columns, rows, related));
+    for (const r of applyFormulas(db.columns, rows)) changedRows.add(r);
+    const ch = [...changedRows];
     if (ch.length > 1 && ws.saveRows) saveRowsQueued(ch).catch(() => {});
     else for (const r of ch) saveRow(r).catch(() => {});
+    if (settled) refreshDependents();
+    settled = true;
     const els = root.querySelectorAll("[data-frow]");
     if (!els.length) return;
     const byId = new Map(rows.map((r) => [r.id, r]));
+    const colById = new Map(db.columns.map((c) => [c.id, c]));
     for (const el of els) {
       const row = byId.get(el.dataset.frow);
       const v = row?.values?.[el.dataset.fcol];
-      el.textContent = formatResult(v);
+      const col = colById.get(el.dataset.fcol);
+      el.textContent = col?.type === "rollup" ? rollupText(col, v) : formatResult(v);
+      // keep the rollup's error explanation in step with its value (cellEditors.rollupCell sets the first one)
+      if (col?.type === "rollup") el.title = isErrorValue(v) ? `${v}: the relation or rolled-up column was deleted` : `Rollup: ${rollupFnLabel(col.config?.fn)}`;
       el.classList.toggle("f-err", isErrorValue(v));
       el.classList.toggle("num", typeof v === "number");
     }
@@ -138,6 +172,8 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     column: col,
     columns: db.columns,
     rows,
+    ws,
+    dbId: data.id,
     onSave: async (next) => {
       let columns = col ? db.columns.map((c) => c.id === col.id ? next : c) : [...db.columns, next];
       if (col && col.name !== next.name) {
@@ -246,7 +282,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     const mark = (on) => ico(on ? "check" : "minus");
     return [
       { label: "Chart type", icon: ico("chart-pie"), items: CHART_TYPES.map((t) => ({ label: t.label, icon: mark(c.type === t.id), onSelect: set({ type: t.id }) })) },
-      { label: "X axis (group by)", icon: ico("group"), items: db.columns.filter((col) => ["select", "checkbox", "text", "date", "number"].includes(col.type)).map((col) => ({ label: col.name, icon: mark(c.x === col.id), onSelect: set({ x: col.id }) })) },
+      { label: "X axis (group by)", icon: ico("group"), items: db.columns.filter((col) => ["select", "multiSelect", "checkbox", "text", "date", "number"].includes(col.type)).map((col) => ({ label: col.name, icon: mark(c.x === col.id), onSelect: set({ x: col.id }) })) },
       { label: "Value", icon: ico("sigma"), items: [
         { label: "Row count", icon: mark(c.agg === "count"), onSelect: set({ agg: "count", y: null }) },
         ...nums.flatMap((col) => CHART_AGGS.filter((g) => g.id !== "count").map((g) => ({ label: `${g.label} of ${col.name}`, icon: mark(c.agg === g.id && c.y === col.id), onSelect: set({ agg: g.id, y: col.id }) })))

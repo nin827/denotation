@@ -1051,3 +1051,40 @@ th.d-hide .th-name, th.d-hide .type-tag { opacity: .55; }
 @media (pointer: coarse) { .pp-name, .pp-toggle, .pp-add, .side-group, .ac-pin, .prop-multi { min-height: 40px; } .side-group .twist { min-width: 36px; } }
 @media (prefers-reduced-motion: reduce) { .pp-caret, .side-group .twist { transition: none; } }
 /* ==== end ticket 015 section ==== */
+/* ==== multi-select / relation chips and pickers, rollup cells ==== */
+.cell-btn.chip-cell { display: flex; align-items: center; gap: var(--sp-4); min-height: 31px; font-family: inherit; cursor: pointer; }
+.rel-cell { box-sizing: border-box; }
+.chip-row { display: flex; flex-wrap: nowrap; gap: var(--sp-4); min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.chip-cell.wrap .chip-row, .chip-row.wrap { flex-wrap: wrap; }
+.cell-ro.chip-row { display: flex; padding: 6px 10px; }
+.pick-chip { flex: none; max-width: 100%; color: var(--text); line-height: 1.5; }
+.chip-cell:not(.wrap) .pick-chip { max-width: 14em; }
+a.rel-chip { color: var(--accent-ink); background: var(--accent-soft); border-color: transparent; text-decoration: none; }
+a.rel-chip:hover, a.rel-chip:focus-visible { text-decoration: underline; }
+.pick-unloaded, .chip-empty { color: var(--muted); font-style: italic; }
+button.icon.chip-edit { flex: none; margin-left: auto; padding: 2px 4px; }
+.pick { display: grid; gap: var(--sp-8); min-width: min(420px, 80vw); }
+.pick .hint { margin: 0; }
+.pick-note { display: flex; gap: var(--sp-6); align-items: flex-start; }
+.pick-chosen { display: flex; flex-wrap: wrap; gap: var(--sp-4); max-height: 30vh; overflow: auto; }
+.pick-sel { display: inline-flex; align-items: center; gap: var(--sp-2); padding-right: 2px; }
+.pick-sel-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+button.icon.pick-x { padding: 0 2px; line-height: 1; }
+.pick-search { width: 100%; box-sizing: border-box; padding: 6px 10px; }
+.pick-list { display: grid; gap: var(--sp-2); max-height: 45vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-4); }
+.pick-list:empty { display: none; }
+.modal .pick-opt { display: flex; align-items: center; gap: var(--sp-8); padding: 4px 6px; border-radius: var(--r-xs); cursor: pointer; }
+.modal .pick-opt:hover { background: var(--bg-hover); }
+.modal .pick-opt:has(input:checked) { background: var(--accent-soft); }
+.modal .pick-opt input { flex: none; margin: 0; width: auto; }
+.pick-label { min-width: 0; overflow-wrap: anywhere; }
+.pick-empty { padding: 4px 6px; }
+.rollup-val.f-err { cursor: help; }
+@media (pointer: coarse) {
+  .cell-btn.chip-cell { min-height: 44px; }
+  button.icon.chip-edit { min-width: 40px; min-height: 40px; }
+  button.icon.pick-x { min-width: 32px; min-height: 32px; }
+  .modal .pick-opt { min-height: 44px; }
+  .modal .pick-opt input { width: 22px; height: 22px; }
+}
+/* ==== end multi-select / relation section ==== */

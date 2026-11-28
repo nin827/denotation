@@ -4,8 +4,9 @@ import { CLOSE_EVENT } from "./popover.js";
 import { ico } from "../icons/index.js";
 import { setBlockMenu } from "./blockExtras.js";
 import { confirmDialog, toast } from "./dialogs.js";
-import { formulaCell } from "./cellEditors.js";
-import { summarize } from "../schema.js";
+import { computedCell } from "./cellEditors.js";
+import { summarize, isComputed } from "../schema.js";
+import { loadRelated, hasRelations } from "../relations.js";
 import { columnDisplay, sectionColumns, headerRows, OBFUSCATED } from "../columns.js";
 import { cellText, jsonIssues, watchMarquee } from "./cellEditors.js";
 import { toText } from "../dbviews.js";
@@ -30,11 +31,13 @@ function valueNode(col, value, rowId = "") {
     const bad = jsonIssues(col, value).length;
     return h("span", { class: `rp-struct${bad ? " invalid" : ""}`, title: bad ? "Does not match the type" : null }, bad ? h("span", { class: "je-bad" }, ico("triangle-exclamation-point"), h("span", { class: "sr-only" }, "Does not match the type: ")) : null, summarize(col, value));
   }
-  if (col.type === "formula") return formulaCell(col, value, "");
+  if (isComputed(col)) return computedCell(col, value, "");
   if (col.type === "checkbox") {
     return value ? h("span", { class: "rp-check" }, ico("check"), " Yes") : h("span", { class: "rp-check off" }, "No");
   }
   if (col.type === "select") return value ? h("span", { class: "rp-tag" }, String(value)) : h("span", {});
+  if (col.type === "multiSelect") return h("span", {}, (Array.isArray(value) ? value : []).map((o) => h("span", { class: "rp-tag" }, String(o))));
+  if (col.type === "relation") return h("span", {}, cellText(col, value));
   if (col.type === "array" || col.type === "dictionary") return h("span", { class: "rp-struct" }, summarize(col, value));
   return h("span", {}, toText(col, value));
 }
@@ -63,7 +66,10 @@ export function recordPreviewBody(b, inst, a) {
     const src = b.dbId ? lookup(b.dbId) : null;
     const data = src?.sourceId ? lookup(src.sourceId) : src;
     if (!data || data.type !== "database") return { data: null, rows: [], missing: !!b.dbId };
-    return { data, rows: await ctx.ws.listRows(data.id), missing: false };
+    const rows = await ctx.ws.listRows(data.id);
+    // relation titles are read synchronously by the cells: load them first
+    if (hasRelations(data.columns)) await loadRelated(ctx.ws, data.columns, { pages: ctx.livePages(), self: { db: data, rows } }).catch(() => null);
+    return { data, rows, missing: false };
   }
   const saveDb = async (data) => {
     data.previewPresets = cleanPresets(data.previewPresets, data.columns);

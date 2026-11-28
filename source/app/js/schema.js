@@ -1,10 +1,55 @@
 import { check } from "./formula.js";
 import { parseType, specOf, summary as jsonSummary } from "./typespec.js";
+import { relationTitles } from "./relationIndex.js";
 
 export const SCALAR_TYPES = ["text", "number", "checkbox", "date"];
-export const COLUMN_TYPES = [...SCALAR_TYPES, "select", "dictionary", "array", "json", "formula"];
+export const COLUMN_TYPES = [...SCALAR_TYPES, "select", "multiSelect", "relation", "rollup", "dictionary", "array", "json", "formula"];
 /** Columns whose value is structured (edited in a dialog, shown as a summary). */
 export const isComposite = (col) => col?.type === "array" || col?.type === "dictionary" || col?.type === "json";
+/** Columns whose value is computed (formula, rollup): cached in row.values, never typed in. */
+export const isComputed = (col) => col?.type === "formula" || col?.type === "rollup";
+/** Rollup functions: what a rollup column computes over the related rows' values of its target column. */
+export const ROLLUP_FNS = [
+  { id: "show", label: "Show values" },
+  { id: "count", label: "Count related rows" },
+  { id: "countValues", label: "Count values" },
+  { id: "countUnique", label: "Count unique values" },
+  { id: "empty", label: "Count empty" },
+  { id: "notEmpty", label: "Count not empty" },
+  { id: "sum", label: "Sum" },
+  { id: "average", label: "Average" },
+  { id: "min", label: "Min" },
+  { id: "max", label: "Max" },
+  { id: "range", label: "Range (max − min)" },
+  { id: "earliest", label: "Earliest date" },
+  { id: "latest", label: "Latest date" },
+  { id: "checked", label: "Count checked" },
+  { id: "unchecked", label: "Count unchecked" },
+  { id: "percentChecked", label: "Percent checked" }
+];
+export const rollupFnLabel = (id) => ROLLUP_FNS.find((f) => f.id === id)?.label ?? String(id ?? "");
+/** Most related rows (ids) one relation cell holds: keeps each row record well under the size limit. */
+export const RELATION_MAX = 1000;
+const ID_LIKE = /^[A-Za-z0-9_-]{1,100}$/;
+/** Is `v` shaped like a page / row id (what relation cells and targets may hold)? */
+export const isRowId = (v) => typeof v === "string" && ID_LIKE.test(v);
+/** Rollup functions that give a number (sort, filter, sum and chart them as numbers). */
+const NUMERIC_FNS = new Set(["count", "countValues", "countUnique", "empty", "notEmpty", "sum", "average", "range", "checked", "unchecked", "percentChecked"]);
+/** How a rollup's value behaves: "number", "date" (earliest / latest), "list" (show) or "any" (min / max: numbers or dates). */
+export function rollupKind(col) {
+  const fn = col?.config?.fn;
+  if (NUMERIC_FNS.has(fn)) return "number";
+  if (fn === "earliest" || fn === "latest") return "date";
+  if (fn === "show") return "list";
+  return "any";
+}
+/** Text of a rollup value as cells show it: lists joined, percentChecked with "%". */
+export function rollupText(col, v) {
+  if (v == null) return "";
+  if (Array.isArray(v)) return v.map((x) => (x == null ? "" : typeof x === "boolean" ? (x ? "true" : "false") : String(x))).join(", ");
+  if (col?.config?.fn === "percentChecked" && typeof v === "number") return `${v}%`;
+  return String(v);
+}
 const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isLooseScalar = (v) => v === null || typeof v === "string" || typeof v === "boolean" || typeof v === "number" && Number.isFinite(v);
 export function defaultScalar(type) {
@@ -102,6 +147,33 @@ function normalizeArray(cfg, value) {
     }
   });
 }
+/** Multi-select: an array of option strings, unique, in option order (a single string counts as one option). */
+function normalizeMulti(cfg, value) {
+  if (value == null || value === "") return [];
+  const list = typeof value === "string" ? [value] : value;
+  if (!Array.isArray(list)) throw new Error("Expected a list of options");
+  const options = Array.isArray(cfg.options) ? cfg.options : [];
+  const want = new Set();
+  for (const v of list) {
+    if (typeof v !== "string" || !options.includes(v)) throw new Error(`"${typeof v === "string" ? v : JSON.stringify(v)}" is not an option`);
+    want.add(v);
+  }
+  return options.filter((o) => want.has(o));
+}
+/** Relation: an array of row ids of the target database, unique, in the order added; at most `limit` (1 = single). */
+function normalizeRelation(cfg, value) {
+  if (value == null || value === "") return [];
+  const list = typeof value === "string" ? [value] : value;
+  if (!Array.isArray(list)) throw new Error("Expected a list of row ids");
+  const out = [];
+  for (const v of list) {
+    if (typeof v !== "string" || !ID_LIKE.test(v)) throw new Error("Related rows must be row ids");
+    if (!out.includes(v)) out.push(v);
+  }
+  const limit = cfg.limit === 1 ? 1 : RELATION_MAX;
+  if (out.length > limit) throw new Error(limit === 1 ? "Only one related row is allowed" : `At most ${RELATION_MAX} related rows`);
+  return out;
+}
 function normalize(col, value) {
   const cfg = col.config || {};
   switch (col.type) {
@@ -109,7 +181,12 @@ function normalize(col, value) {
       if (value == null || value === "") return null;
       if (!(cfg.options || []).includes(value)) throw new Error(`"${value}" is not an option`);
       return value;
+    case "multiSelect":
+      return normalizeMulti(cfg, value);
+    case "relation":
+      return normalizeRelation(cfg, value);
     case "formula":
+    case "rollup":
       return value === void 0 ? null : value;
     // Custom (JSON): any JSON value is stored as written; mismatches with the type text are flagged, never dropped
     case "json":
@@ -135,8 +212,12 @@ export function defaultValue(col) {
   switch (col.type) {
     case "select":
     case "formula":
+    case "rollup":
     case "json":
       return null;
+    case "multiSelect":
+    case "relation":
+      return [];
     case "dictionary":
       if (cfg.mode === "strict") {
         return Object.fromEntries((cfg.fields || []).map((f) => [f.key, defaultScalar(f.type)]));
@@ -154,6 +235,17 @@ export function reconcile(col, value) {
   const r = validate(col, value);
   if (r.ok) return r.value;
   const cfg = col.config || {};
+  // multi-select: unknown options dropped; relation: anything but row ids dropped, cut to the limit
+  if (col.type === "multiSelect") {
+    const list = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+    const options = Array.isArray(cfg.options) ? cfg.options : [];
+    return options.filter((o) => list.includes(o));
+  }
+  if (col.type === "relation") {
+    const list = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+    const ids = [...new Set(list.filter((v) => typeof v === "string" && ID_LIKE.test(v)))];
+    return ids.slice(0, cfg.limit === 1 ? 1 : RELATION_MAX);
+  }
   if (col.type === "array" && Array.isArray(value)) {
     const itemType = cfg.itemType || "text";
     let items = value.map((v) => safeScalar(itemType, v));
@@ -176,11 +268,39 @@ export function reconcile(col, value) {
   }
   return defaultValue(col);
 }
-export function validateColumn(col) {
+/**
+ * Why a column definition is invalid (or null). Shape checks always run. Pass `ctx` = { columns, getDb(id) } (the
+ * database's columns and a lookup of database pages) to also check what relation and rollup columns point at. The
+ * columns JSON editor and imported data leave it out, so a deleted target never blocks saving (the cell shows #REF!).
+ */
+export function validateColumn(col, ctx = null) {
   if (!col.name || !col.name.trim()) return "Column name is required";
   if (!COLUMN_TYPES.includes(col.type)) return `Unknown type "${col.type}"`;
   const cfg = col.config || {};
-  if (col.type === "select") {
+  if (col.type === "relation") {
+    if (typeof cfg.target !== "string" || !ID_LIKE.test(cfg.target)) return "Choose the database to relate to";
+    if (cfg.limit != null && cfg.limit !== 1) return "Limit must be 1 (one row) or empty (any number)";
+    if (ctx?.getDb) {
+      const t = ctx.getDb(cfg.target);
+      if (!t || t.type !== "database" || t.sourceId) return "The related database was not found";
+    }
+  }
+  if (col.type === "rollup") {
+    if (typeof cfg.relation !== "string" || !cfg.relation) return "Choose a relation column";
+    if (typeof cfg.target !== "string" || !cfg.target) return "Choose the column to roll up";
+    if (!ROLLUP_FNS.some((f) => f.id === cfg.fn)) return "Choose what to calculate";
+    if (ctx?.columns) {
+      const rel = ctx.columns.find((c) => c.id === cfg.relation);
+      if (!rel || rel.type !== "relation") return "The relation column was not found";
+      if (ctx.getDb) {
+        const t = ctx.getDb(rel.config?.target);
+        const tc = t?.columns?.find((c) => c.id === cfg.target);
+        if (!tc) return "The rolled-up column was not found";
+        if (tc.id === col.id) return "A rollup cannot roll up itself";
+      }
+    }
+  }
+  if (col.type === "select" || col.type === "multiSelect") {
     const o = cfg.options || [];
     if (o.some((x) => typeof x !== "string" || !x.trim())) return "Options cannot be empty";
     if (new Set(o).size !== o.length) return "Options must be unique";
@@ -216,6 +336,9 @@ const fmt = (v) => v === null || v === void 0 ? "\u2205" : String(v);
 const truncate = (s, n) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 export function summarize(col, value) {
   if (value == null) return "";
+  if (col.type === "multiSelect") return Array.isArray(value) ? truncate(value.join(", "), 44) : String(value);
+  if (col.type === "relation") return truncate(relationTitles(col, value).join(", "), 44);
+  if (col.type === "rollup") return truncate(rollupText(col, value), 44);
   if (col.type === "json") return jsonSummary(specOf(col.typeText), value, 44);
   if (col.type === "dictionary") {
     if (typeof value !== "object" || Array.isArray(value)) return truncate(String(value), 44);
@@ -235,6 +358,9 @@ export function typeLabel(col) {
   if (col.type === "dictionary") return `{${cfg.mode === "strict" ? "strict" : "loose"}}`;
   if (col.type === "array") return `${cfg.itemType || "text"}[${cfg.size ?? ""}]`;
   if (col.type === "json") return "json";
+  if (col.type === "multiSelect") return "multi-select";
+  if (col.type === "relation") return cfg.limit === 1 ? "relation (1)" : "relation";
+  if (col.type === "rollup") return `rollup: ${cfg.fn || "?"}`;
   return col.type;
 }
 export function describe(col) {
@@ -248,5 +374,8 @@ export function describe(col) {
   if (col.type === "formula") return `Formula: ${cfg.expr || ""}`;
   if (col.type === "json") return `Custom (JSON): ${col.typeText || "any"}`;
   if (col.type === "select") return `Select: ${(cfg.options || []).join(", ") || "(no options)"}`;
+  if (col.type === "multiSelect") return `Multi-select: ${(cfg.options || []).join(", ") || "(no options)"}`;
+  if (col.type === "relation") return `Relation${cfg.limit === 1 ? " (one row)" : ""}: rows of another database`;
+  if (col.type === "rollup") return `Rollup: ${rollupFnLabel(cfg.fn)} of a related column`;
   return col.type;
 }

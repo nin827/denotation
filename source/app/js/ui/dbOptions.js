@@ -1,4 +1,4 @@
-import { needsValue, opsFor, OP_LABEL, pathCol } from "../dbviews.js";
+import { needsValue, opsFor, OP_LABEL, pathCol, rollupCol } from "../dbviews.js";
 import { specOf, leafPaths } from "../typespec.js";
 import { DISPLAY_MODES, DISPLAY_LABEL, columnDisplay, setViewDisplay } from "../columns.js";
 import { h } from "./dom.js";
@@ -39,7 +39,7 @@ export function openDbOptions(kind, a, { onDone, redraw }) {
       redraw();
     };
     if (!needsValue(rule.op)) return null;
-    if (col.type === "select") {
+    if (col.type === "select" || col.type === "multiSelect") {
       return h(
         "select",
         { "aria-label": "Value", value: rule.value ?? "", onChange: (e) => set(e.target.value) },
@@ -48,6 +48,8 @@ export function openDbOptions(kind, a, { onDone, redraw }) {
       );
     }
     if (col.type === "json" && rule.path) col = pathCol(col, rule.path);
+    // a rollup filters by what its function gives (number, date or text); a relation by its rows' titles (text)
+    if (col.type === "rollup") col = rollupCol(col);
     const type = col.type === "number" ? "number" : col.type === "date" ? "date" : "text";
     return h("input", { type, step: type === "number" ? "any" : null, "aria-label": "Value", value: rule.value ?? "", placeholder: "Value", onInput: (e) => set(e.target.value) });
   }

@@ -14,6 +14,7 @@ import { toText } from "./dbviews.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
 import { termsOf } from "./terms.js";
 import { constantById, formatConstant, statusById } from "./constants.js";
+import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
 
 // id -> page index per pages array, so isTrashed / ancestors over a whole list stay O(n) instead of rebuilding the map per call.
 // Holds references, so in-place edits (trashedAt, parentId) are seen; a changed length drops it.
@@ -85,6 +86,12 @@ export function createWorkspace(store) {
       else if (col === "rows") links.updateRow(rec);
     } catch {
     }
+    // relation titles shown in other databases follow renamed rows and changed title columns
+    try {
+      if (col === "pages") notePage(rec);
+      else if (col === "rows") noteRow(rec);
+    } catch {
+    }
   };
   const put = async (...a) => {
     await store.set(...a);
@@ -94,6 +101,7 @@ export function createWorkspace(store) {
   const del = async (...a) => {
     await store.remove(...a);
     links.remove(a[1]);
+    if (a[0] === "rows") noteRowRemoved(a[1]);
     notify();
   };
   /** Rows are indexed lazily (graph, backlinks): lists them once, then saves keep the index current. */
@@ -152,9 +160,10 @@ export function createWorkspace(store) {
     return page;
   };
   const CSV_MAX_ROWS = 5e3;
+  // imported cells: valid values as they are, others reconciled (multi-select keeps its known options) or defaulted
   const checked = (col, v) => {
     const r = validate(col, v);
-    return r.ok ? r.value : defaultValue(col);
+    return r.ok ? r.value : reconcile(col, v);
   };
   const importCsv = async ({ text, title = "Imported data", parentId = null }) => {
     const t = tableFromCsv(parseCsv(text));
@@ -180,6 +189,8 @@ export function createWorkspace(store) {
     return { db, rows: t.rows.length };
   };
   const appendCsv = async (db, text) => {
+    // relation cells are matched by the titles of the target's rows, so load those first
+    if (db.columns.some((c) => c.type === "relation")) await loadRelated({ getPage, listRows }, db.columns).catch(() => {});
     const { rows, matched } = rowsFromCsv(parseCsv(text), db.columns);
     if (!rows.length) throw new Error("That file has no rows.");
     if (!matched) throw new Error("No column of the file matches this database.");
@@ -499,15 +510,33 @@ export function createWorkspace(store) {
       }
       clones.push(c);
     }
-    for (const c of clones) await put("pages", c.id, c);
+    // relations between databases copied together point at the copies (rows too); others keep pointing at the originals
+    const copiedRows = [];
+    const rowMap = new Map();
     for (const old of pages.filter((p) => ids.has(p.id) && p.type === "database")) {
       for (const r of await listRows(old.id)) {
         const c = JSON.parse(JSON.stringify(r));
         c.id = newId();
         c.dbId = idMap.get(old.id);
-        await put("rows", c.id, c);
+        rowMap.set(r.id, c.id);
+        copiedRows.push(c);
       }
     }
+    const remapped = new Map(); // copied db id -> its relation columns whose target was copied too
+    for (const c of clones) {
+      if (c.type !== "database" || !Array.isArray(c.columns)) continue;
+      const cols = c.columns.filter((col) => col.type === "relation" && idMap.has(col.config?.target));
+      for (const col of cols) col.config.target = idMap.get(col.config.target);
+      if (cols.length) remapped.set(c.id, cols);
+    }
+    for (const r of copiedRows) {
+      for (const col of remapped.get(r.dbId) ?? []) {
+        const v = r.values?.[col.id];
+        if (Array.isArray(v)) r.values[col.id] = v.map((x) => rowMap.get(x) ?? x);
+      }
+    }
+    for (const c of clones) await put("pages", c.id, c);
+    for (const c of copiedRows) await put("rows", c.id, c);
     return clones.find((c) => c.id === idMap.get(id));
   };
   const createSync = async (blocks = [newBlock("p")]) => {

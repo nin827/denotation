@@ -1,5 +1,6 @@
 import { isErrorValue, formatResult } from "../formula.js";
-import { defaultValue, validate, summarize, isComposite } from "../schema.js";
+import { defaultValue, validate, summarize, isComposite, isComputed, rollupText, rollupFnLabel } from "../schema.js";
+import { relationTitles, relationItems, titleEntry } from "../relationIndex.js";
 import { toText } from "../dbviews.js";
 import { specOf, validate as validateJson, issueText, summary } from "../typespec.js";
 import { OBFUSCATED } from "../columns.js";
@@ -8,15 +9,31 @@ import { ico } from "../icons/index.js";
 import { scalarInput } from "./inputs.js";
 import { openValueEditor } from "./valueEditors.js";
 import { openModal } from "./modal.js";
+import { isPicker, chipNodes } from "./relationEditors.js";
 
 export function formulaCell(col, value, rowId) {
   return h("span", { class: `formula-val${isErrorValue(value) ? " f-err" : ""}${typeof value === "number" ? " num" : ""}`, "data-frow": rowId, "data-fcol": col.id, title: `= ${col.config?.expr || ""}` }, formatResult(value));
 }
+/** A rollup cell: read-only like a formula; dbView's settle() refreshes its text through data-frow / data-fcol. */
+export function rollupCell(col, value, rowId) {
+  const err = isErrorValue(value);
+  return h("span", {
+    class: `formula-val rollup-val${err ? " f-err" : ""}${typeof value === "number" ? " num" : ""}`,
+    "data-frow": rowId,
+    "data-fcol": col.id,
+    title: err ? `${value}: the relation or rolled-up column was deleted` : `Rollup: ${rollupFnLabel(col.config?.fn)}`
+  }, rollupText(col, value));
+}
+/** The read-only cell of a computed column (formula or rollup). */
+export const computedCell = (col, value, rowId) => col.type === "rollup" ? rollupCell(col, value, rowId) : formulaCell(col, value, rowId);
 /** Plain text of a cell as the table shows it (for marquee, obfuscate and card properties). */
 export function cellText(col, v) {
   if (v == null) return "";
   if (col.type === "formula") return formatResult(v);
   if (col.type === "checkbox") return v ? "Yes" : "";
+  if (col.type === "multiSelect") return Array.isArray(v) ? v.join(", ") : "";
+  if (col.type === "relation") return relationTitles(col, v).join(", ");
+  if (col.type === "rollup") return rollupText(col, v);
   if (isComposite(col)) return summarize(col, v);
   return toText(col, v);
 }
@@ -70,14 +87,16 @@ const mqText = (box, text) => {
 
 /** Opens one cell's full editor in a dialog (used by "hide contents" columns, too narrow to edit in place). */
 export function openCellDialog(col, value, commit, { rowId = "" } = {}) {
+  if (isPicker(col)) return openValueEditor(col, value, commit);
   let cur = value;
-  const body = col.type === "formula" ? formulaCell(col, value, "") : editorCell(col, value, (v) => {
+  const computed = isComputed(col);
+  const body = computed ? computedCell(col, value, "") : editorCell(col, value, (v) => {
     cur = v;
   }, { rowId });
   openModal({
     title: col.name,
     content: h("div", { class: "cell-dialog" }, body),
-    actions: col.type === "formula" ? [{ label: "Close" }] : [{ label: "Cancel" }, { label: "Save", class: "primary", run: () => {
+    actions: computed ? [{ label: "Close" }] : [{ label: "Cancel" }, { label: "Save", class: "primary", run: () => {
       if (body.classList?.contains("invalid")) throw new Error(body.title || "That value does not fit the column.");
       commit(cur);
     } }]
@@ -95,7 +114,8 @@ export function renderCell(col, value, commit, opts = {}) {
   if (value === void 0) value = defaultValue(col);
   if (col.stub) return h("span", { class: "stub-cell" });
   if (opts.readOnly) return readOnlyCell(col, value, display);
-  if (display === "hide" || (display === "obfuscate" || display === "marquee") && !isComposite(col)) return shellCell(col, value, commit, display, opts);
+  // composite and picker cells paint their own obfuscate / marquee face (they open a dialog either way)
+  if (display === "hide" || (display === "obfuscate" || display === "marquee") && !isComposite(col) && !isPicker(col)) return shellCell(col, value, commit, display, opts);
   return editorCell(col, value, commit, { ...opts, display });
 }
 /** A static, non-editable cell (read-only data sources): the text, obfuscated or blank per the display mode. */
@@ -103,6 +123,8 @@ function readOnlyCell(col, value, display) {
   const text = cellText(col, value);
   if (display === "hide") return h("span", { class: "cell-ro d-hide", title: "Hidden" });
   if (display === "obfuscate") return h("span", { class: "cell-ro d-obfuscate", title: "Hidden" }, text ? OBFUSCATED : "");
+  if (col.type === "rollup" && (display === "clip" || display === "wrap")) return rollupCell(col, value, "");
+  if (isPicker(col) && (display === "clip" || display === "wrap")) return h("span", { class: `cell-ro chip-row${display === "wrap" ? " wrap" : ""}`, title: text }, chipNodes(col, value));
   return h("span", { class: `cell-ro d-${display}`, title: text }, text);
 }
 function shellCell(col, value, commit, display, { rowId = "" }) {
@@ -122,8 +144,8 @@ function shellCell(col, value, commit, display, { rowId = "" }) {
     else if (display === "marquee") mqText(el, text);
     const open = (e) => {
       e?.preventDefault?.();
-      if (display === "hide" || isComposite(col)) {
-        if (isComposite(col)) return openValueEditor(col, cur, (v) => {
+      if (display === "hide" || isComposite(col) || isPicker(col)) {
+        if (isComposite(col) || isPicker(col)) return openValueEditor(col, cur, (v) => {
           cur = v;
           commit(v);
           host.replaceChildren(face());
@@ -134,9 +156,9 @@ function shellCell(col, value, commit, display, { rowId = "" }) {
           host.replaceChildren(face());
         }, { rowId });
       }
-      if (col.type === "formula") {
+      if (isComputed(col)) {
         // read-only: open shows the real result until focus leaves
-        el.replaceChildren(formulaCell(col, cur, ""));
+        el.replaceChildren(computedCell(col, cur, ""));
         el.addEventListener("blur", () => host.replaceChildren(face()), { once: true });
         return;
       }
@@ -180,6 +202,11 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
   switch (col.type) {
     case "formula":
       return formulaCell(col, value, rowId);
+    case "rollup":
+      return rollupCell(col, value, rowId);
+    case "multiSelect":
+    case "relation":
+      return pickerCell(col, value, commit, { wrap, display });
     case "checkbox": {
       const el = scalarInput("checkbox", value, (v) => apply(v, el));
       el.setAttribute("aria-label", col.name);
@@ -245,4 +272,51 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
       return el;
     }
   }
+}
+
+/**
+ * A multi-select or relation cell: its chips, opening the picker on click / Enter / Space. Relation chips are links,
+ * so a relation cell is a box with a visible edit button (links cannot sit inside a button). Obfuscate, hide and
+ * marquee show a face instead of chips. The picker validates, so commit gets a clean value.
+ */
+function pickerCell(col, value, commit, { wrap = false, display = "clip" }) {
+  const faceOnly = display === "hide" || display === "obfuscate" || display === "marquee";
+  const links = col.type === "relation" && !faceOnly;
+  const open = (e) => {
+    e?.preventDefault?.();
+    openValueEditor(col, value, (v) => {
+      value = v;
+      paint();
+      commit(v);
+    });
+  };
+  const el = links ? h("div", { class: "cell-btn chip-cell rel-cell" }) : h("button", { type: "button", class: "cell-btn chip-cell", onClick: open });
+  if (wrap) el.classList.add("wrap");
+  const edit = links ? h("button", { type: "button", class: "icon chip-edit", title: `Edit ${col.name}`, onClick: (e) => {
+    e.stopPropagation();
+    open(e);
+  } }, ico("pencil")) : null;
+  if (links) el.addEventListener("click", (e) => {
+    if (!e.target.closest("a, button")) open(e);
+  });
+  const paint = () => {
+    const text = cellText(col, value);
+    const hidden = display === "hide" || display === "obfuscate";
+    const list = Array.isArray(value) ? value : [];
+    // a loaded relation counts only its live rows (dangling ids of deleted rows show nothing)
+    const n = col.type === "relation" && titleEntry(col.config?.target) ? relationItems(col, list).length : list.length;
+    if (faceOnly) {
+      const face = h("span", { class: "cell-btn-text" }, display === "obfuscate" && text ? OBFUSCATED : "");
+      el.replaceChildren(face);
+      if (display === "marquee") mqText(face, text);
+    } else {
+      el.replaceChildren(...[n ? h("span", { class: "chip-row" }, chipNodes(col, value)) : h("span", { class: "cell-btn-text chip-empty" }, "(empty)"), edit].filter(Boolean));
+    }
+    el.title = hidden ? text ? "Open to see the value" : "Empty" : text;
+    const label = `${col.name}: ${hidden ? text ? "hidden value" : "empty" : text || (n ? `${n} related` : "empty")}`;
+    if (links) edit.setAttribute("aria-label", `Edit ${label}`);
+    else el.setAttribute("aria-label", label);
+  };
+  paint();
+  return el;
 }
