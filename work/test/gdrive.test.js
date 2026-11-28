@@ -645,3 +645,211 @@ test("picked folder: survives the stored descriptor and the next boot; the same 
     globalThis.fetch = prevFetch;
   }
 });
+
+// ---------- "Change folder…": point an existing location at another folder ----------
+const ACCT = { id: "perm-1", hint: "" };
+const TK2 = "tok:google:fedcba9876543210fedc";
+/** Every file inside a Drive folder (recursively): id -> snapshot of the file. */
+function subtree(drive, rootId) {
+  const out = new Map();
+  const walk = (id) => {
+    for (const f of drive.files.values()) {
+      if (!f.parents.includes(id)) continue;
+      out.set(f.id, JSON.stringify(f));
+      if (f.mimeType === FOLDER) walk(f.id);
+    }
+  };
+  walk(rootId);
+  return out;
+}
+async function changeSetup({ tokens = [[TK, FULL]] } = {}) {
+  const drive = fakeDrive();
+  const ids = nested(drive);
+  drive.files.set("folderbbbbb1", { id: "folderbbbbb1", name: "folder_b", mimeType: FOLDER, parents: [ids.work], content: "", createdTime: T0, modifiedTime: T0, trashed: false });
+  const handles = memoryHandles();
+  for (const [key, scope] of tokens) await handles.put(key, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() + 3600_000, scope, account: ACCT });
+  const fetch = makeFetch(drive);
+  const storage = memStorage();
+  const registry = createLocationRegistry({ storage, handles });
+  const cache = createMemoryAdapter();
+  const fs = createFolderAdapter(cache, { storage, registry, mergeOnFocus: false });
+  const prov = (h) => gdriveProvider(h, { handles, fetch, sleep: async () => {}, silent: false });
+  const picked = (folderId, name, path, tokenKey = TK) => gdrivePickedHandle({ tokenKey, account: ACCT, folderId, name, path });
+  return { drive, ids, handles, fetch, storage, registry, cache, fs, prov, picked, B: "folderbbbbb1" };
+}
+const kidsOf = (drive, parent) => [...drive.files.values()].filter((f) => !f.trashed && f.parents.includes(parent));
+const readIn = (drive, folderId, path) => {
+  const [dir, name] = path.includes("/") ? path.split("/") : ["", path];
+  const d = dir ? kidsOf(drive, folderId).find((f) => f.name === dir && f.mimeType === FOLDER) : { id: folderId };
+  return d ? kidsOf(drive, d.id).find((f) => f.name === name)?.content : undefined;
+};
+
+test("change folder: a full-access main moves to another folder in place; role, mode and interval stay; the old folder is untouched", async () => {
+  const { drive, ids, handles, cache, fs, prov, picked, B, storage } = await changeSetup();
+  await cache.set("pages", "a", page("a", "A local", 100));
+  await cache.set("pages", "b", page("b", "B local", 100));
+  const added = await fs.addLocation(prov(picked(ids.a, "folder_a", "Work/Notes/folder_a")), { role: "main" });
+  fs.setPushMinutes(15);
+  assert.ok(readIn(drive, ids.a, "pages/a.json"), "synced with the first folder");
+  // the new folder already holds a remote-only page and an older copy of "a"
+  drive.files.set("pagesbbbbbb1", { id: "pagesbbbbbb1", name: "pages", mimeType: FOLDER, parents: [B], content: "", createdTime: T0, modifiedTime: T0, trashed: false });
+  for (const [id, title, at] of [["r", "Remote only", 50], ["a", "A old in B", 10]]) drive.files.set(`file${id}bbbbbbb1`, { id: `file${id}bbbbbbb1`, name: `${id}.json`, mimeType: "application/json", parents: ["pagesbbbbbb1"], content: json(page(id, title, at)), createdTime: T0, modifiedTime: T0, trashed: false });
+  // queued local work, not pushed yet: an edit and a delete
+  await fs.set("pages", "c", page("c", "C new", 200));
+  await fs.remove("pages", "b");
+  const oldTree = subtree(drive, ids.a);
+  const r = await fs.changeLocation(added.id, prov(picked(B, "folder_b", "Work/folder_b")));
+  assert.ok(r.counts, "the first sync ran (a merge, like adding a main)");
+  const [loc] = fs.status().locations;
+  assert.equal(loc.id, added.id);
+  assert.equal(loc.role, "main");
+  assert.equal(loc.state, "synced");
+  assert.equal(loc.name, "Google Drive (full access): Work/folder_b");
+  assert.ok(loc.lastSyncAt > 0);
+  assert.equal(fs.mode, "auto");
+  assert.equal(fs.pushMinutes, 15);
+  assert.equal(JSON.parse(storage.getItem("denotion:folder-sync")).pushMinutes, 15);
+  // merged both ways; nothing local was lost because the new folder lacked it
+  assert.equal((await cache.get("pages", "a")).title, "A local");
+  assert.equal((await cache.get("pages", "c")).title, "C new");
+  assert.equal((await cache.get("pages", "r")).title, "Remote only");
+  assert.equal(await cache.get("pages", "b"), null, "the queued delete stays deleted");
+  assert.equal(JSON.parse(readIn(drive, B, "pages/a.json")).title, "A local");
+  assert.equal(JSON.parse(readIn(drive, B, "pages/c.json")).title, "C new");
+  assert.equal(JSON.parse(readIn(drive, B, "tombstones/b.json")).collection, "pages");
+  assert.ok(readIn(drive, B, "denotation.json"));
+  // the old folder: not one file written, trashed or deleted
+  assert.deepEqual(subtree(drive, ids.a), oldTree);
+  // stored in place, same sign-in
+  const stored = await handles.get(`loc:${added.id}`);
+  assert.equal(stored.folderId, B);
+  assert.equal(stored.path, "Work/folder_b");
+  assert.equal(stored.tokenKey, TK);
+  assert.ok(await handles.get(TK), "the location's own sign-in is kept");
+  // later edits go to the new folder only
+  await fs.set("pages", "d", page("d", "D", 300));
+  await fs.flush();
+  assert.ok(readIn(drive, B, "pages/d.json"));
+  assert.deepEqual(subtree(drive, ids.a), oldTree);
+});
+
+test("change folder: a drive.file backup converts to full access under a new token; the old token is deleted; copies go to the new folder", async () => {
+  const { drive, handles, cache, fs, prov, picked, B, registry } = await changeSetup({ tokens: [[TK, FILE_SCOPE], [TK2, FULL]] });
+  await cache.set("pages", "p", page("p", "Backed up", 5));
+  await cache.set("rows", "w", { id: "w", dbId: "db", values: {}, createdAt: 1, updatedAt: 2 });
+  await cache.set("pages", "q", page("q", "Deleted later", 5));
+  const added = await fs.addLocation(prov({ cloud: "gdrive", v: 1, tokenKey: TK, folder: ROOT, space: "drive", account: ACCT }), { role: "backup" });
+  await fs.remove("pages", "q");
+  await fs.backupNow();
+  const rootId = drive.folderId(ROOT, "", false);
+  assert.ok(readIn(drive, rootId, "pages/p.json"));
+  assert.ok(readIn(drive, rootId, "tombstones/q.json"));
+  const oldTree = subtree(drive, rootId);
+  const r = await fs.changeLocation(added.id, prov(picked(B, "folder_b", "Work/folder_b", TK2)));
+  assert.equal(r.unchanged, undefined);
+  const [loc] = fs.status().locations;
+  assert.equal(loc.id, added.id);
+  assert.equal(loc.role, "backup");
+  assert.equal(loc.name, "Google Drive (full access): Work/folder_b");
+  // a full copy in the new folder, rebuilt from scratch (not "already there" from the old folder's listing)
+  assert.equal(JSON.parse(readIn(drive, B, "pages/p.json")).title, "Backed up");
+  assert.ok(readIn(drive, B, "rows/w.json"));
+  assert.ok(readIn(drive, B, "denotation.json"), "the manifest is written to the new backup");
+  assert.equal(JSON.parse(readIn(drive, B, "tombstones/q.json")).collection, "pages", "the old folder's listing isn't reused");  assert.deepEqual(subtree(drive, rootId), oldTree, "nothing touched in the old folder");
+  const stored = await handles.get(`loc:${added.id}`);
+  assert.equal(stored.space, "full");
+  assert.equal(stored.tokenKey, TK2);
+  assert.equal(await handles.get(TK), null, "the drive.file sign-in is deleted");
+  assert.ok(await handles.get(TK2));
+  assert.deepEqual(registry.list().map((l) => [l.id, l.role]), [[added.id, "backup"]]);
+});
+
+test("change folder: cancel and the same folder change nothing; another location's folder is refused", async () => {
+  const { drive, ids, handles, cache, fs, prov, picked, B, registry } = await changeSetup({ tokens: [[TK, FULL], [TK2, FULL]] });
+  await cache.set("pages", "p", page("p", "P", 5));
+  const main = await fs.addLocation(prov(picked(ids.a, "folder_a", "Work/Notes/folder_a")), { role: "main" });
+  const backup = await fs.addLocation(prov(picked(B, "folder_b", "Work/folder_b", TK2)), { role: "backup" });
+  const snap = async () => JSON.stringify({ locs: registry.list(), status: fs.status().locations, h1: await handles.get(`loc:${main.id}`), h2: await handles.get(`loc:${backup.id}`), t1: await handles.get(TK), t2: await handles.get(TK2), files: [...drive.files.values()] });
+  const before = await snap();
+  // another location's folder: refused before anything changes (the browser keeps its dialog open)
+  await assert.rejects(fs.checkLocationChange(main.id, prov(picked(B, "folder_b", "Elsewhere/folder_b"))), /already uses that folder/);
+  await assert.rejects(fs.changeLocation(main.id, prov(picked(B, "folder_b", "Work/folder_b"))), /already uses that folder/);
+  // the same folder: a no-op
+  assert.deepEqual(await fs.checkLocationChange(main.id, prov(picked(ids.a, "folder_a", "Work/Notes/folder_a"))), { unchanged: true });
+  assert.deepEqual(await fs.changeLocation(main.id, prov(picked(ids.a, "folder_a", "Moved/folder_a"))), { id: main.id, unchanged: true });
+  // cancel after a fresh full-access sign-in: the UI deletes only that new token and never calls changeLocation
+  const fresh = "tok:google:00000000000000000000cccc";
+  await tokenStore(handles).put(fresh, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() + 3600_000, scope: FULL, account: ACCT });
+  await tokenStore(handles).delete(fresh);
+  assert.equal(await handles.get(fresh), null);
+  assert.equal(await snap(), before, "locations, handles, tokens and Drive exactly as before");
+  await assert.rejects(fs.changeLocation("loc-missing", prov(picked(B, "folder_b", "Work/folder_b"))), /Unknown storage location/);
+});
+
+test("change folder: a drive.file location moving to full access on the same-named folder is a real change", async () => {
+  const { fs, prov, picked, cache } = await changeSetup({ tokens: [[TK, FILE_SCOPE], [TK2, FULL]] });
+  await cache.set("pages", "p", page("p", "P", 5));
+  const added = await fs.addLocation(prov({ cloud: "gdrive", v: 1, tokenKey: TK, folder: ROOT, space: "drive", account: ACCT }), { role: "backup" });
+  // the top-level "Denotation" folder picked with full access: sameCloudFolder calls it the same, but access changes
+  const top = picked("decoyroot001", ROOT, ROOT, TK2);
+  assert.equal(sameCloudFolder(top, { cloud: "gdrive", folder: ROOT, space: "drive" }), true);
+  assert.deepEqual(await fs.checkLocationChange(added.id, prov(top)), { unchanged: false });
+});
+
+test("change folder: with encryption on, the new folder is treated as a freshly connected main (it gets encrypted)", async () => {
+  const { drive, ids, handles, fetch, storage, cache, picked, B } = await changeSetup();
+  const keyring = createKeyring({ storage });
+  const { file, dek } = await createKeyFile({ pin: "1234", iterations: 1000 });
+  keyring.adopt(dek, file);
+  const registry = createLocationRegistry({ storage, handles });
+  const fs = createFolderAdapter(cache, { storage, keyring, registry, mergeOnFocus: false });
+  const prov = (h) => gdriveProvider(h, { handles, fetch, sleep: async () => {}, silent: false });
+  await cache.set("pages", "s", page("s", "Secret", 5));
+  const added = await fs.addLocation(prov(picked(ids.a, "folder_a", "Work/Notes/folder_a")), { role: "main" });
+  assert.equal((await fs.setEncryption(true))[0].error, undefined);
+  // the new folder already has a plain manifest from some other use
+  drive.files.set("manifestbbb1", { id: "manifestbbb1", name: "denotation.json", mimeType: "application/json", parents: [B], content: JSON.stringify({ app: "denotation", format: "json", version: 1, rev: 3, writer: "w-otherdevice1", updatedAt: 1 }), createdTime: T0, modifiedTime: T0, trashed: false });
+  await fs.changeLocation(added.id, prov(picked(B, "folder_b", "Work/folder_b")));
+  assert.equal(fs.status().locations[0].state, "synced", fs.status().locations[0].error);
+  assert.equal(keyring.settings().files, true, "this device's setting is kept, not switched off to follow the new folder");
+  assert.equal(JSON.parse(readIn(drive, B, "denotation.json")).encrypted, true);
+  assert.ok(isEnvelope(JSON.parse(readIn(drive, B, "pages/s.json"))));
+});
+
+test("change folder: a redirect sign-in carries the location id back to the UI", async () => {
+  const drive = fakeDrive({ tokens: ["gat-2"] });
+  const fetch = makeFetch(drive);
+  const hs = memoryHandles();
+  const mkWin = (u) => {
+    const w = { history: { state: null, replaceState(_s, _t, url) { w.location = loc(new URL(url, w.location.href).href); } }, addEventListener() {}, document: { body: {} } };
+    const loc = (x) => {
+      const p = new URL(x);
+      return { href: p.href, origin: p.origin, pathname: p.pathname, search: p.search, hash: p.hash, assign(v) { w.assigned = v; } };
+    };
+    w.parent = w;
+    w.location = loc(u);
+    return w;
+  };
+  const win = mkWin("https://example.test/app/#page-1");
+  signInGdrivePick({ role: "backup", mode: "redirect", locId: "loc-abc-123", loginHint: "someone@example.test", win, handles: hs }).catch(() => {});
+  for (let i = 0; i < 200 && !win.assigned; i++) await new Promise((r) => setTimeout(r, 5));
+  const auth = new URL(win.assigned);
+  assert.equal(auth.searchParams.get("scope"), FULL);
+  const back = mkWin(`https://example.test/app/#access_token=gat-2&token_type=Bearer&expires_in=3599&scope=${encodeURIComponent(FULL)}&state=${auth.searchParams.get("state")}`);
+  assert.equal((await handleRedirect({ win: back, handles: hs, fetch })).handled, true);
+  assert.equal(takeRedirectNotice().text, "Signed in to Google Drive. Choose the new workspace folder.");
+  const pick = takePendingGdrivePick();
+  assert.equal(pick.locId, "loc-abc-123");
+  assert.equal(pick.role, "backup");
+  assert.equal((await tokenStore(hs).get(pick.tokenKey)).accessToken, "gat-2");
+});
+
+test("change folder: ensureSignedIn keeps a fresh token and asks for a sign-in when it can't renew quietly", async () => {
+  const drive = fakeDrive();
+  const handles = memoryHandles();
+  await handles.put(TK, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() + 3600_000, scope: FULL, account: ACCT });
+  const p = gdriveProvider(gdrivePickedHandle({ tokenKey: TK, account: ACCT, folderId: "folderaaaaa1", name: "a", path: "a" }), { handles, fetch: makeFetch(drive), silent: false });
+  await p.ensureSignedIn(10 * 60_000);
+  await handles.put(TK, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() + 5 * 60_000, scope: FULL, account: ACCT });
+  await assert.rejects(p.ensureSignedIn(10 * 60_000), (e) => e.name === "NotAllowedError");
+});

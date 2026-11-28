@@ -2,7 +2,7 @@ import { h, debounce } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { config } from "../config.js";
 import { openModal } from "./modal.js";
-import { currentInstallMode, onInstallChange, promptInstall } from "../pwa.js";
+import { currentInstallMode, onInstallChange, promptInstall, checkForUpdate } from "../pwa.js";
 import { setRemoteImageMode } from "./remoteImage.js";
 import {
   sanitizePrefs,
@@ -232,12 +232,35 @@ export function openSettings({ prefs: prefs, onChange, extra = null }) {
     );
   }
   /** "Install app" row: a button where the browser offers one, a how-to on iOS, a note once installed, nothing otherwise. */
+  let updateMsg = ""; // survives redraws of the Settings body
+  /** Version line plus "Check for updates": checks now and, if a new version is found, applies it and reloads. */
+  function versionRow() {
+    const status = h("p", { class: "hint", role: "status", "aria-live": "polite" }, updateMsg);
+    const btn = h("button", {
+      type: "button",
+      onClick: async () => {
+        btn.disabled = true;
+        status.textContent = updateMsg = "Checking…";
+        const r = await checkForUpdate().catch(() => "failed");
+        updateMsg = {
+          updated: "Update found. Updating…",
+          latest: `You're on the latest version (${config.version}).`,
+          offline: "Couldn't reach the server. Check your connection and try again.",
+          failed: "The new version didn't install. Try again later.",
+          unavailable: "Updates aren't available here (no service worker: unsupported browser, private mode or development setup). Reload the page to get the latest files."
+        }[r] ?? "";
+        status.textContent = updateMsg;
+        if (r !== "updated") btn.disabled = false;
+      }
+    }, ico("refresh-cw"), " Check for updates");
+    return [h("p", { class: "hint app-version" }, `Version ${config.version}`), btn, status];
+  }
   function installSection() {
     const mode = currentInstallMode();
-    const version = h("p", { class: "hint app-version" }, `Version ${config.version}`);
+    const version = versionRow();
     if (mode === "none") return h("section", { class: "app-info" }, h("h4", {}, "App"),
       h("p", { class: "hint" }, "To install, use your browser menu: Install app (Chrome, Edge), Add to Dock (Safari on Mac) or Add to Home screen (Android). Firefox on desktop can't install web apps."),
-      version);
+      ...version);
     const text = {
       installed: "Denotation is installed on this device.",
       prompt: "Install Denotation as an app: its own window, a launcher icon and offline use.",
@@ -249,7 +272,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null }) {
       h("h4", {}, "App"),
       h("p", { class: "hint", role: "status" }, mode === "installed" ? ico("check") : null, mode === "installed" ? " " : null, text),
       mode === "prompt" ? h("button", { type: "button", class: "install-btn", onClick: () => promptInstall() }, ico("download"), " Install app") : null,
-      version
+      ...version
     );
   }
   const offInstall = onInstallChange(() => {

@@ -32,8 +32,7 @@ export const locationTypeConfigured = (type, cfg) => {
   const t = LOCATION_TYPES.find((x) => x.type === type);
   return !!t && (!t.oauth || !!clientId(t.oauth, cfg));
 };
-const ID_RE = /^loc-[A-Za-z0-9-]{1,40}$/;
-const newId = () => `loc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const ID_RE = /^loc-[A-Za-z0-9-]{1,40}$/;const newId = () => `loc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Auto push interval choices (minutes); the minimum is 5. */
 export const PUSH_MINUTES = [5, 10, 15, 30, 60];
@@ -209,6 +208,17 @@ export function createLocationRegistry({ storage, handles } = {}) {
       return cloudProvider(h, { handles: hs }) ?? h;
     },
     putHandle: (id, h) => hs.put(`loc:${id}`, h),
+    /**
+     * Point a location at a new handle ("Change folder"). A cloud location that signed in again under another tokenKey
+     * gets its old sign-in token deleted, after the new handle is stored.
+     */
+    async replaceHandle(id, h) {
+      const old = await hs.get(`loc:${id}`).catch(() => null);
+      await hs.put(`loc:${id}`, h);
+      const tokenOf = (x) => sanitizeGdriveHandle(x)?.tokenKey ?? sanitizeOnedriveHandle(x)?.tokenKey ?? null;
+      const was = tokenOf(old);
+      if (was && was !== tokenOf(h)) await tokenLockFor(hs).remove(was).catch(() => {});
+    },
     /** Forget a location's handle and, for a cloud location, its sign-in token. */
     async deleteHandle(id) {
       const h = await hs.get(`loc:${id}`).catch(() => null);

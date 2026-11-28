@@ -51,6 +51,7 @@ export const cleanFolderName = (v) => {
   return NAME_RE.test(s) && s !== "." && s !== ".." ? s : "";
 };
 export const FOLDER_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
+const LOC_ID_RE = /^loc-[A-Za-z0-9-]{1,40}$/; // a storage location id (locations.js)
 const MAX_PATH = 300;
 // Display text for a picked folder (Drive allows any name there: "#", ":", long names...): no control characters.
 const displayText = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -133,12 +134,13 @@ async function aboutAccount(token, fetchFn) {
  * token. -> { tokenKey, account, record }. The caller then opens the folder browser (gdriveFolderBrowser) and either
  * adds the location (gdrivePickedHandle) or deletes the token. mode "redirect": the page leaves; at the next boot the
  * token is stored and takePendingGdrivePick() hands the pick to the UI.
+ * locId: "Change folder" on an existing location (the pick then replaces that location's folder; it survives a redirect).
  */
-export function signInGdrivePick({ role = "backup", mode = "popup", signal, handles, fetch: fetchFn, win } = {}) {
+export function signInGdrivePick({ role = "backup", mode = "popup", locId, loginHint, signal, handles, fetch: fetchFn, win } = {}) {
   const scope = scopeFor("full");
   const tokenKey = newTokenKey("google");
-  const purpose = { kind: "pick-gdrive", role, tokenKey };
-  const started = authorize({ provider: "google", mode, scope, wantScope: scope, signal, handles, fetch: fetchFn, win, purpose, prompt: "select_account" });
+  const purpose = { kind: "pick-gdrive", role, tokenKey, ...(LOC_ID_RE.test(locId ?? "") ? { locId } : {}) };
+  const started = authorize({ provider: "google", mode, scope, wantScope: scope, signal, handles, fetch: fetchFn, win, purpose, prompt: "select_account", loginHint: loginHint || undefined });
   return (async () => {
     const rec = await started;
     rec.account = await aboutAccount(rec.accessToken, fetchFn ?? globalThis.fetch);
@@ -149,7 +151,7 @@ export function signInGdrivePick({ role = "backup", mode = "popup", signal, hand
 /** The handle for a picked folder: { tokenKey, account, folderId, name, path } -> a full-access handle, or null. */
 export const gdrivePickedHandle = ({ tokenKey, account, folderId, name, path }) => sanitizeGdriveHandle({ cloud: "gdrive", v: 1, tokenKey, folder: name, folderId, path, space: "full", account });
 let pendingPick = null;
-/** After a redirect sign-in for a picked folder: { tokenKey, role, account } once, else null. */
+/** After a redirect sign-in for a picked folder: { tokenKey, role, account, locId? } once, else null. */
 export function takePendingGdrivePick() {
   const p = pendingPick;
   pendingPick = null;
@@ -159,8 +161,9 @@ onRedirectPurpose("pick-gdrive", async (rec, purpose, { handles, fetch: fetchFn 
   if (!validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:google:")) throw new Error("The sign-in request was damaged.");
   rec.account = await aboutAccount(rec.accessToken, fetchFn);
   await tokenStore(handles).put(purpose.tokenKey, rec);
-  pendingPick = { tokenKey: purpose.tokenKey, role: purpose.role === "main" ? "main" : "backup", account: rec.account };
-  return "Signed in to Google Drive. Choose the workspace folder.";
+  const locId = LOC_ID_RE.test(purpose.locId ?? "") ? purpose.locId : null;
+  pendingPick = { tokenKey: purpose.tokenKey, role: purpose.role === "main" ? "main" : "backup", account: rec.account, ...(locId ? { locId } : {}) };
+  return locId ? "Signed in to Google Drive. Choose the new workspace folder." : "Signed in to Google Drive. Choose the workspace folder.";
 });
 
 // A full-page sign-in (popup blocked) finishes at the next boot, before the storage code starts.
@@ -387,6 +390,15 @@ export function gdriveProvider(handle, deps = {}) {
       // Locked (PIN lock on, app locked): the sign-in is kept, so it counts; using it throws code "locked".
       const stored = await tokens.get(h.tokenKey).catch((e) => (e?.code === "locked" ? "locked" : null));
       return stored ? "granted" : "prompt";
+    },
+    /**
+     * Make sure the stored sign-in stays valid for at least `minMs` (e.g. before the folder browser, which never
+     * renews): renews quietly when it is close to expiry. Throws a permission error when only a sign-in can help.
+     */
+    async ensureSignedIn(minMs = 0) {
+      const token = await tokens.get(h.tokenKey);
+      if (token && token.expiresAt - Math.max(60_000, minMs) > now()) return;
+      await getToken(true);
     },
     async readText(path) {
       for (let attempt = 0; attempt < 2; attempt++) {

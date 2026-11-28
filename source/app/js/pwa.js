@@ -64,6 +64,49 @@ const devOff = () => {
     return false;
   }
 };
+let active = null; // { reg, apply } once registerServiceWorker has succeeded
+
+/** Waits until a new worker has finished installing (true) or fails / times out (false). */
+function whenInstalled(worker, timeoutMs) {
+  if (worker.state === "redundant") return Promise.resolve(false);
+  if (worker.state !== "installing" && worker.state !== "parsed") return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const done = (ok) => {
+      clearTimeout(timer);
+      worker.removeEventListener?.("statechange", onState);
+      resolve(ok);
+    };
+    const onState = () => {
+      if (worker.state === "redundant") done(false);
+      else if (worker.state !== "installing") done(true);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    worker.addEventListener("statechange", onState);
+  });
+}
+/**
+ * Checks the server for a new version now and, if there is one, applies it through the same path as the
+ * "Update available" toast (beforeApply flush, SKIP_WAITING, reload on controllerchange). Resolves
+ * "updated" (applying; the page reloads), "latest", "offline" (the check failed), "failed" (the new version did not
+ * install) or "unavailable" (no service worker: unsupported, turned off for development, or not registered).
+ * `reg` / `apply` default to the registration made by registerServiceWorker; tests pass fakes.
+ */
+export async function checkForUpdate({ reg = active?.reg, apply = active?.apply, timeoutMs = 30000 } = {}) {
+  if (!reg || !apply) return "unavailable";
+  if (!reg.waiting) {
+    try {
+      await reg.update();
+    } catch {
+      return "offline";
+    }
+    const worker = reg.installing ?? reg.waiting;
+    if (!worker) return "latest";
+    if (!(await whenInstalled(worker, timeoutMs)) || !reg.waiting) return "failed";
+  }
+  await apply();
+  return "updated";
+}
+
 /**
  * Registers sw.js (relative to the page). `onUpdate(apply)` is called when a new version is installed and waiting;
  * `apply()` activates it and reloads once the new worker has taken over. Returns the registration or null.
@@ -76,7 +119,9 @@ export async function registerServiceWorker({ onUpdate, beforeApply } = {}) {
   }
   let reg;
   try {
-    reg = await navigator.serviceWorker.register("sw.js");
+    // updateViaCache "none": update checks bypass the HTTP cache for sw.js *and* sw-files.js (which carries the version),
+    // so a new deploy is seen at once instead of after the host's cache lifetime.
+    reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
   } catch (e) {
     console.warn("Service worker not registered:", e.message);
     return null;
@@ -84,12 +129,14 @@ export async function registerServiceWorker({ onUpdate, beforeApply } = {}) {
   if (!reg) return null; // some browsers (or blocked service workers) resolve without a registration
   const hadController = !!navigator.serviceWorker.controller; // first install is not an "update"
   let reloading = false;
+  let applying = false; // an update the user asked for reloads even if the page started without a controller
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (reloading || !hadController) return;
+    if (reloading || !(hadController || applying)) return;
     reloading = true;
     location.reload();
   });
   const apply = async () => {
+    applying = true;
     try {
       await beforeApply?.();
     } catch (e) {
@@ -97,6 +144,7 @@ export async function registerServiceWorker({ onUpdate, beforeApply } = {}) {
     }
     (reg.waiting ?? reg.installing)?.postMessage({ type: "SKIP_WAITING" });
   };
+  active = { reg, apply };
   const announce = () => {
     if (reg.waiting && navigator.serviceWorker.controller) onUpdate?.(apply);
   };

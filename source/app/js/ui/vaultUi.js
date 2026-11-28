@@ -536,14 +536,18 @@ export function createVaultUi(ctx) {
    * Browse My Drive's folders (full access) and pick the workspace folder, or create one in the folder shown.
    * Closing it without a pick deletes the sign-in, so nothing is left behind.
    */
-  const openFolderBrowser = ({ tokenKey, account, role }) => {
-    const forget = () => tokenStore().delete(tokenKey).catch(() => {});
+  const openFolderBrowser = ({ tokenKey, account, role, change = null }) => {
+    // change: { id, name, ownToken } for "Change folder". ownToken: the sign-in was made for this change (deleted on
+    // cancel); otherwise it is the location's own sign-in and is kept.
+    const ownToken = !change || change.ownToken;
+    const forget = () => (ownToken ? tokenStore().delete(tokenKey).catch(() => {}) : null);
+    const label = change ? "Change folder" : "Add location";
     let browser;
     try {
       browser = gdriveFolderBrowser(tokenKey);
     } catch (e) {
       forget();
-      return toast(`Add location failed: ${e.message}`, "error");
+      return toast(`${label} failed: ${e.message}`, "error");
     }
     const trail = [{ id: "root", name: "My Drive" }];
     const here = () => trail[trail.length - 1];
@@ -625,7 +629,7 @@ export function createVaultUi(ctx) {
       input.select();
     };
     openModal({
-      title: "Choose the workspace folder",
+      title: change ? `New folder for "${change.name}"` : "Choose the workspace folder",
       content: body,
       actions: [
         { label: "Cancel" },
@@ -633,11 +637,19 @@ export function createVaultUi(ctx) {
           newFolder();
           return false;
         } },
-        { label: "Use this folder", class: "primary gd-use", run: () => {
+        { label: "Use this folder", class: "primary gd-use", run: async () => {
           if (trail.length < 2) throw new Error("Open a folder first: My Drive itself can't be the workspace folder.");
           const cur = here();
           const handle = gdrivePickedHandle({ tokenKey, account, folderId: cur.id, name: cur.name, path: trail.slice(1).map((c) => pathSegment(c.name)).join("/") });
           if (!handle) throw new Error("That folder can't be used.");
+          if (change) {
+            // Another location's folder is refused here (the dialog stays open); the same folder is a no-op.
+            const r = await store.checkLocationChange(change.id, cloudProvider(handle));
+            if (r.unchanged) return void toast(`Already syncing with "${gdriveName(handle)}".`);
+            chosen = true;
+            run(label, () => applyFolderChange(change, handle, ownToken));
+            return;
+          }
           if (st().locations.some((l) => l.type === "gdrive" && l.name === gdriveName(handle))) throw new Error(`"${gdriveName(handle)}" is already connected.`);
           chosen = true;
           run("Add location", () => addCloudHandle("gdrive", role, handle));
@@ -649,6 +661,86 @@ export function createVaultUi(ctx) {
       }
     });
     load();
+  };
+  // ---------- "Change folder…" (Google Drive) ----------
+  /** Switch the location to the picked folder; a sign-in made for this change is deleted again if switching fails. */
+  const applyFolderChange = async (change, handle, ownToken) => {
+    await ctx.flush();
+    let r;
+    try {
+      r = await store.changeLocation(change.id, cloudProvider(handle));
+    } catch (e) {
+      if (ownToken) await tokenStore().delete(handle.tokenKey).catch(() => {});
+      throw e;
+    }
+    const name = gdriveName(handle);
+    const loc = st().locations.find((l) => l.id === change.id);
+    if (r.unchanged) {
+      if (ownToken) await tokenStore().delete(handle.tokenKey).catch(() => {});
+      toast(`Already syncing with "${name}".`);
+    } else if (r.needsPermission) toast(`Changed to "${name}". Sign in to Google Drive to start syncing.`);
+    else if (loc?.state === "error") toast(`Changed to "${name}", but syncing failed: ${loc.error}`, "error");
+    else toast(`Now syncing with "${name}".`);
+  };
+  /** A sign-in with full access for a drive.file / app folder location (popup, or this tab when pop-ups are blocked). */
+  const finishChangePick = (loc, hint, started) => run("Change folder", async () => {
+    let r;
+    try {
+      r = await started;
+    } catch (e) {
+      if (e?.code === "access_denied") return toast("Sign-in was cancelled. The folder wasn't changed.");
+      if (e?.code !== "popup-blocked") throw e;
+      const ok = await confirmDialog("The sign-in window was blocked. Sign in to Google Drive in this tab instead? Denotation reloads when you come back, and then asks for the new folder.", { title: "Sign in in this tab", confirmLabel: "Continue", danger: false });
+      if (!ok) return;
+      await ctx.flush();
+      await store.flush().catch(() => {});
+      return void signInGdrivePick({ role: loc.role, locId: loc.id, loginHint: hint, mode: "redirect" });
+    }
+    resumeChangePick({ ...r, locId: loc.id });
+  });
+  /** After the full-access sign-in (popup or redirect): open the browser for that location, if it still exists. */
+  const resumeChangePick = ({ tokenKey, account, locId }) => {
+    const loc = st().locations.find((l) => l.id === locId && l.type === "gdrive");
+    if (!loc) {
+      tokenStore().delete(tokenKey).catch(() => {});
+      return toast("Change folder failed: that Google Drive location was removed meanwhile. Nothing was changed.", "error");
+    }
+    openFolderBrowser({ tokenKey, account, role: loc.role, change: { id: loc.id, name: loc.name, ownToken: true } });
+  };
+  /**
+   * "Change folder…" on a Google Drive location card. Full access: browse with the location's own sign-in (renewed
+   * quietly, or after a click when it expired). Folder in My Drive / hidden app folder: offer full access first.
+   */
+  const changeFolder = (loc) => {
+    const handle = store.locationHandle?.(loc.id);
+    if (!handle || handle.cloud !== "gdrive") return toast("Change folder failed: this location's settings couldn't be read.", "error");
+    const hint = handle.account?.hint || undefined;
+    if (handle.space === "full") {
+      return void run("Change folder", async () => {
+        const p = cloudProvider(handle);
+        try {
+          await p.ensureSignedIn(10 * 60_000); // the browser itself never renews
+        } catch (e) {
+          if (e?.name !== "NotAllowedError") throw e;
+          const ok = await confirmDialog(`The Google Drive sign-in for "${loc.name}" has expired. Sign in again to choose another folder?`, { title: "Sign in again", confirmLabel: "Sign in…", danger: false });
+          if (!ok) return;
+          if ((await p.permission(true)) !== "granted") return toast("Not signed in, so the folder wasn't changed.");
+        }
+        openFolderBrowser({ tokenKey: handle.tokenKey, account: handle.account, role: loc.role, change: { id: loc.id, name: loc.name, ownToken: false } });
+      });
+    }
+    openModal({
+      title: "Change folder",
+      content: h("div", { class: "cloud-change" },
+        h("p", {}, `"${loc.name}" uses ${handle.space === "appdata" ? "the hidden app folder" : "a folder in My Drive"}, where Denotation can only see the files it created. To choose any folder in My Drive, this location switches to full access.`),
+        h("p", { class: "hint" }, "Google will ask for access to your whole Drive. Denotation still only reads and writes inside the folder you choose."),
+        h("p", { class: "hint" }, `It stays the ${loc.role === "main" ? "main location" : "backup"} with the same sync settings. Nothing in the current folder is moved or deleted.`)),
+      actions: [
+        { label: "Cancel" },
+        // Opens the sign-in popup inside this click.
+        { label: "Sign in with full access…", class: "primary cloud-change-go", run: () => void finishChangePick(loc, hint, signInGdrivePick({ role: loc.role, locId: loc.id, loginHint: hint })) }
+      ]
+    });
   };
   const makeMain = (loc) => run("Make main", async () => {
     const ok = await confirmDialog(`Make "${loc.name}" the main location? It syncs both ways from now on${mainLoc() ? ` and "${mainLoc().name}" becomes a backup` : ""}. ${store.mode === "manual" ? "Manual mode: nothing changes until you Pull or Push." : "The first sync keeps the newest version of each item."}`, { title: "Make main", confirmLabel: "Make main", danger: false });
@@ -746,6 +838,7 @@ export function createVaultUi(ctx) {
         isMain && !needs ? btn(coolLabel("Push"), "upload", () => transfer("push"), "", !!coolLeft()) : null,
         !isMain ? btn("Make main", "folder-sync", () => makeMain(loc)) : null,
         !isMain && !needs ? btn("Restore from this backup…", "rotate-ccw", () => restoreFrom(loc)) : null,
+        loc.type === "gdrive" ? btn("Change folder…", "folder-pen", () => changeFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
         btn("Remove", "unplug", () => removeLoc(loc))
       )
     );
@@ -802,7 +895,8 @@ export function createVaultUi(ctx) {
       const r = await store.init();
       if (r.needsPermission.length) arm();
     } finally {
-      if (pick) openFolderBrowser(pick);
+      if (pick?.locId) resumeChangePick(pick); // "Change folder" signed in in this tab
+      else if (pick) openFolderBrowser(pick);
     }
   }
 

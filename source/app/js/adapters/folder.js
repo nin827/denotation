@@ -663,7 +663,8 @@ export function createFolderAdapter(cache, {
         failLoc(l, e);
         throw e;
       }
-      if (!sameStamp(manifestStamp(before), l.seen)) return { merge: true };
+      // Never synced with this folder yet (just added, or its folder was changed): a full merge, not a partial push.
+      if (!l.lastSyncAt || !sameStamp(manifestStamp(before), l.seen)) return { merge: true };
       const keys = takeDirty();
       try {
         for (const [col, id] of keys) await pushKey(l, col, id);
@@ -1051,6 +1052,77 @@ export function createFolderAdapter(cache, {
         if (l.role === "main") await adapter.flush();
         await dropLoc(l);
       }
+    },
+    /** A cloud location's stored descriptor (a copy, for "Change folder"), or null. */
+    locationHandle(id) {
+      const hd = locs.find((x) => x.id === id)?.provider;
+      if (!hd?.cloud || !hd.handle || typeof hd.handle !== "object") return null;
+      return { ...hd.handle, account: hd.handle.account ? { ...hd.handle.account } : null };
+    },
+    /**
+     * Before "Change folder": -> { unchanged: true } when `handle` is the folder location `id` already uses (same
+     * space and sign-in too), else { unchanged: false }. Throws when another location already uses that folder.
+     */
+    async checkLocationChange(id, handle) {
+      const l = locs.find((x) => x.id === id);
+      if (!l) throw new Error("Unknown storage location.");
+      const p = asProvider(handle);
+      const next = p.handle ?? p;
+      for (const o of locs) if (o !== l && (await sameHandle(o.provider.handle ?? o.provider, next))) throw new Error(`"${o.name}" already uses that folder.`);
+      const cur = l.provider.handle ?? l.provider;
+      // A drive.file / app folder location moving to full access is a real change even on the same-named folder.
+      const sameAccess = !cur?.cloud || (cur.space === next?.space && cur.tokenKey === next?.tokenKey && (cur.folderId ?? null) === (next?.folderId ?? null));
+      return { unchanged: sameAccess && (await sameHandle(cur, next)) };
+    },
+    /**
+     * "Change folder": point location `id` at another folder, keeping its id, role, sync mode and push interval.
+     * Waits for work in flight on the old folder, never writes, moves or deletes anything there, then forgets every
+     * piece of per-folder sync state (manifest stamp, last sync, backup listing, encryption state, cached provider)
+     * and runs the same first sync as adding a location: a main merges both ways (auto) or checks (manual); a backup
+     * receives a full copy. A cloud location's old sign-in token is deleted when the new handle uses another one.
+     * -> { id, unchanged?, counts?, needsPermission? }
+     */
+    async changeLocation(id, handle) {
+      if (job) throw new Error("Wait until encryption finishes.");
+      const { unchanged } = await adapter.checkLocationChange(id, handle);
+      const l = locs.find((x) => x.id === id);
+      if (unchanged) return { id, unchanged: true };
+      const provider = asProvider(handle);
+      let state = "synced";
+      try {
+        if ((await provider.permission(false)) !== "granted") state = "needs-permission";
+      } catch {
+        state = "needs-permission";
+      }
+      const swap = async () => {
+        if (!locs.includes(l)) throw new Error("Unknown storage location.");
+        await Promise.all([...l.chains.values()]);
+        await (registry.replaceHandle ? registry.replaceHandle(l.id, provider.handle ?? handle) : registry.putHandle(l.id, provider.handle ?? handle));
+        Object.assign(l, { provider, type: provider.type, name: provider.name, seen: null, lastSyncAt: 0, known: null, manifestOk: false, permsAt: 0, mode: null, keyFile: null, chains: new Map(), error: "", state: state === "synced" && l.role === "main" ? "syncing" : state });
+        if (l.role === "main") {
+          clearTimeout(trailTimer);
+          trailTimer = null;
+          pending.clear(); // the queued auto-mode edits (dirty) stay: the first merge below writes them to the new folder
+          planUnpushed = new Set();
+          incoming = 0;
+        }
+        persist();
+        notify();
+      };
+      if (l.role === "main") await exclusive(swap);
+      else {
+        const p = (l.busy ?? Promise.resolve()).then(swap);
+        l.busy = p.catch(() => {});
+        await p;
+      }
+      if (!ready(l)) return { id, needsPermission: true };
+      if (l.role === "main") {
+        // Errors show on the location (state "error"); the handle is already switched, so don't reject.
+        const counts = await adapter.connect().catch(() => null);
+        return counts ? { id, counts } : { id };
+      }
+      await runBackup(l);
+      return { id };
     },
     /** Ask for access to every location that needs it (call from a user gesture). Returns the names still without access. */
     async requestPermissions() {

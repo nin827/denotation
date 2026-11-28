@@ -5,7 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { collect, PUBLIC, render } from "../tools/gen-sw-files.mjs";
 import { png } from "../tools/make-icons.mjs";
-import { installMode, isIOS, isStandalone } from "../../source/app/js/pwa.js";
+import { installMode, isIOS, isStandalone, checkForUpdate } from "../../source/app/js/pwa.js";
 
 const read = (f) => readFileSync(path.join(PUBLIC, f), "utf8");
 const swFiles = () => {
@@ -106,4 +106,68 @@ test("platform sniffing", () => {
   assert.equal(isStandalone({ matchMedia: () => ({ matches: true }), navigator: {} }), true);
   assert.equal(isStandalone({ matchMedia: () => ({ matches: false }), navigator: { standalone: true } }), true);
   assert.equal(isStandalone({ navigator: {} }), false);
+});
+
+// checkForUpdate with a fake registration: update() may find a new worker that installs and then waits.
+const fakeWorker = (state = "installing") => {
+  const ls = new Set();
+  return {
+    state,
+    addEventListener: (t, fn) => t === "statechange" && ls.add(fn),
+    removeEventListener: (t, fn) => ls.delete(fn),
+    go(s) {
+      this.state = s;
+      ls.forEach((fn) => fn());
+    }
+  };
+};
+const fakeReg = ({ finds = false, installs = true, fails = false } = {}) => {
+  const reg = {
+    installing: null,
+    waiting: null,
+    updates: 0,
+    async update() {
+      reg.updates++;
+      if (fails) throw new TypeError("Failed to fetch");
+      if (!finds) return reg;
+      const w = fakeWorker();
+      reg.installing = w;
+      setTimeout(() => {
+        reg.installing = null;
+        if (installs) reg.waiting = w;
+        w.go(installs ? "installed" : "redundant");
+      }, 5);
+      return reg;
+    }
+  };
+  return reg;
+};
+test("checkForUpdate: a new version found is installed, then applied", async () => {
+  const reg = fakeReg({ finds: true });
+  let applied = 0;
+  assert.equal(await checkForUpdate({ reg, apply: async () => applied++ }), "updated");
+  assert.equal(reg.updates, 1);
+  assert.equal(applied, 1);
+});
+test("checkForUpdate: an already waiting version is applied without another check", async () => {
+  const reg = fakeReg();
+  reg.waiting = fakeWorker("installed");
+  let applied = 0;
+  assert.equal(await checkForUpdate({ reg, apply: async () => applied++ }), "updated");
+  assert.equal(reg.updates, 0);
+  assert.equal(applied, 1);
+});
+test("checkForUpdate: no new version, offline, failed install, no service worker", async () => {
+  let applied = 0;
+  const apply = async () => applied++;
+  assert.equal(await checkForUpdate({ reg: fakeReg(), apply }), "latest");
+  assert.equal(await checkForUpdate({ reg: fakeReg({ fails: true }), apply }), "offline");
+  assert.equal(await checkForUpdate({ reg: fakeReg({ finds: true, installs: false }), apply }), "failed");
+  assert.equal(await checkForUpdate({ reg: null, apply }), "unavailable");
+  assert.equal(await checkForUpdate(), "unavailable"); // Node: never registered
+  assert.equal(applied, 0);
+});
+test("checkForUpdate: a worker stuck installing times out as failed", async () => {
+  const reg = { waiting: null, installing: fakeWorker(), update: async () => reg };
+  assert.equal(await checkForUpdate({ reg, apply: async () => {}, timeoutMs: 10 }), "failed");
 });

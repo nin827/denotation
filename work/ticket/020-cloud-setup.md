@@ -72,3 +72,7 @@ Then paste both IDs in chat (they are public) and they go into `source/app/js/co
 - To do: closing or reloading the tab while the browser is open leaves the pick token in IndexedDB; sweep unreferenced `tok:google:*` keys at boot.
 - To do: add the `.gd-*` folder-browser styles to `work/design/`.
 - Not checked in a real browser yet (needs real Google sign-in); Playwright e2e not run (not installed).
+
+## Change folder + update button (2026-11-29)
+- To do: backups re-upload unchanged records on every run (2 extra Drive updates per run with no edits); skip unchanged files.
+- To do: a `work/test/e2e/cloud.cjs` scenario for Change folder (cancel, then pick). UI not run against real Google yet.
