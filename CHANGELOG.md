@@ -2,7 +2,7 @@
 
 ## 0.2 (in progress)
 
-- New **Structured** column type: lines with fixed headers and separated items (`Thing: Apple. | Bee.`), with rules for required / repeating lines, separators, commas, item counts, duplicates, and item types (text, number, whole number with range, list of choices, Terms).
+- New **Structured** column type: lines with a fixed header and separated items (`**Thing**: Apple. | Bee.`), stored as data (lines and Terms by internal id, so renames never break values) and shown as text with highlighted headers; configurable header end (`:` by default), separators, required / repeating lines, item counts, duplicates and item types (text, number, whole number with range, list of choices, Terms).
 - JSON editor with syntax colours (Edit columns as JSON, raw tab of JSON cells): Tab indent, Format button.
 - Columns can have a description (basic Markdown, links included): an info button in the header and text under the property on row pages.
 - Export… on any page, row or database: PDF (paper size, orientation, paper colour, margins), regular Markdown and CSV, with a saved file name template and export presets. The sidebar redraw skips rebuilding its tree when nothing changed.

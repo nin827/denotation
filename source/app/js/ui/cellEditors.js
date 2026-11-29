@@ -1,4 +1,4 @@
-import { openStructuredEditor, structuredCellText } from "./structuredEditor.js";
+import { openStructuredEditor, structuredCellText, structuredNodes } from "./structuredEditor.js";
 import { validateStructured } from "../structured.js";
 import { isErrorValue, formatResult } from "../formula.js";
 import { defaultValue, validate, summarize, isComposite, isComputed, rollupText, rollupFnLabel } from "../schema.js";
@@ -232,7 +232,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
       const paint = () => {
         const text = structuredCellText(col, value, dbId, wrap ? 400 : 44);
         const label = display === "hide" ? "" : display === "obfuscate" ? text ? OBFUSCATED : "" : text || "(empty)";
-        const face = h("span", { class: "cell-btn-text" }, label);
+        const face = h("span", { class: "cell-btn-text" }, ...(display === "hide" || display === "obfuscate" || !text ? [label] : structuredNodes(col, value, dbId, wrap ? 400 : 44)));
         btn.replaceChildren(face);
         btn.title = display === "hide" || display === "obfuscate" ? "" : structuredCellText(col, value, dbId, 400);
         btn.setAttribute("aria-label", `${col.name}: ${display === "hide" || display === "obfuscate" ? "hidden" : text || "empty"}. Edit`);

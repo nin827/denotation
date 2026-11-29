@@ -212,7 +212,7 @@ function normalize(col, value) {
       return normalizeMulti(cfg, value);
     case "relation":
       return normalizeRelation(cfg, value);
-    // Structured: a string that must follow the column's lines (see structured.js); Terms are checked by shape here
+    // Structured: lines stored by id (see structured.js); text is read into that form, Terms are checked by shape here
     case "structured": {
       const r = validateStructured(value, cfg);
       if (!r.ok) throw new Error(r.error);
@@ -252,7 +252,7 @@ export function defaultValue(col) {
     case "relation":
       return [];
     case "structured":
-      return "";
+      return [];
     case "dictionary":
       if (cfg.mode === "strict") {
         return Object.fromEntries((cfg.fields || []).map((f) => [f.key, defaultScalar(f.type)]));
@@ -279,7 +279,7 @@ export function reconcile(col, value) {
     return kept;
   }
   // structured: text that breaks the lines is kept as written (never dropped); the editor flags it
-  if (col.type === "structured") return value == null ? "" : typeof value === "string" ? value : typeof value === "object" ? JSON.stringify(value) : String(value);
+  if (col.type === "structured") return typeof value === "string" || Array.isArray(value) ? value : [];
   if (col.type === "relation") {
     const list = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
     const ids = [...new Set(list.filter((v) => typeof v === "string" && ID_LIKE.test(v)))];
@@ -389,7 +389,7 @@ export function summarize(col, value) {
   if (value == null) return "";
   if (col.type === "multiSelect") return Array.isArray(value) ? truncate(value.join(", "), 44) : String(value);
   if (col.type === "relation") return truncate(relationTitles(col, value).join(", "), 44);
-  if (col.type === "structured") return typeof value === "string" ? summaryStructured(value, col.config, 44) : String(value);
+  if (col.type === "structured") return summaryStructured(value, col.config, 44);
   if (col.type === "rollup") return truncate(rollupText(col, value), 44);
   if (col.type === "json") return jsonSummary(specOf(col.typeText), value, 44);
   if (col.type === "dictionary") {

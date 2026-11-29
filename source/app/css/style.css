@@ -1143,3 +1143,7 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 .st-status { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
 .cell-btn.je-flag-cell { outline: 1px dashed var(--danger); outline-offset: -2px; }
 @media (max-width: 700px) { .st-area { font-size: 16px; } }
+.st-hl { font-weight: 700; }
+.st-preview { display: grid; gap: 2px; padding: var(--sp-4) var(--sp-8); border-left: 3px solid var(--accent-soft); font-size: var(--fs-md); }
+.st-preview:empty { display: none; }
+.st-pline { overflow-wrap: anywhere; }

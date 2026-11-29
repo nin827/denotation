@@ -5,7 +5,7 @@ import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { chipKindPlugin } from "./inlineChips.js";
-import { cleanConfig, parseStructured, validateStructured, addLine, skeleton, ITEM_TYPES, SEPARATORS, summaryStructured } from "../structured.js";
+import { cleanConfig, fromText, textOf, validateStructured, addLine, skeleton, ITEM_TYPES, SEPARATORS, HEADER_ENDS, segments, summaryStructured } from "../structured.js";
 
 let env = { terms: () => null, ctx: () => null };
 /** `terms(dbId)` -> [{ id, text, category }] of the database's repository (null when unknown); `ctx(dbId)` -> chip context for the Term picker. */
@@ -18,7 +18,11 @@ export const termTextFor = (dbId) => {
   return list ? (id) => list.find((t) => t.id === id)?.text ?? null : null;
 };
 /** One-line cell text for a structured value, with Terms by name. */
-export const structuredCellText = (col, value, dbId, max = 400) => (typeof value === "string" ? summaryStructured(value, col.config, max, termTextFor(dbId)) : "");
+export const structuredCellText = (col, value, dbId, max = 400) => summaryStructured(value, col.config, max, termTextFor(dbId));
+/** The value as DOM for a cell or preview: headers bold (when the column highlights them), items as text, Terms by name. */
+export function structuredNodes(col, value, dbId, max = 44) {
+  return segments(value, col.config, { max, termText: termTextFor(dbId) }).map((s) => (s.bold ? h("strong", { class: "st-hl" }, s.text) : s.text));
+}
 
 // ---------- the line set-up (column editor) ----------
 const num = (v) => {
@@ -71,6 +75,10 @@ export function structuredConfigUi(cfg, redraw) {
         l.header = e.target.value;
       } })),
       h("div", { class: "ex-row" },
+        field("The header ends with", h("input", { type: "text", list: "st-hends", maxlength: 3, size: 4, value: l.hsep ?? ":", "aria-label": "Character after the header", onInput: (e) => {
+          l.hsep = e.target.value;
+        } }), h("datalist", { id: "st-hends" }, HEADER_ENDS.map((x) => h("option", { value: x }))))),
+      h("div", { class: "ex-row" },
         check("Required", () => l.required, (v) => {
           l.required = v;
         }),
@@ -105,9 +113,12 @@ export function structuredConfigUi(cfg, redraw) {
     h("p", { class: "hint" }, "The cell holds text made of lines like “Thing: Apple. | Bee. | Cow.”. Set up the lines it may have and what each item must be."),
     ...cfg.lines.map(lineBox),
     h("button", { type: "button", onClick: () => {
-      cfg.lines.push({ id: `l${Date.now().toString(36)}${cfg.lines.length}`, header: "", sep: "|", item: { type: "text" } });
+      cfg.lines.push({ id: `l${Date.now().toString(36)}${cfg.lines.length}`, header: "", hsep: ":", sep: "|", item: { type: "text" } });
       redraw();
     } }, ico("plus"), " Add a line"),
+    check("Highlight headers in bold (written **Header**: …)", () => cfg.bold !== false, (v) => {
+      cfg.bold = v;
+    }),
     check("Allow other lines (unchecked, any line must use one of the headers above)", () => cfg.extra, (v) => {
       cfg.extra = v;
     })
@@ -124,19 +135,23 @@ export const finalConfig = (cfg) => cleanConfig(cfg);
 export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
   const cfg = cleanConfig(col.config);
   const terms = () => env.terms(dbId) ?? undefined;
-  const area = h("textarea", { class: "st-area", rows: 8, spellcheck: false, "aria-label": `${col.name} (structured text)`, value: typeof value === "string" && value ? value : skeleton(cfg), placeholder: cfg.lines.map((l) => `${l.header}: …`).join("\n") });
+  const text0 = textOf(value, cfg, { tokens: true });
+  const area = h("textarea", { class: "st-area", rows: 8, spellcheck: false, "aria-label": `${col.name} (structured text)`, value: text0 || skeleton(cfg), placeholder: cfg.lines.map((l) => `${l.header}${l.hsep} …`).join("\n") });
   const status = h("div", { class: "st-status", role: "status" });
+  const preview = h("div", { class: "st-preview", "aria-label": "How it will look" });
   const check = () => {
-    const { issues } = parseStructured(area.value, cfg, { terms: terms() });
-    status.replaceChildren(...(area.value.trim() === "" ? [] : issues.length
-      ? issues.slice(0, 8).map((i) => h("div", { class: "je-flag" }, ico("triangle-exclamation-point"), ` ${i.line ? `Line ${i.line}: ` : ""}${i.message}`))
+    const r = fromText(area.value, cfg, { terms: terms() });
+    status.replaceChildren(...(area.value.trim() === "" ? [] : r.issues.length
+      ? r.issues.slice(0, 8).map((i) => h("div", { class: "je-flag" }, ico("triangle-exclamation-point"), ` ${i.line ? `Line ${i.line}: ` : ""}${i.message}`))
       : [h("div", { class: "je-ok" }, ico("circle-check"), " Matches the lines")]));
-    return issues;
+    // the lines as they will show in the table: headers highlighted, Terms by name
+    preview.replaceChildren(...r.value.map((e) => h("div", { class: "st-pline" }, ...structuredNodes({ config: cfg }, [e], dbId, 400))));
+    return r.issues;
   };
   area.addEventListener("input", check);
-  const insert = (text) => {
+  const insert = (t) => {
     const { selectionStart: a, selectionEnd: b } = area;
-    area.setRangeText(text, a, b, "end");
+    area.setRangeText(t, a, b, "end");
     area.focus();
     check();
   };
@@ -151,18 +166,18 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
   };
   const hasTermLine = cfg.lines.some((l) => l.item.type === "term");
   const tools = h("div", { class: "st-tools" },
-    cfg.lines.map((l) => h("button", { type: "button", title: `Add a "${l.header}:" line`, onClick: () => {
-      area.value = addLine(area.value, l.header);
+    cfg.lines.map((l) => h("button", { type: "button", title: `Add a "${l.header}" line`, onClick: () => {
+      area.value = addLine(area.value, cfg, l.id);
       area.focus();
       area.setSelectionRange(area.value.length, area.value.length);
       check();
     } }, ico("plus"), ` ${l.header}`)),
-    hasTermLine ? h("button", { type: "button", title: "Insert a Term at the cursor", onClick: pickTerm }, ico("book-a"), " Term…") : null);
-  const hint = h("p", { class: "hint" }, cfg.lines.map((l) => `${l.header}: items separated by ${l.sep}`).join("  ·  ") + (cfg.extra ? "  ·  other lines allowed" : "") + ". Use \\ before a separator to keep it inside an item.");
+    hasTermLine ? h("button", { type: "button", title: "Insert a Term at the cursor", onClick: pickTerm }, ico("book-a"), " Term\u2026") : null);
+  const hint = h("p", { class: "hint" }, cfg.lines.map((l) => `${l.header}${l.hsep} items separated by ${l.sep}`).join("  \u00b7  ") + (cfg.extra ? "  \u00b7  other lines allowed" : "") + ". Use \\ before a separator to keep it inside an item. Terms are kept by id, so renaming a Term or a header never changes this value.");
   check();
   openModal({
     title: col.name,
-    content: h("div", { class: "st-dialog" }, tools, area, status, hint),
+    content: h("div", { class: "st-dialog" }, tools, area, status, preview, hint),
     actions: [{ label: "Cancel" }, { label: "Save", class: "primary", run: () => {
       const r = validateStructured(area.value, cfg, { terms: terms() });
       if (!r.ok) throw new Error(r.error);

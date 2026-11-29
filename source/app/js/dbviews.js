@@ -1,3 +1,4 @@
+import { textOf } from "./structured.js";
 import { summarize, rollupKind, rollupText } from "./schema.js";
 import { relationTitles, hasTitles, idsForTitles } from "./relationIndex.js";
 import { newId } from "./ids.js";
@@ -106,6 +107,7 @@ export function isEmpty(col, v) {
   // relation: only live related rows count (dangling ids of deleted rows are ignored once the target is loaded)
   if (col.type === "relation") return !Array.isArray(v) || !v.length || hasTitles(col.config?.target) && !relationTitles(col, v).length;
   if (v == null || v === "") return true;
+  if (col.type === "structured") return textOf(v, col.config).trim() === "";
   if (Array.isArray(v)) return v.every((x) => x == null || x === "");
   if (typeof v === "object") return Object.values(v).every((x) => x == null || x === "");
   return false;
@@ -121,6 +123,7 @@ function matchRule(col, value, rule) {
   if (op === "checked") return value === true;
   if (op === "unchecked") return value !== true;
   if (arg === void 0 || arg === null || arg === "") return true;
+  if (col.type === "structured") value = textOf(value, col.config, { bold: false });
   switch (col.type) {
     case "number": {
       if (value == null) return op === "neq";
@@ -190,6 +193,8 @@ function compareValues(col, a, b) {
       return Object.keys(a || {}).length - Object.keys(b || {}).length;
     case "json":
       return collator.compare(jsonText(a), jsonText(b));
+    case "structured":
+      return collator.compare(toText(col, a), toText(col, b));
     case "formula":
       if (typeof a === "number" && typeof b === "number") return a - b;
     // else fall through to text
@@ -252,7 +257,7 @@ export function groupRows(rows, columns, colId) {
       none.rows.push(r);
       continue;
     }
-    const text = col.type === "array" || col.type === "dictionary" || col.type === "json" ? summarize(col, v) : ["multiSelect", "relation", "rollup"].includes(col.type) ? toText(col, v) : String(v);
+    const text = col.type === "array" || col.type === "dictionary" || col.type === "json" ? summarize(col, v) : ["multiSelect", "relation", "rollup", "structured"].includes(col.type) ? toText(col, v) : String(v);
     (index.get(`v:${text}`) ?? add(`v:${text}`, text, col.type === "select" || col.type === "text" ? text : void 0)).rows.push(r);
   }
   if (col.type !== "select") groups.sort((a, b) => groupCollator.compare(a.label, b.label));
@@ -371,6 +376,8 @@ export function toText(col, v) {
       return v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).length ? JSON.stringify(v) : "" : String(v);
     case "json":
       return JSON.stringify(v);
+    case "structured":
+      return textOf(v, col.config, { bold: false });
     default:
       return String(v);
   }

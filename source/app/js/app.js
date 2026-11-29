@@ -34,6 +34,7 @@ import "./ui/plugins/links.js";
 import "./ui/plugins/images.js";
 import "./ui/plugins/terms.js";
 import { setStructuredEnv } from "./ui/structuredEditor.js";
+import { setTermProvider } from "./structured.js";
 import { findRepo } from "./constants.js";
 import { termsOf } from "./terms.js";
 import "./ui/plugins/flowchart.js";
@@ -84,6 +85,25 @@ setStructuredEnv({
     return repo ? termsOf(repo) : null;
   },
   ctx: (dbId) => (dbId && ws ? { ws, pageId: dbId, livePages: () => pages.filter((p) => p.type !== "sync" && !isHidden(pages, p)) } : null)
+});
+// Terms by id or by name across every repository (structured values store ids; text is shown and read by name)
+let termIndexFor = null;
+let termIndex = new Map();
+const termsEverywhere = () => {
+  if (termIndexFor !== pages) {
+    termIndexFor = pages;
+    termIndex = new Map();
+    for (const p of pages) if (p.type === "repo" && !p.trashedAt) for (const t of termsOf(p)) termIndex.set(t.id, t);
+  }
+  return termIndex;
+};
+setTermProvider({
+  text: (id) => termsEverywhere().get(id)?.text ?? null,
+  find: (name, category) => {
+    const want = String(name).trim().toLowerCase();
+    for (const t of termsEverywhere().values()) if (t.text.toLowerCase() === want && (!category || String(t.category ?? "").toLowerCase() === category.toLowerCase())) return t.id;
+    return null;
+  }
 });
 const hashFor = (id) => `#page-${id}`;
 const parseHash = () => {

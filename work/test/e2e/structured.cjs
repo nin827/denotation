@@ -41,7 +41,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await cell().click();
   await page.waitForSelector(".st-area");
   // the required line starts as a skeleton
-  if (!(await page.inputValue(".st-area")).startsWith("Thing:")) fails.push("required line not pre-filled");
+  if (!(await page.inputValue(".st-area")).includes("Thing")) fails.push("required line not pre-filled");
   await page.fill(".st-area", "Thing: Apple. | Bee. | Cow.\nSize: 3, x");
   await page.waitForTimeout(150);
   if (!(await page.locator(".st-status .je-flag").count())) fails.push("bad number not flagged");
@@ -52,6 +52,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   if (!(await page.locator(".st-status .je-ok").count())) fails.push("good value not accepted");
   await page.locator(".modal-actions .primary").click();
   await page.waitForSelector(".modal", { state: "detached" });
+  if ((await cell().locator("strong.st-hl").count()) < 1) fails.push("header is not highlighted in the cell");
   let text = await cell().innerText();
   if (!text.includes("Thing: Apple. | Bee. | Cow.")) fails.push(`summary: ${text}`);
   // a Term line: pick (create) a Term and see its name in the cell
@@ -74,6 +75,15 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.locator(".side-item", { hasText: "Column type demo" }).first().click();
   await page.waitForSelector(".db-table");
   if (!(await page.locator(".st-cell", { hasText: "Thing: Apple." }).count())) fails.push("value lost after reload");
+  // stored as data (lines by id, the Term by id), not as text
+  const stored = await page.evaluate(() => {
+    for (const v of Object.values(localStorage)) {
+      const i = v.indexOf('"line":"l1"');
+      if (i >= 0) return v.slice(Math.max(0, i - 40), i + 160);
+    }
+    return "";
+  });
+  if (!stored.includes('"line":"l1"')) fails.push("value is not stored as lines by id");
   console.log(fails.length ? `FAIL structured e2e\n  ${fails.join("\n  ")}` : "structured e2e OK");
   await browser.close();
   server.kill();
