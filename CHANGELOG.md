@@ -2,6 +2,7 @@
 
 ## 0.2 (in progress)
 
+- Sidebar: it shows one repository, picked from ⋯ → Repository (new repositories are made there too). The lock setting is gone: a hidden sidebar slides in when you point at the left edge, and the pin icon (or the top-left button) keeps it open.
 - Blocks can have an alias besides their id (block menu: the ID entry opens a dialog to view or copy the ID and set the alias); `@pageId.blockIdOrAlias` in text links to that block. `@@name` searches pages and writes the page id; `@@page.alias[.child]` and hidden `x@@page.alias` (no spaces; `@@.alias` = this page) work like `[[` / `x[[`: a blue `@` chip, counted as a page link.
 - Multi-select is now called **Choice**: optional maximum number of choices, and restricted or allowed option pairs (blocked options are greyed out in the picker). Stored data is unchanged.
 - Formulas: `LOOKUP([Relation], "Column")` lists a column's values from the related rows.

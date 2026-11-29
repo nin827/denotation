@@ -107,6 +107,9 @@ input:where([type="checkbox"], [type="radio"], [type="range"]) { accent-color: v
   box-shadow: var(--shadow-overlay); padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 #app:not([data-side="pinned"]) #main { padding-top: 60px; }
+#side-edge { position: fixed; z-index: 14; top: 0; bottom: 0; left: 0; width: 8px; }
+@media (prefers-reduced-motion: no-preference) { #app[data-side="overlay"] #sidebar { animation: side-in .16s ease-out; } }
+@keyframes side-in { from { transform: translateX(-24px); opacity: .4; } }
 #side-scrim { position: fixed; inset: 0; z-index: 24; background: var(--scrim); }
 #side-open {
   position: fixed; z-index: 15; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;

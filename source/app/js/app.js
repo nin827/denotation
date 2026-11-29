@@ -69,6 +69,10 @@ onUnlock(async (pin) => {
 applyPrefs(prefs);
 const layout = createLayout({ appEl, getLocked: () => prefs.sidebarLocked, onChange: () => {
   if (ws) drawSidebar();
+}, onPin: () => {
+  prefs = { ...prefs, sidebarLocked: true };
+  savePrefs(prefs);
+  layout.apply();
 } });
 const hashFor = (id) => `#page-${id}`;
 const parseHash = () => {

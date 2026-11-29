@@ -322,17 +322,6 @@ export function openSettings({ prefs: prefs, onChange, extra = null }) {
       ),
       h(
         "section",
-        {},
-        h("h4", {}, "Sidebar"),
-        h(
-          "label",
-          { class: "set-check" },
-          h("input", { type: "checkbox", checked: cur.sidebarLocked, onChange: (e) => set({ sidebarLocked: e.target.checked }) }),
-          " Keep the sidebar locked open (unlock it to open and close it as needed)"
-        )
-      ),
-      h(
-        "section",
         { class: "privacy" },
         h("h4", {}, "Privacy"),
         h(

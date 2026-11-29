@@ -66,13 +66,13 @@ The sidebar is on the left. From top to bottom:
 |---|---|
 | **New** button | Opens a menu to create a page, database, sheet, or a database from a CSV file |
 | Search icon | Opens quick find |
-| Close icon | Close the sidebar when it is unlocked |
-| **⋯** (workspace menu) | Everything that applies to the whole workspace: **Settings** ([Appearance](#8-appearance)), **[Feedback](#6-feedback)**, **Trash**, **Archive**, **Lock sidebar open** / **Unlock sidebar** (wide screens), **Install app**, **Export ▸**, **Import ▸**, **Storage…** (Chrome or Edge, plus **Pull** / **Push** when a main location is connected) and **AI access…** |
+| Pin icon | Keep the sidebar open (on a wide screen). When it is already pinned the icon hides the sidebar instead. On a phone it just closes the sidebar |
+| **⋯** (workspace menu) | Everything that applies to the whole workspace: **Settings** ([Appearance](#8-appearance)), **[Feedback](#6-feedback)**, **Trash**, **Archive**, **Repository ▸** (pick which repository the sidebar shows, or create one), **Install app**, **Export ▸**, **Import ▸**, **Storage…** (Chrome or Edge, plus **Pull** / **Push** when a main location is connected) and **AI access…** |
 | **Favorites** | Pages you starred (only shown when you have some) |
-| **Repositories** | Your top-level folders, with their pages nested underneath |
+| The repository | The repository you picked (**⋯ → Repository**), with its pages nested underneath. Opening a page in another repository switches to it |
 | Footer | Where your data is stored (this browser, or the connected folder) |
 
-On a wide screen the sidebar is **locked open** by default. Unlock it from **⋯ → Unlock sidebar** (and lock it again with **⋯ → Lock sidebar open**) if you want more room; its width stays the same either way: it then slides in over the page when you open it, and out of the way when you pick a page. On a phone it starts closed, and a small button on the left edge opens it. **Ctrl/Cmd + \\** also opens and closes the sidebar once it is unlocked.
+On a wide screen the sidebar is pinned open by default. Click the **pin icon** at its top to hide it; it then slides in over the page whenever you move the pointer to the left edge of the window and slides away when you leave. Clicking the small button at the top left while it is hidden (or the pin icon while it is showing) pins it open again. On a phone or tablet the small button at the top left slides the sidebar in as an overlay; tap outside it or pick a page to close it. **Ctrl/Cmd + \\** also shows and hides the sidebar.
 
 ### On a phone or tablet
 
@@ -101,7 +101,7 @@ Create something new with the **New** button in the sidebar. It adds to the repo
 - **From template…** (makes a new page from one of your [templates](#templates))
 - **Database view of…** and **Sheet view of…** (listed under *View of an existing source*, see [linked views](#linked-views))
 
-Use the **+** beside **Repositories** to create a new repository.
+Create a new repository from **⋯ → Repository → New repository…**.
 
 ### The page menu (right-click, long-press or Shift+F10)
 

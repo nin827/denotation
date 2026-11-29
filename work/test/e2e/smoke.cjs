@@ -81,8 +81,14 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     await page.setInputFiles(".side-footer input[type=file]", { name: "notes-md.zip", mimeType: "application/zip", buffer: fs.readFileSync(zips.md) });
     if (!(await toastText(/Imported \d+ page/))) errs.push("Markdown ZIP import: no success toast");
     await page.waitForTimeout(300);
-    if (!(await page.locator(".side-item", { hasText: "notes-md" }).count())) errs.push("Markdown ZIP import: no new repository");
-    if ((await page.locator(".side-item").count()) <= before) errs.push("Markdown ZIP import: sidebar did not grow");
+    // only the selected repository shows in the sidebar; the others are picked from the workspace menu
+    await page.locator(".act-more").click();
+    await page.locator(".menu-item", { hasText: /^Repository/ }).click();
+    if (!(await page.locator(".menu-item", { hasText: "notes-md" }).count())) errs.push("Markdown ZIP import: no new repository in the Repository menu");
+    await page.locator(".menu-item", { hasText: "notes-md" }).first().click();
+    await page.waitForTimeout(300);
+    if (!(await page.locator(".side-item.repo", { hasText: "notes-md" }).count())) errs.push("Markdown ZIP import: picking the repository did not show it in the sidebar");
+    void before;
     const ok = errs.length === 0 && n > 0;
     failed ||= !ok;
     console.log(`${ok ? "ok  " : "FAIL"} ${t} (${n} sidebar items)${errs.length ? "\n  " + errs.join("\n  ") : ""}`);
@@ -766,25 +772,22 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
       await page.evaluate(async ([k]) => (await import("./js/ui/dialogs.js")).toast(`smoke ${k}`, k), [kind]);
       if ((await page.locator(`.toast.${kind} .icon-svg`).count()) !== n) errs.push(`toast: ${kind} has no icon`);
     }
-    // sidebar lock lives in the workspace menu and never changes the sidebar's width
+    // sidebar: the header button unpins it, hovering the left edge slides it in, the pin button keeps it open; width never changes
     {
       const w0 = await page.evaluate(() => document.querySelector("#sidebar").getBoundingClientRect().width);
-      await page.locator(".act-more").click();
-      const lockItem = page.locator(".menu-item", { hasText: /Lock sidebar open|Unlock sidebar/ });
-      if (!(await lockItem.count())) errs.push("sidebar: no lock item in the workspace menu");
-      await lockItem.first().click().catch(() => {});
+      if (await page.locator(".menu-item", { hasText: /Lock sidebar open|Unlock sidebar/ }).count()) errs.push("sidebar: old lock item is still in the workspace menu");
+      await page.locator("#sidebar .brand button[aria-label^='Hide sidebar']").click();
       await page.waitForTimeout(150);
-      if (await page.locator("#sidebar").isVisible()) {
-        const w1 = await page.evaluate(() => document.querySelector("#sidebar").getBoundingClientRect().width);
-        if (Math.abs(w1 - w0) > 1) errs.push(`sidebar: width changed when toggling the lock (${w0} -> ${w1})`);
-      }
-      // toggle back to how it was
-      if (!(await page.locator("#sidebar").isVisible())) await page.locator("#side-open").click();
-      await page.waitForSelector("#sidebar .act-more", { state: "visible" });
-      await page.locator(".act-more").click();
-      await page.locator(".menu-item", { hasText: /Lock sidebar open|Unlock sidebar/ }).first().click();
+      if (await page.locator("#sidebar").isVisible()) errs.push("sidebar: still visible after unpinning");
+      await page.mouse.move(2, 300);
+      await page.waitForSelector("#sidebar", { state: "visible", timeout: 2000 }).catch(() => errs.push("sidebar: did not slide in on hover"));
+      const w1 = await page.evaluate(() => document.querySelector("#sidebar").getBoundingClientRect().width);
+      if (Math.abs(w1 - w0) > 1) errs.push(`sidebar: width changed when unpinned (${w0} -> ${w1})`);
+      await page.locator("#sidebar .brand button[aria-label='Keep sidebar open']").click();
       await page.waitForTimeout(150);
-      if (!(await page.locator("#sidebar").isVisible())) await page.locator("#side-open").click();
+      await page.mouse.move(700, 400);
+      await page.waitForTimeout(700);
+      if (!(await page.locator("#sidebar").isVisible())) errs.push("sidebar: pinned sidebar slid away");
       await page.waitForSelector("#sidebar .act-more", { state: "visible" });
     }
     // workspace menu always offers Install app (instructions when the browser gives no prompt)
