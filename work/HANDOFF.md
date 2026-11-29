@@ -7,7 +7,7 @@ tickets in `work/ticket/`.
 
 - Version **0.2** (`config.version`, `package.json`). `main` = the work branch, deployed to GitHub Pages from `main`
   (the root `index.html` forwards to `source/app/`).
-- Tests: `npm test` (unit, built-in runner, ~640 tests incl. seeded fuzz), browser e2e in `work/test/e2e/*.cjs`
+- Tests: `npm test` (unit, built-in runner, ~690 tests incl. seeded fuzz; on Windows 4 fail that also failed before (symlink permissions, root redirect hash, path traversal)), browser e2e in `work/test/e2e/*.cjs`
   (Playwright, `PORT=809x`, never 8080). Run any e2e with the CSP watcher:
   `node -r ./work/test/e2e/csp-watch.cjs work/test/e2e/<test>.cjs`.
 - Docs: `README_INSTRUCTION.md` (user guide), `README_TECHNICAL.md` (architecture), `CHANGELOG.md`.
@@ -21,6 +21,8 @@ tickets in `work/ticket/`.
   `@#term` references (`links.js`, `ui/plugins/techRefs.js`), Term groups and levels (`terms.js`), sidebar without the
   repository row (actions in ⋯ › Repository), long-title wrap setting, theme mode Adapt, Import / Export regrouped,
   Reference dialog (Constant / Status / Term).
+- Database columns **multi-select, relation, rollup** (`relations.js`, `relationIndex.js`, `ui/relationEditors.js`); two-way relations in ticket 023.
+- Google Drive: Client ID set; **full access** space confined to the workspace folder; **folder browser** (pick any My Drive folder by id); **Change folder…** on Drive cards; Settings **Check for updates**.
 - PIN-locked sign-in tokens, Content-Security-Policy meta; cross-tab lock, linked-image setting, anchored editors and
   the `-x^2` maths rule (see "Last batch" below).
 - Ticket 016/020 follow-ups: background formula refresh after constant changes, search sees chip text, stable table
@@ -43,8 +45,8 @@ tickets in `work/ticket/`.
 
 - **025 linked JSON types / stable ids:** design only, waiting on the owner's answers.
 - **026 Term groups, `@#`, `!@@`:** built with defaults; questions and known gaps in the ticket.
-- **020 cloud:** needs the Google OAuth client ID and Azure app ID (step-by-step in the ticket). Then test with real
-  accounts and confirm CSP hosts (OneDrive may need `*.livefilestore.com` / `*.storage.live.com`).
+- **020 cloud:** Google client ID is in; sign-in and sync work against real Drive (drive.file). Still to try with the real service: full access, folder browser, Change folder. Azure app ID still missing. Follow-ups listed in the ticket.
+- The Notion import of the owner's game database was dropped at the owner's request (2026-11-30).
 - **005 APK:** waiting until the owner tries the installed web app on Android.
 - **021 flowchart:** no link-picker option for boxes yet (needs a token change in `blocks/inline.js`).
 
