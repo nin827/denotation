@@ -2,6 +2,7 @@
 
 ## 0.2 (in progress)
 
+- Export… on any page, row or database: PDF (paper size, orientation, paper colour, margins), regular Markdown and CSV, with a saved file name template and export presets. The sidebar redraw skips rebuilding its tree when nothing changed.
 - Workspace menu is shorter: Export and Import share one "Import / Export" entry; Storage and AI access moved into Settings (Storage and access).
 - Sidebar: it shows one repository, picked from ⋯ → Repository (new repositories are made there too). The lock setting is gone: a hidden sidebar slides in when you point at the left edge, and the pin icon (or the top-left button) keeps it open.
 - Blocks can have an alias besides their id (block menu: the ID entry opens a dialog to view or copy the ID and set the alias); `@pageId.blockIdOrAlias` in text links to that block. `@@name` searches pages and writes the page id; `@@page.alias[.child]` and hidden `x@@page.alias` (no spaces; `@@.alias` = this page) work like `[[` / `x[[`: a blue `@` chip, counted as a page link.

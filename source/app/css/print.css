@@ -1,0 +1,11 @@
+/* Printing and "Export → PDF": only the page itself, no app chrome. The paper size, margins and colours come from ui/exportUi.js. */
+@media print {
+  html, body { height: auto !important; overflow: visible !important; }
+  #app { display: block !important; height: auto !important; }
+  #main { overflow: visible !important; height: auto !important; padding: 0 !important; }
+  #sidebar, #side-open, #side-edge, #side-scrim, .toast, .modal-overlay, .menu, .db-toolbar, .blk-handle, .handle-icon,
+  .add-row, .add-row-top, .row-actions, .view-tabs, .props-add, .page-actions, #toasts { display: none !important; }
+  .blk-wrap, .tbl tr, .card, .callout { break-inside: avoid; }
+  h1, h2, h3, h4 { break-after: avoid; }
+  a { color: inherit; text-decoration: underline; }
+}

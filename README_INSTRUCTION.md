@@ -74,6 +74,16 @@ The sidebar is on the left. From top to bottom:
 
 On a wide screen the sidebar is pinned open by default. Click the **pin icon** at its top to hide it; it then slides in over the page whenever you move the pointer to the left edge of the window and slides away when you leave. Clicking the small button at the top left while it is hidden (or the pin icon while it is showing) pins it open again. On a phone or tablet the small button at the top left slides the sidebar in as an overlay; tap outside it or pick a page to close it. **Ctrl/Cmd + \\** also shows and hides the sidebar.
 
+### Export a page (PDF, Markdown, CSV)
+
+**⋯ Page options → Export…** opens a dialog for the open page, row or database:
+
+- **PDF**: choose **paper size** (A3, A4, A5, Letter, Legal), **orientation**, **paper colour** and the four **margins** (mm). It opens your browser's print dialog; pick **Save as PDF**. The paper colour and the text colour that goes with it replace the current theme in the print, and the sidebar and toolbars are left out. If your browser leaves the colour out, turn on "Background graphics" in its print dialog.
+- **Markdown**: regular Markdown, with no `[[wiki links]]` or app-specific chips: links to other pages become their titles, embeds and values become their text, block references become `@alias`. Optionally keep the page properties as front matter. A database exports as a table.
+- **CSV**: for databases (every column and row) and for pages that contain a table; choose comma, semicolon or tab, and whether to add the byte order mark Excel likes.
+- **File name**: a template such as `{date} {title}` (`{title}`, `{date}`, `{time}`); the extension is added. For PDF the name is what your browser proposes.
+- **Presets**: type a name and **Save as preset** to keep the current paper, margins, colour, file name and format; pick one from **Preset** to apply it, or delete it with the bin button. The last options you used are remembered too. Presets and options are stored in this browser only.
+
 ### On a phone or tablet
 
 Denotation works on phones and tablets too:
@@ -549,7 +559,7 @@ What happens depends on the format:
 
 Exporting and re-importing is also how you move your workspace to another browser or computer.
 
-Smaller exports are available too: a page's **Export as Markdown** (page options menu), and a database view's **CSV → Export this view as CSV**.
+Smaller exports are available too: a page, row or database's **Export…** (page options menu: **PDF**, regular **Markdown** or **CSV**; see below), and a database view's **CSV → Export this view as CSV**.
 
 > **Make a backup now and then.** Browser storage is convenient but not permanent. Exporting once a week, or before clearing your browser, takes ten seconds.
 

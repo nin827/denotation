@@ -53,7 +53,7 @@ function sniffDelimiter(text) {
   return best;
 }
 export const parseCsv = (text, delim) => parseDelimited(text, delim ?? sniffDelimiter(text));
-function toCsv(grid, delim = ",") {
+export function toCsv(grid, delim = ",") {
   const esc = (c) => {
     const t = c == null ? "" : String(c);
     return t.includes(delim) || /["\r\n]/.test(t) || /^\s|\s$/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
@@ -128,6 +128,6 @@ export const csvSafeCell = (v) => {
   const t = v == null ? "" : String(v);
   return /^[=+\-@\t\r]/.test(t) && !NUM.test(t) ? `'${t}` : t;
 };
-export function databaseToCsv(columns, rows) {
-  return toCsv([columns.map((c) => csvSafeCell(c.name)), ...rows.map((r) => columns.map((c) => csvSafeCell(toText(c, r.values?.[c.id]))))]);
+export function databaseToCsv(columns, rows, delim = ",") {
+  return toCsv([columns.map((c) => csvSafeCell(c.name)), ...rows.map((r) => columns.map((c) => csvSafeCell(toText(c, r.values?.[c.id]))))], delim);
 }

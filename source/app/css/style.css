@@ -1093,3 +1093,20 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 }
 /* ==== end multi-select / relation section ==== */
 .blk-hit { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
+
+/* export dialog */
+.export-dialog { display: grid; gap: var(--sp-8); min-width: min(440px, 80vw); }
+.export-dialog label { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.export-dialog label.set-check { display: flex; color: var(--text); }
+.ex-presets, .ex-save { display: flex; gap: var(--sp-6); align-items: flex-end; }
+.ex-presets label { flex: 1; }
+.ex-save input { flex: 1; min-width: 0; }
+.ex-formats { display: flex; gap: var(--sp-4); }
+.ex-formats button { flex: 1; }
+.ex-row { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.ex-row label { flex: 1 1 120px; }
+.ex-margins { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-6); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-6) var(--sp-8); }
+.ex-margins legend { font-size: var(--fs-sm); color: var(--muted); padding: 0 4px; }
+.ex-margin input { width: 100%; }
+.export-dialog input[type=color] { width: 100%; height: 34px; padding: 2px; }
+.ex-file { word-break: break-all; }
