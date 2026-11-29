@@ -839,7 +839,7 @@ body { overscroll-behavior-y: none; }
 .je-issues li .icon-svg { color: var(--danger); margin-top: 2px; }
 .je-type { display: flex; align-items: flex-start; gap: var(--sp-4); overflow-wrap: anywhere; }
 .je-type code { font-family: var(--mono); font-size: var(--fs-sm); }
-.modal:has(.je-modal), .modal:has(.cols-json-box) { width: min(640px, 100%); }
+.modal:has(.je-modal), .modal:has(.cols-json-box), .modal:has(.st-dialog), .modal:has(.export-dialog) { width: min(640px, 100%); }
 .je-cell { display: flex; align-items: center; gap: var(--sp-4); }
 .cell-btn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
 .cell-btn.wrap .cell-btn-text { white-space: normal; }
@@ -1095,7 +1095,7 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 .blk-hit { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
 
 /* export dialog */
-.export-dialog { display: grid; gap: var(--sp-8); min-width: min(440px, 80vw); }
+.export-dialog { display: grid; gap: var(--sp-8); }
 .export-dialog label { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
 .export-dialog label.set-check { display: flex; color: var(--text); }
 .ex-presets, .ex-save { display: flex; gap: var(--sp-6); align-items: flex-end; }
@@ -1137,7 +1137,7 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 .st-line legend { font-size: var(--fs-sm); color: var(--muted); padding: 0 4px; }
 .st-line-tools { display: flex; gap: var(--sp-2); justify-content: flex-end; }
 .st-field { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
-.st-dialog { display: grid; gap: var(--sp-6); min-width: min(520px, 82vw); }
+.st-dialog { display: grid; gap: var(--sp-6); }
 .st-tools { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
 .st-area { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: var(--fs-md); resize: vertical; white-space: pre; }
 .st-status { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
@@ -1163,3 +1163,8 @@ a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--bl
 .st-block { display: grid; gap: 2px; padding: var(--sp-4) var(--sp-8); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-soft); }
 .st-bfield { display: grid; grid-template-columns: minmax(70px, 130px) minmax(0, 1fr); gap: var(--sp-8); font-size: var(--fs-md); }
 .st-bname { color: var(--muted); }
+
+/* checkboxes inside the column and export dialogs sit beside their text, never above it */
+.modal label.set-check { display: flex; flex-direction: row; align-items: center; gap: var(--sp-6); }
+.ex-row > label.set-check, .st-uses > label.set-check { flex: 0 0 auto; }
+.modal .ex-row { align-items: flex-end; }

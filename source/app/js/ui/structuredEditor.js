@@ -198,7 +198,7 @@ export const finalConfig = (cfg) => cleanConfig(cfg);
 export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
   const cfg = cleanConfig(col.config);
   const terms = () => env.terms(dbId) ?? undefined;
-  const text0 = textOf(value, cfg, { tokens: true });
+  const text0 = textOf(value, cfg, { tokens: "auto" }); // Terms by name where unambiguous (typed names are turned into ids on save)
   const area = h("textarea", { class: "st-area", rows: 8, spellcheck: false, "aria-label": `${col.name} (structured text)`, value: text0 || skeleton(cfg), placeholder: cfg.lines.map((l) => `${l.header}${l.hsep} …`).join("\n") });
   const status = h("div", { class: "st-status", role: "status" });
   const preview = h("div", { class: "st-preview", "aria-label": "How it will look" });

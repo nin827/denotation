@@ -187,3 +187,11 @@ test("block lines: shared fields, positions, (Extend), required", () => {
   const plain = { lines: [{ id: "issue", header: "Issue", sep: "|" }] };
   assert.equal(textOf(r.value.slice(0, 1), plain, { bold: false }), "Issue: Login fails | t1 | 3 | note a | note b");
 });
+
+test('textOf tokens "auto": a Term by name when the name is unambiguous, else its token', () => {
+  const names = { t1: "Ann", t2: "Dup", t3: "Dup" };
+  setTermProvider({ text: (id) => names[id] ?? null, find: (n) => Object.entries(names).find(([, t]) => t === n)?.[0] ?? null });
+  const v = [{ line: "who", items: ["t1", "t2", "t3"] }];
+  assert.equal(textOf(v, cfg, { tokens: "auto", bold: false }), "Who: Ann; Dup; {{term:t3}}"); // the name "Dup" finds t2 first, so only t3 needs its token
+  assert.equal(textOf(v, cfg, { tokens: true, bold: false }), "Who: {{term:t1}}; {{term:t2}}; {{term:t3}}");
+});

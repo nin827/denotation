@@ -98,7 +98,7 @@ export function openExportDialog(src, { format = null } = {}) {
     h("option", { value: "" }, store.presets.length ? "Choose a preset…" : "No presets yet"),
     store.presets.map((p) => h("option", { value: p.id }, p.name)));
     const presetName = h("input", { type: "text", maxlength: 40, placeholder: "Preset name", "aria-label": "New preset name", autocomplete: "off" });
-    body.replaceChildren(
+    body.replaceChildren(...[
       h("div", { class: "ex-presets" },
         h("label", {}, "Preset", presetSel),
         h("button", { type: "button", title: "Delete the chosen preset", "aria-label": "Delete the chosen preset", onClick: () => {
@@ -161,7 +161,7 @@ export function openExportDialog(src, { format = null } = {}) {
         draw();
         toast(`Preset “${presetName.value.trim()}” saved.`);
       } }, ico("save"), " Save as preset"))
-    );
+    ].filter(Boolean)); // replaceChildren writes a null as the word "null"
     refresh();
   };
   draw();

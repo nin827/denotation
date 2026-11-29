@@ -316,7 +316,13 @@ const isEntry = (e) => isObj(e) && (Array.isArray(e.items) || isObj(e.fields)) &
  */
 function entryTexts(e, def, c, { tokens, name }) {
   const sep = def?.sep ?? "|";
-  const one = (rule, it) => (rule?.type === "term" && typeof it === "string" ? (tokens ? `{{term:${it}}}` : name(it)) : (tokens ? String(it ?? "").split(sep).join(`\\${sep}`) : String(it ?? "")));
+  // tokens "auto" (the editor): a Term by its name when that name finds exactly this Term, else as a token
+  const termOut = (id, rule) => {
+    if (tokens !== "auto") return tokens ? `{{term:${id}}}` : name(id);
+    const t = provider.text(id);
+    return t && !t.includes(sep) && !/[{}\\]/.test(t) && provider.find(t, rule.category) === id ? t : `{{term:${id}}}`;
+  };
+  const one = (rule, it) => (rule?.type === "term" && typeof it === "string" ? termOut(it, rule) : (tokens ? String(it ?? "").split(sep).join(`\\${sep}`) : String(it ?? "")));
   if (def?.fields) {
     const slots = def.fields.map((fid, i) => {
       const f = c.fields.find((x) => x.id === fid);
@@ -332,7 +338,8 @@ function entryTexts(e, def, c, { tokens, name }) {
 }
 const headerOf = (e, def) => (def ? def.header : typeof e.header === "string" ? e.header : "?");
 /**
- * A stored value as text. `tokens`: Terms as {{term:id}} (for editing and round trips); otherwise as their names.
+ * A stored value as text. `tokens`: Terms as {{term:id}} (round trips), "auto" (editing: by name when the name is unambiguous);
+ * otherwise as their names.
  * `bold`: headers as **Header**:. A string (a value that never matched the lines) is returned as it is.
  */
 export function textOf(value, cfg, { tokens = false, bold = null, termText = null } = {}) {
