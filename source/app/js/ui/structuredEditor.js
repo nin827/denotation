@@ -2,7 +2,7 @@
 // dialog that edits one cell with live checking, header buttons and a Term picker. app.js tells this file where Terms live
 // through setStructuredEnv (a repository's terms are found from the database's id).
 import { h } from "./dom.js";
-import { groupTerms } from "../terms.js";
+import { groupTerms, isGroup, memberTerms, groupsOf } from "../terms.js";
 import { openMenu } from "./popover.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
@@ -52,7 +52,26 @@ function termImportItems(terms, add) {
       ...list.map((t) => ({ label: t.text, onSelect: () => add([t.text]) }))
     ]
   });
+  // Term groups (Terms with members): one entry per top-level group, sub-groups as nested submenus
+  const groupItems = (g, path = new Set([g.id])) => {
+    const direct = memberTerms(terms, g.id);
+    const deep = memberTerms(terms, g.id, { deep: true });
+    return [
+      { label: `Add "${g.text}" as one choice`, onSelect: () => add([g.text]) },
+      { label: `Add its ${direct.length} member${direct.length === 1 ? "" : "s"}`, onSelect: () => add(texts(direct)) },
+      { label: `Add all ${deep.length} term${deep.length === 1 ? "" : "s"} inside`, onSelect: () => add(texts(deep)) },
+      { separator: true },
+      ...direct.map((m) => isGroup(m) && !path.has(m.id) && path.size < 8
+        ? { label: `${m.text} (${memberTerms(terms, m.id, { deep: true }).length})`, items: groupItems(m, new Set([...path, m.id])) }
+        : { label: m.text, onSelect: () => add([m.text]) })
+    ];
+  };
   const out = [{ label: `All terms (${terms.length})`, onSelect: () => add(texts(terms)) }, { separator: true }];
+  const roots = terms.filter((t) => isGroup(t) && !groupsOf(terms, t.id).length);
+  if (roots.length) {
+    for (const g of roots) out.push({ label: `${g.text} (${memberTerms(terms, g.id, { deep: true }).length})`, items: groupItems(g) });
+    out.push({ separator: true });
+  }
   for (const g of groupTerms(terms)) {
     const all = g.subs.flatMap((x) => x.items.map((i) => i.term));
     const name = g.category || "Uncategorised";

@@ -10,16 +10,18 @@ import { pickEmoji } from "./emoji.js";
 import { HUES } from "../blocks/model.js";
 import {
   MAX_TERMS, MAX_TERM_TEXT, MAX_TERM_DEF, MAX_TERM_CAT, cleanTerms, cleanCategories, cleanIcon, termsOf, categoriesOf, newTerm, canBranch,
-  resolveTerm, groupTerms, filterTerms, categoryNames, subcategoryNames, countTermUsers, deleteTerm, renameCategory, childrenOf
+  resolveTerm, groupTerms, filterTerms, categoryNames, subcategoryNames, countTermUsers, deleteTerm, renameCategory, childrenOf,
+  isGroup, canAddMember, memberTerms, groupsOf, filterByKind, MAX_LEVEL
 } from "../terms.js";
-import { termChipNode, termIcon } from "./termsUi.js";
+import { buildToken } from "../blocks/inline.js";
+import { termChipNode, termIcon, definitionNodes, groupBadgeText } from "./termsUi.js";
 
 let uid = 0;
 const fid = (p) => `${p}${++uid}`;
 const clone = (list) => list.map((x) => ({ ...x }));
 const hueName = (hue) => HUES.find(([d]) => d === hue)?.[1] ?? "";
 const field = (label, control, cls = "") => h("label", { class: `ip-field rs-field ${cls}` }, h("span", {}, label), control);
-const snippet = (s, n = 90) => s.length > n ? `${s.slice(0, n - 1)}…` : s;
+const TREE_DEPTH = 6;
 
 /** Ask what to do with the branches of a term being deleted: "delete", "keep" or null (cancel). */
 function askBranches(term, count, kids) {
@@ -50,8 +52,11 @@ export function createTermsPanel({ current, persist, countLists }) {
   let terms = clone(cleanTerms(termsOf(current())));
   let cats = cleanCategories(clone(categoriesOf(current())));
   let query = "";
+  let kind = "all"; // list filter: all | groups | L<n>
+  const collapsed = new Set(); // group ids whose contents are folded
   let editing = null;
   let focusNext = null;
+  let focusPick = false;
 
   const save = () => persist({
     terms: cleanTerms(terms).length ? cleanTerms(terms) : null,
@@ -97,6 +102,73 @@ export function createTermsPanel({ current, persist, countLists }) {
     return h("div", { class: "tm-icon-row" }, btn, emoji, clear);
   };
 
+  // ---------- group members ----------
+  /** The "Members" area of the editor: member chips with remove buttons and an "Add member…" search. */
+  function membersArea(t, showErr) {
+    const box = h("div", { class: "ip-field rs-field tm-members", "data-members": t.text });
+    if (!isGroup(t)) {
+      box.append(h("span", {}, "Group"), h("button", { type: "button", class: "tm-make-group", onClick: () => {
+        t.members = [];
+        save();
+        draw();
+      } }, ico("layers"), " Make this a group"), h("p", { class: "hint" }, "A group holds other terms and groups as members."));
+      return box;
+    }
+    const mem = memberTerms(terms, t.id);
+    const chips = h("div", { class: "tm-chips" }, ...mem.length ? mem.map((m) => h("span", { class: "tm-member" },
+      termChipNode(resOf(m) ?? { text: m.text }, { tag: "span" }),
+      isGroup(m) ? h("span", { class: "tm-badge is-group" }, "group") : null,
+      h("button", { type: "button", class: "icon", title: `Remove ${m.text} from this group`, "aria-label": `Remove ${m.text}`, onClick: () => {
+        t.members = t.members.filter((x) => x !== m.id);
+        save();
+        draw();
+      } }, ico("x")))) : [h("span", { class: "hint" }, "No members yet.")]);
+    const input = h("input", { type: "search", class: "tm-pick-in", placeholder: "Add member…", "aria-label": "Add member", autocomplete: "off", style: "font-size:16px" });
+    const results = h("div", { class: "tm-pick-list", role: "listbox", "aria-label": "Terms to add" });
+    const drawResults = () => {
+      const q = input.value.trim().toLowerCase();
+      const have = new Set(t.members);
+      const found = terms.filter((x) => x.id !== t.id && !have.has(x.id) && (!q || x.text.toLowerCase().includes(q)))
+        .sort((a, b) => a.text.localeCompare(b.text)).slice(0, 8);
+      results.replaceChildren(...found.map((x) => {
+        const ok = canAddMember(terms, t.id, x.id);
+        return h("button", { type: "button", role: "option", class: `tm-pick-item${ok ? "" : " is-blocked"}`, "aria-disabled": ok ? null : "true", "data-pick": x.text,
+          onClick: () => {
+            if (!canAddMember(terms, t.id, x.id)) return showErr(`Can't add “${x.text}”: it already contains “${t.text}” (that would make a loop).`);
+            showErr("");
+            t.members = [...t.members, x.id];
+            focusPick = true;
+            save();
+            draw();
+          } }, termChipNode(resOf(x) ?? { text: x.text }, { tag: "span" }), ok ? null : h("span", { class: "hint" }, "would loop"));
+      }));
+    };
+    input.addEventListener("input", drawResults);
+    input.addEventListener("focus", drawResults);
+    box.append(h("span", {}, `Members (${mem.length})`), chips, input, results);
+    if (!mem.length) box.append(h("button", { type: "button", class: "tm-ungroup", onClick: () => {
+      delete t.members;
+      save();
+      draw();
+    } }, "Not a group"));
+    const inside = groupsOf(terms, t.id);
+    if (inside.length) box.append(h("p", { class: "hint" }, `Inside: ${inside.map((g) => g.text).join(", ")}`));
+    return box;
+  }
+  /** Nested list of a group's members (sub-groups indented), cycle-safe and depth-limited. */
+  function tree(g, path = new Set([g.id]), depth = 1) {
+    const ul = h("ul", { class: "tm-tree-list" });
+    for (const m of memberTerms(terms, g.id)) {
+      const sub = isGroup(m);
+      const li = h("li", { "data-tree": m.text }, termChipNode(resOf(m) ?? { text: m.text }, { tag: "span" }),
+        sub ? h("span", { class: "tm-badge is-group" }, groupBadgeText(resOf(m) ?? {})) : null);
+      if (sub && !path.has(m.id) && depth < TREE_DEPTH) li.append(tree(m, new Set([...path, m.id]), depth + 1));
+      else if (sub && depth >= TREE_DEPTH) li.append(h("span", { class: "hint" }, " …"));
+      ul.append(li);
+    }
+    return ul;
+  }
+
   // ---------- editor ----------
   function editor(t) {
     const err = h("div", { class: "rp-error rs-err", role: "alert" });
@@ -113,13 +185,82 @@ export function createTermsPanel({ current, persist, countLists }) {
       showErr("");
       draw();
     });
-    const def = h("textarea", { rows: 3, maxlength: MAX_TERM_DEF, "aria-label": "Definition", placeholder: "Shown on hover, focus or tap", style: "font-size:16px" });
+    const def = h("textarea", { rows: 3, maxlength: MAX_TERM_DEF, "aria-label": "Definition", placeholder: "Shown on hover, focus or tap. Type @ to mention a term.", style: "font-size:16px" });
     def.value = t.definition ?? "";
-    def.addEventListener("input", () => {
+    const defPrev = h("div", { class: "tm-def-prev" });
+    const preview = () => defPrev.replaceChildren(...t.definition && t.definition.includes("{{term:") ? [h("span", { class: "hint" }, "Shown as "), ...definitionNodes(resOf(t)?.definitionParts)] : []);
+    preview();
+    // @ suggestions: typing @ and letters lists matching terms; choosing one inserts its {{term:id}} token
+    const sugg = h("div", { class: "tm-sugg", role: "listbox", "aria-label": "Mention a term", hidden: true });
+    let mention = null;
+    let suggList = [];
+    let suggActive = 0;
+    const closeSugg = () => {
+      sugg.hidden = true;
+      mention = null;
+    };
+    const changed = () => {
       if (def.value.trim()) t.definition = def.value;
       else delete t.definition;
+      preview();
       saveSoon();
+    };
+    const choose = (x) => {
+      const token = buildToken("term", [x.id]);
+      if (!token || !mention) return closeSugg();
+      const next = `${def.value.slice(0, mention.start)}${token}${def.value.slice(mention.end)}`;
+      if (next.length > MAX_TERM_DEF) {
+        closeSugg();
+        return toast(`A definition holds up to ${MAX_TERM_DEF} characters.`, "error");
+      }
+      const caret = mention.start + token.length;
+      def.value = next;
+      def.setSelectionRange(caret, caret);
+      closeSugg();
+      def.focus();
+      changed();
+    };
+    const drawSugg = () => {
+      sugg.replaceChildren(...suggList.map((x, i) => h("button", {
+        type: "button", role: "option", class: `tm-sugg-item${i === suggActive ? " active" : ""}`, "aria-selected": String(i === suggActive),
+        onMousedown: (e) => e.preventDefault(), onClick: () => choose(x)
+      }, termChipNode(resolveTerm(terms, cats, x.id) ?? { text: x.text }, { tag: "span" }))));
+    };
+    const updateSugg = () => {
+      const pos = def.selectionStart ?? 0;
+      const m = /(^|[\s(])@([^\s@{}]{0,40})$/.exec(def.value.slice(0, pos));
+      if (!m) return closeSugg();
+      const q = m[2].toLowerCase();
+      suggList = terms.filter((x) => x.id !== t.id && (!q || x.text.toLowerCase().includes(q)))
+        .sort((a, b) => Number(b.text.toLowerCase().startsWith(q)) - Number(a.text.toLowerCase().startsWith(q)) || a.text.localeCompare(b.text))
+        .slice(0, 6);
+      if (!suggList.length) return closeSugg();
+      mention = { start: pos - m[2].length - 1, end: pos };
+      suggActive = Math.min(suggActive, suggList.length - 1);
+      sugg.hidden = false;
+      drawSugg();
+    };
+    def.addEventListener("input", () => {
+      changed();
+      updateSugg();
     });
+    def.addEventListener("click", updateSugg);
+    def.addEventListener("keydown", (e) => {
+      if (sugg.hidden) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        suggActive = (suggActive + (e.key === "ArrowDown" ? 1 : -1) + suggList.length) % suggList.length;
+        drawSugg();
+      } else if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        choose(suggList[suggActive]);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSugg();
+      }
+    });
+    def.addEventListener("blur", () => setTimeout(closeSugg, 120));
     const isBranch = !!t.parentId;
     const r = resOf(t);
     const dlCat = fid("tmc");
@@ -174,6 +315,14 @@ export function createTermsPanel({ current, persist, countLists }) {
       });
       parent = field("Branch of", sel);
     }
+    const lvl = h("select", { "aria-label": "Level", style: "font-size:16px" },
+      ...Array.from({ length: MAX_LEVEL + 1 }, (_, n) => h("option", { value: n, selected: (t.level ?? 0) === n }, n === 0 ? "0 (default)" : String(n))));
+    lvl.addEventListener("change", () => {
+      if (Number(lvl.value) > 0) t.level = Number(lvl.value);
+      else delete t.level;
+      save();
+      draw();
+    });
     const sample = h("div", { class: "tm-sample" }, h("span", { class: "hint" }, "Preview "), termChipNode(r ?? { text: t.text }, { tag: "span" }));
     const done = h("button", { type: "button", class: "tm-done", onClick: () => {
       editing = null;
@@ -182,11 +331,12 @@ export function createTermsPanel({ current, persist, countLists }) {
     const del = h("button", { type: "button", class: "danger rs-del", onClick: () => remove(t) }, ico("trash"), " Delete");
     const box = h("div", { class: "rs-item tm-editor", "data-editing": t.text },
       h("div", { class: "rs-grid tm-grid-2" }, field("Text", text), parent),
-      field("Definition", def),
+      field("Definition", def), sugg, defPrev,
       h("div", { class: "rs-grid tm-grid-2" }, field("Category", catIn), field("Subcategory", subIn)),
       h("datalist", { id: dlCat }, ...categoryNames(terms).map((c) => h("option", { value: c }))),
       h("datalist", { id: dlSub }, ...subcategoryNames(terms, t.category ?? r?.category ?? "").map((c) => h("option", { value: c }))),
       h("div", { class: "rs-grid tm-grid-2" }, field("Colour", hue), h("div", { class: "ip-field rs-field" }, h("span", {}, "Icon (right of the text)"), icon)),
+      field("Level", lvl), membersArea(t, showErr),
       err, sample, h("div", { class: "rs-actions" }, del, done));
     return box;
   }
@@ -221,6 +371,7 @@ export function createTermsPanel({ current, persist, countLists }) {
     if (!t) return;
     terms.push(t);
     query = "";
+    kind = "all";
     editing = t.id;
     focusNext = t.id;
     draw();
@@ -251,11 +402,15 @@ export function createTermsPanel({ current, persist, countLists }) {
       focusNext = editing;
       draw();
     });
-    const meta = [t.parentId && r.parent ? `Branch of ${r.parent.text}` : null, r.definition ? snippet(r.definition.replace(/\n+/g, " ")) : null].filter(Boolean).join(" · ");
+    const branch = t.parentId && r.parent ? `Branch of ${r.parent.text}` : null;
+    const meta = branch || r.definition ? h("span", { class: "tm-meta" }, branch, branch && r.definition ? " · " : null, ...r.definition ? definitionNodes(r.definitionParts, { max: 90 }) : []) : null;
     const kids = childrenOf(terms, t.id).length;
+    const badge = r.isGroup || r.level
+      ? h("span", { class: `tm-badge${r.isGroup ? " is-group" : ""}`, title: r.isGroup ? `Group of ${t.members.length}` : "Level" }, r.isGroup ? ico("layers") : null, ` ${groupBadgeText(r)}`)
+      : null;
     return h("div", { class: `tm-row${depth ? " is-branch" : ""}`, "data-term": t.text, role: "listitem" },
-      h("div", { class: "tm-main" }, termChipNode(r, { tag: "span" }), kids ? h("span", { class: "tm-count", title: `${kids} branch${kids === 1 ? "" : "es"}` }, ico("git-branch"), ` ${kids}`) : null,
-        meta ? h("span", { class: "tm-meta" }, meta) : null),
+      h("div", { class: "tm-main" }, termChipNode(r, { tag: "span" }), badge, kids ? h("span", { class: "tm-count", title: `${kids} branch${kids === 1 ? "" : "es"}` }, ico("git-branch"), ` ${kids}`) : null,
+        meta),
       h("div", { class: "tm-acts" }, edit, more));
   }
   function defaults(names) {
@@ -289,7 +444,8 @@ export function createTermsPanel({ current, persist, countLists }) {
       }));
   }
   function draw() {
-    const keep = filterTerms(terms, query);
+    const kindIds = new Set(filterByKind(terms, kind).map((x) => x.id));
+    const keep = new Set([...filterTerms(terms, query)].filter((id) => kindIds.has(id)));
     const groups = groupTerms(terms, keep);
     const search = h("input", { type: "search", class: "ip-search tm-search", placeholder: "Search terms…", "aria-label": "Search terms", value: query, autocomplete: "off", style: "font-size:16px" });
     search.addEventListener("input", () => {
@@ -300,6 +456,14 @@ export function createTermsPanel({ current, persist, countLists }) {
       s?.focus();
       s?.setSelectionRange(pos, pos);
     });
+    const kindSel = h("select", { class: "tm-kind", "aria-label": "Show", style: "font-size:16px" },
+      h("option", { value: "all" }, "All terms"), h("option", { value: "groups" }, "Groups only"),
+      ...Array.from({ length: MAX_LEVEL + 1 }, (_, n) => h("option", { value: `L${n}` }, `Level ${n}`)));
+    kindSel.value = kind;
+    kindSel.addEventListener("change", () => {
+      kind = kindSel.value;
+      draw();
+    });
     const names = categoryNames(terms);
     const body = [];
     for (const g of groups) {
@@ -308,16 +472,29 @@ export function createTermsPanel({ current, persist, countLists }) {
         if (s.sub) body.push(h("h5", { class: "tm-sub" }, s.sub));
         for (const { term, depth } of s.items) {
           body.push(row(term, depth));
+          if (isGroup(term) && term.members.length) {
+            const det = h("details", { class: "tm-tree", open: !collapsed.has(term.id), "data-tree-of": term.text },
+              h("summary", {}, `${term.members.length} member${term.members.length === 1 ? "" : "s"}`), tree(term));
+            det.addEventListener("toggle", () => {
+              if (det.open) collapsed.delete(term.id);
+              else collapsed.add(term.id);
+            });
+            body.push(det);
+          }
           if (editing === term.id) body.push(editor(term));
         }
       }
     }
     panel.replaceChildren(
       h("p", { class: "hint rs-help" }, "Name a word once, use it anywhere in this repository. Type ", h("code", {}, "@name"), " or ", h("code", {}, "/Term"), " in text for a bold chip. Edit it here and every chip updates."),
-      h("div", { class: "tm-bar" }, search, h("button", { type: "button", class: "rs-add-term", onClick: () => add() }, ico("plus"), " Add term")),
+      h("div", { class: "tm-bar" }, search, kindSel, h("button", { type: "button", class: "rs-add-term", onClick: () => add() }, ico("plus"), " Add term")),
       defaults(names),
       h("div", { class: "tm-list", role: "list", "aria-label": "Terms" }, ...body.length ? body : [h("div", { class: "ip-empty" }, terms.length ? "No terms match." : "No terms yet.")])
     );
+    if (focusPick) {
+      focusPick = false;
+      panel.querySelector(".tm-pick-in")?.focus();
+    }
     if (focusNext) {
       const id = focusNext;
       focusNext = null;

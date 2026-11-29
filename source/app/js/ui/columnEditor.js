@@ -92,7 +92,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       draft.name = e.target.value;
     }
   });
-  const typeSelect = h("select", {
+  const typeSelect = h("select", { class: "col-type",
     value: draft.type,
     onChange: (e) => {
       if (e.target.value !== draft.type) {

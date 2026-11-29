@@ -15,11 +15,16 @@
 //
 // TYPED SYNTAX (what the user types or sees in raw mode; converted by parseWikiSyntax / toWikiSyntax):
 //   [[Title]]  x[[Title]]  ![[Title]] (plain link)  ![[Title][Heading text]]  ![[Title](blockId, blockId)]
+//   @@page.alias  x@@page.alias  (block references)
+//   !@@page  !@@page.alias[.child]  x!@@...   embeds: the whole page ({{embed:<pageId>|p|}}) or one block ({{embed:<pageId>|b|<blockId>}});
+//                                             `x` = {{xembed:...}}, hidden from the graph. `!@@.alias` = the current page.
+//   @#term.<Term name>.description  (or .name)   technical reference ({{tref:<termId>|description}}), shown as the term's
+//                                             current value. Other `@#xxx.` prefixes are reserved and stay literal text.
 // Rules: titles and heading text may not contain  [ ] { } ` \  or a newline (use the picker for those; a stored
 // token never has this limit). Matching is case-insensitive, trimmed, inner whitespace collapsed. The `x` must be
 // at a word boundary (`box[[A]]` is the word "box" plus a normal link). Typed syntax is ignored in code spans, after
 // a backslash (`\[[A]]`) and inside existing tokens. Only call these on inline text (not on code blocks).
-import { scanTokens, readToken, buildToken, parseInline, stripInline, isTokenId, EMBED_MAX_BLOCKS } from "./blocks/inline.js";
+import { scanTokens, readToken, buildToken, parseInline, stripInline, isTokenId, replaceTokens, tokenFallback, EMBED_MAX_BLOCKS } from "./blocks/inline.js";
 import { isTexty, find, plainText } from "./blocks/model.js";
 import { blocksToMarkdown } from "./blocks/markdown.js";
 
@@ -68,6 +73,15 @@ const EMBED_B_RE = new RegExp(`!\\[\\[(${T})\\]\\(([A-Za-z0-9_-]+(?: *, *[A-Za-z
 // a title (spaces written as _ or -); a bare @@.alias means the page being edited. Each further .name steps into a block
 // inside the previous one (a block id or alias).
 const BREF_RE = /@@([^\s@[\]{}`\\.]*)((?:\.[\p{L}\p{N}_-]{1,64})+)(?![\p{L}\p{N}_-])/uy;
+// !@@Page (whole page): the page is an id or a title with spaces written as _ or -; not followed by .name (that is a block embed)
+const EPAGE_RE = /@@([\p{L}\p{N}_-]+)(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}_-])/uy;
+// @#term.<name>.description | .name  (name: up to 80 characters, the shortest that is followed by .description / .name)
+const TREF_RE = /@#term\.([^\n\r{}`\\[\]]{1,80}?)\.(description|name)(?![\p{L}\p{N}_])/uy;
+/** Lookup of a term by name for `@#term.` references: (name, parseOpts) => termId | null. Registered by ui/plugins/techRefs.js. */
+let termLookup = null;
+export const setTermLookup = (fn) => {
+  termLookup = typeof fn === "function" ? fn : null;
+};
 const TITLE_OK = new RegExp(`^${T}$`);
 const WORD = /[\p{L}\p{N}_]/u;
 const prevChar = (s, i) => {
@@ -120,6 +134,28 @@ function scanWiki(s) {
       if ((m = LINK_RE.exec(s)) && !blank(m[1])) {
         out.push({ start: i, end: i + 1 + m[0].length, form: "plain", title: m[1].trim() });
         i += 1 + m[0].length;
+        continue;
+      }
+    } else if ((ch === "!" && s[i + 1] === "@" && s[i + 2] === "@") || (ch === "x" && s[i + 1] === "!" && s[i + 2] === "@" && s[i + 3] === "@" && !wordBefore(s, i))) {
+      const hidden = ch === "x";
+      const at = i + (hidden ? 2 : 1);
+      BREF_RE.lastIndex = at;
+      if ((m = BREF_RE.exec(s))) {
+        out.push({ start: i, end: at + m[0].length, form: hidden ? "xebref" : "ebref", title: m[1], path: m[2].slice(1).split(".") });
+        i = at + m[0].length;
+        continue;
+      }
+      EPAGE_RE.lastIndex = at;
+      if ((m = EPAGE_RE.exec(s))) {
+        out.push({ start: i, end: at + m[0].length, form: hidden ? "xepage" : "epage", title: m[1], path: [] });
+        i = at + m[0].length;
+        continue;
+      }
+    } else if (ch === "@" && s[i + 1] === "#" && !wordBefore(s, i)) {
+      TREF_RE.lastIndex = i;
+      if ((m = TREF_RE.exec(s)) && m[1].trim()) {
+        out.push({ start: i, end: i + m[0].length, form: "tref", title: m[1].trim(), field: m[2] });
+        i += m[0].length;
         continue;
       }
     } else if ((ch === "@" && s[i + 1] === "@") || (ch === "x" && s[i + 1] === "@" && s[i + 2] === "@" && !wordBefore(s, i))) {
@@ -178,7 +214,7 @@ export function makeTitleResolver(pages) {
  * box, when exactly one page has that title and one of its flow blocks has a node with that id. Else null.
  */
 /** [pageId, blockId] for a typed block reference, or null (page unknown or ambiguous, a name that matches no block). */
-function resolveBref(w, resolveTitle, opts) {
+function resolvePageRef(w, resolveTitle, opts) {
   let page = null;
   if (w.title === "") page = opts.self ?? null;
   else {
@@ -194,7 +230,11 @@ function resolveBref(w, resolveTitle, opts) {
       }
     }
   }
-  if (!isObj(page) || !isTokenId(page.id) || !Array.isArray(page.blocks)) return null;
+  return isObj(page) && isTokenId(page.id) && Array.isArray(page.blocks) ? page : null;
+}
+function resolveBref(w, resolveTitle, opts) {
+  const page = resolvePageRef(w, resolveTitle, opts);
+  if (!page) return null;
   let scope = page.blocks;
   let hit = null;
   for (const name of w.path) {
@@ -234,7 +274,7 @@ export function parseWikiSyntax(text, resolveTitle, opts = {}) {
   const s = String(text ?? "");
   const res = { text: s, replaced: 0, ambiguous: [], unresolved: [] };
   if (opts.pages && !opts.pageGet) opts = { ...opts, pageGet: pageGetter(opts.pages) };
-  if (!s.includes("[[") && !s.includes("@@")) return res;
+  if (!s.includes("[[") && !s.includes("@@") && !s.includes("@#")) return res;
   let out = "";
   let last = 0;
   for (const w of scanWiki(s)) {
@@ -243,6 +283,37 @@ export function parseWikiSyntax(text, resolveTitle, opts = {}) {
     const raw = s.slice(w.start, w.end);
     const at = out.length;
     const entry = { start: at, end: at + raw.length, raw, form: w.form };
+    if (w.form === "tref") {
+      const id = (opts.termByName ?? termLookup)?.(w.title, opts);
+      const token = isTokenId(id) ? buildToken("tref", [id, w.field]) : null;
+      if (token) {
+        out += token;
+        res.replaced++;
+      } else {
+        res.unresolved.push({ ...entry, what: "term" });
+        out += raw;
+      }
+      continue;
+    }
+    if (w.form === "epage" || w.form === "xepage" || w.form === "ebref" || w.form === "xebref") {
+      const kind = w.form[0] === "x" ? "xembed" : "embed";
+      let token = null;
+      if (w.form.endsWith("page")) {
+        const page = resolvePageRef(w, resolveTitle, opts);
+        if (page) token = buildToken(kind, [page.id, "p", ""]);
+      } else {
+        const id = resolveBref(w, resolveTitle, opts);
+        if (id) token = buildToken(kind, [id[0], "b", id[1]]);
+      }
+      if (token) {
+        out += token;
+        res.replaced++;
+      } else {
+        res.unresolved.push({ ...entry, what: w.form.endsWith("page") ? "page" : "block" });
+        out += raw;
+      }
+      continue;
+    }
     if (w.form === "bref" || w.form === "xbref") {
       const id = resolveBref(w, resolveTitle, opts);
       if (id) {
@@ -318,7 +389,7 @@ export function parseWikiSyntax(text, resolveTitle, opts = {}) {
  * a title that does not resolve to exactly that page (or heading). With `resolveTitle` the whole result is also
  * verified: unless `parseWikiSyntax(result)` gives back the input exactly, the input is returned unchanged.
  */
-export function toWikiSyntax(text, pageInfo, resolveTitle = null) {
+export function toWikiSyntax(text, pageInfo, resolveTitle = null, terms = null) {
   const s = String(text ?? "");
   if (!s.includes("{{")) return s;
   const get = pageGetter(pageInfo);
@@ -336,6 +407,20 @@ export function toWikiSyntax(text, pageInfo, resolveTitle = null) {
   let last = 0;
   for (const t of scanTokens(s)) {
     const n = t.node;
+    if (n.kind === "tref") {
+      const name = terms?.nameOf?.(n.args[0]);
+      if (typeof name !== "string" || !name.trim() || !TREF_RE.test(`@#term.${name.trim()}.${n.args[1]}`) || wordBefore(s, t.start)) continue;
+      out += s.slice(last, t.start) + `@#term.${name.trim()}.${n.args[1]}`;
+      last = t.end;
+      continue;
+    }
+    if (n.kind === "xembed" || (n.kind === "embed" && (n.args[1] === "p" || (n.args[1] === "b" && !n.args[2].includes(","))))) {
+      const typed = embedTyped(get, n, resolveTitle);
+      if (typed === null || (n.kind === "xembed" && wordBefore(s, t.start))) continue;
+      out += s.slice(last, t.start) + typed;
+      last = t.end;
+      continue;
+    }
     if (n.kind !== "link" && n.kind !== "xlink" && n.kind !== "embed") continue;
     const title = titleOf(n.args[0]);
     if (title === null) continue;
@@ -363,15 +448,34 @@ export function toWikiSyntax(text, pageInfo, resolveTitle = null) {
     last = t.end;
   }
   const result = out + s.slice(last);
-  if (resolveTitle && result !== s && parseWikiSyntax(result, resolveTitle).text !== s) return s;
+  if (resolveTitle && result !== s && parseWikiSyntax(result, resolveTitle, { pages: get, termByName: terms?.byName }).text !== s) return s;
   return result;
+}
+/**
+ * Typed form of a whole-page or single-block embed token (`!@@Title`, `!@@Title.alias`, `x!@@...`), or null when the page
+ * or block is unknown or the title cannot be written. The title has its spaces written as _ . With `resolveTitle`, the
+ * title must resolve to exactly that page.
+ */
+export function embedTyped(get, n, resolveTitle = null) {
+  const e = parseEmbed(n);
+  if (!e || e.mode === "h" || (e.mode === "b" && e.ids.length !== 1)) return null;
+  const page = get(e.pageId);
+  const t = typeof page?.title === "string" ? page.title.trim().replace(/\s+/g, "_") : "";
+  const slug = /^[\p{L}\p{N}_-]+$/u.test(t) && (!resolveTitle || [t, t.replace(/[_-]+/g, " ")].some((q) => { const c = asList(resolveTitle(q)).filter((x) => isObj(x) && isTokenId(x.id)); return c.length === 1 && c[0].id === e.pageId; })) ? t : null;
+  if (!isObj(page) || (resolveTitle && slug === null)) return null;
+  const lead = n.kind === "xembed" || n.hidden ? "x!@@" : "!@@";
+  if (e.mode === "p") return slug === null ? `${lead}${e.pageId}` : `${lead}${slug}`;
+  const b = find(pageBlocks(page), e.ids[0])?.block;
+  if (!b) return null;
+  const name = b.alias && /^[\p{L}\p{N}_-]{1,64}$/u.test(b.alias) ? b.alias : e.ids[0];
+  return `${lead}${slug ?? e.pageId}.${name}`;
 }
 
 // ---------- link extraction (graph feed) ----------
 const PAGE_HREF = /^#page-([A-Za-z0-9_-]{1,64})(?:~[\p{L}\p{N}_-]{1,64})?$/u; // ~<flow node id>: a link to a box counts as a link to its page
 /**
  * Every page reference in one page, per page (cheap to call on save): [{ from, to, hidden, kind, blockId, via }].
- * kind "link" | "embed"; hidden is true only for `{{xlink:}}`; via is "link" | "xlink" | "embed" | "chip" | "md".
+ * kind "link" | "embed"; hidden is true only for `{{xlink:}}`, `{{xbref:}}` and `{{xembed:}}`; via is "link" | "xlink" | "embed" | "xembed" | "chip" | "md".
  * Counts `{{link}}`, `{{xlink}}`, `{{embed}}`, `{{page:id}}` chips and `[text](#page-id)` markdown links, in the text of
  * every block at any depth (children, toggles, callouts, columns) and in table cells. One entry per occurrence; use
  * `uniqueEdges` to collapse. Sub-page blocks (`type: "page"`) and `#row-` links are not included.
@@ -387,7 +491,7 @@ export function extractLinks(page) {
         const k = node.kind;
         if (k === "link" || k === "xlink") out.push({ from, to: node.args[0], hidden: k === "xlink", kind: "link", blockId: b.id, via: k });
         else if (k === "bref" || k === "xbref") out.push({ from, to: node.args[0], hidden: k === "xbref", kind: "link", blockId: b.id, via: k });
-        else if (k === "embed") out.push({ from, to: node.args[0], hidden: false, kind: "embed", blockId: b.id, via: "embed" });
+        else if (k === "embed" || k === "xembed") out.push({ from, to: node.args[0], hidden: k === "xembed", kind: "embed", blockId: b.id, via: k });
         else if (k === "page") out.push({ from, to: node.args[0], hidden: false, kind: "link", blockId: b.id, via: "chip" });
       }
       if (text.includes("@")) {
@@ -436,9 +540,10 @@ export function parseEmbed(token) {
     // an already normalised embed ({ pageId, mode, id | ids }, e.g. a unit from embedChain)
     n = { kind: "embed", args: [n.pageId, n.mode, n.mode === "h" ? n.id : Array.isArray(n.ids) ? n.ids.join(",") : ""] };
   }
-  if (!isObj(n) || n.kind !== "embed" || !Array.isArray(n.args) || n.args.length !== 3) return null;
+  if (!isObj(n) || (n.kind !== "embed" && n.kind !== "xembed") || !Array.isArray(n.args) || n.args.length !== 3) return null;
   const [pageId, mode, ref] = n.args;
   if (!isTokenId(pageId) || typeof ref !== "string") return null;
+  if (mode === "p") return ref === "" ? { pageId, mode } : null;
   if (mode === "h") return isTokenId(ref) ? { pageId, mode, id: ref } : null;
   if (mode !== "b") return null;
   const ids = ref.split(",");
@@ -448,13 +553,14 @@ export function parseEmbed(token) {
 /** Nested embeds deeper than this, or more than EMBED_MAX_EXPANSIONS in one export / render, are omitted (an embed fan-out is exponential). */
 export const EMBED_MAX_DEPTH = 5;
 export const EMBED_MAX_EXPANSIONS = 2000;
-export const embedKey = (e) => (e.mode === "h" ? `${e.pageId}|h|${e.id}` : `${e.pageId}|b|${e.ids.join(",")}`);
+export const embedKey = (e) => (e.mode === "p" ? `${e.pageId}|p|` : e.mode === "h" ? `${e.pageId}|h|${e.id}` : `${e.pageId}|b|${e.ids.join(",")}`);
 const err = (code, message, extra = {}) => ({ code, message, ...extra });
 function resolveWith(get, e) {
   if (!e) return { ok: false, blocks: [], error: err("bad-token", "Not a valid embed"), mode: null };
   const page = get(e.pageId);
   if (!isObj(page)) return { ok: false, blocks: [], error: err("no-page", "The embedded page no longer exists", { pageId: e.pageId }), mode: e.mode };
   const root = pageBlocks(page);
+  if (e.mode === "p") return { ok: true, blocks: root.filter(isObj), error: null, mode: "p" };
   if (e.mode === "h") {
     const r = find(root, e.id);
     if (!r) return { ok: false, blocks: [], error: err("no-heading", "The embedded heading no longer exists", { pageId: e.pageId, blockId: e.id }), mode: "h" };
@@ -493,9 +599,9 @@ function embedsIn(blocks) {
   const out = [];
   eachBlock(blocks, (b) => {
     for (const text of blockTexts(b)) {
-      if (!text.includes("{{embed:")) continue;
+      if (!text.includes("{{embed:") && !text.includes("{{xembed:")) continue;
       for (const { node } of scanTokens(text)) {
-        if (node.kind !== "embed") continue;
+        if (node.kind !== "embed" && node.kind !== "xembed") continue;
         const e = parseEmbed(node);
         if (e) out.push({ ...e, key: embedKey(e) });
       }
@@ -589,6 +695,21 @@ export function embedCycleFrom(pages, token) {
   return c ? closeLoop(c) : null;
 }
 
+// ---------- technical references (@#term...) ----------
+/**
+ * Plain text of a `{{tref:id|field}}` token. `getTerm(id)` returns { text, definition? } or null (unknown term: null).
+ * name -> the term's current text. description -> its current definition (one line per line break kept), where
+ * `{{term:id}}` tokens show as that term's name and any other token as its plain-text fallback; a description is never
+ * expanded recursively (another term's definition is not pulled in), so no loop is possible.
+ */
+export function trefValue(getTerm, id, field) {
+  const t = getTerm(id);
+  if (!isObj(t) || typeof t.text !== "string") return null;
+  if (field === "name") return t.text;
+  const def = typeof t.definition === "string" ? t.definition : typeof t.description === "string" ? t.description : "";
+  return replaceTokens(def, (n) => (n.kind === "term" ? (getTerm(n.args[0])?.text ?? "Term") : tokenFallback(n)));
+}
+
 // ---------- markdown export ----------
 const safeTitle = (t) => String(t ?? "").replace(/[[\]{}`\\\r\n]/g, "").trim() || "Untitled";
 /**
@@ -613,7 +734,7 @@ export function exportInline(pages, ctx = {}, opts = {}) {
       if (!wiki) return ctx.pageLink(n.args[0]);
       return `${n.kind === "xlink" ? "x" : ""}[[${safeTitle(p.title)}]]`;
     }
-    if (n.kind === "embed") {
+    if (n.kind === "embed" || n.kind === "xembed") {
       const e = parseEmbed(n);
       const r = resolveWith(get, e);
       if (!r.ok && !r.blocks.length) return "(embedded content unavailable)";

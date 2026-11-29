@@ -105,3 +105,12 @@ test("tokens carry only the accent hue and chroma", () => {
   assert.deepEqual(tokens(sanitizePrefs({}), "grey"), { "--accent-h": "0", "--accent-c": "0" });
   assert.deepEqual(tokens(sanitizePrefs({}), "random"), {});
 });
+
+test("long titles: marquee (default) or wrap with 1-4 lines", () => {
+  assert.equal(sanitizePrefs({}).longTitles, "marquee");
+  assert.equal(sanitizePrefs({}).titleLines, 2);
+  assert.equal(sanitizePrefs({ longTitles: "wrap", titleLines: "3" }).titleLines, 3);
+  assert.equal(sanitizePrefs({ longTitles: "junk" }).longTitles, "marquee");
+  assert.equal(sanitizePrefs({ titleLines: 9 }).titleLines, 4);
+  assert.equal(sanitizePrefs({ titleLines: 0 }).titleLines, 1);
+});

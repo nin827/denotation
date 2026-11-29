@@ -87,7 +87,11 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     if (!(await page.locator(".menu-item", { hasText: "notes-md" }).count())) errs.push("Markdown ZIP import: no new repository in the Repository menu");
     await page.locator(".menu-item", { hasText: "notes-md" }).first().click();
     await page.waitForTimeout(300);
-    if (!(await page.locator(".side-item.repo", { hasText: "notes-md" }).count())) errs.push("Markdown ZIP import: picking the repository did not show it in the sidebar");
+    // the repository is not a sidebar row (its pages sit at the root); the workspace menu names the current one
+    await page.locator(".act-more").click();
+    if (!(await page.locator(".menu-item", { hasText: /^Repository/ }).filter({ hasText: "notes-md" }).count())) errs.push("Markdown ZIP import: picking the repository did not make it the current one");
+    if (await page.locator(".side-item.repo").count()) errs.push("the repository itself is shown as a sidebar row");
+    await page.keyboard.press("Escape");
     void before;
     const ok = errs.length === 0 && n > 0;
     failed ||= !ok;

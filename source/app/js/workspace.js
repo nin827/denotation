@@ -12,7 +12,7 @@ import { summarize, isComposite } from "./schema.js";
 import { formatResult } from "./formula.js";
 import { toText } from "./dbviews.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
-import { termsOf } from "./terms.js";
+import { termsOf, definitionText } from "./terms.js";
 import { constantById, formatConstant, statusById } from "./constants.js";
 import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
 
@@ -566,7 +566,7 @@ export function createWorkspace(store) {
     const termResolver = (repo) => (n) => {
       if (n.kind === "term") {
         const t = termsOf(repo).find((x) => x.id === n.args[0]);
-        return t ? `${t.text} ${t.definition ?? ""}` : undefined;
+        return t ? `${t.text} ${definitionText(t.definition, termsOf(repo))}` : undefined;
       }
       if (n.kind === "const") {
         const c = constantById(repo, n.args[0]);

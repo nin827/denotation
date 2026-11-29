@@ -388,7 +388,7 @@ export function createBlockEditor(container, ctx) {
     return h("div", { class: "code-box" }, badge, main);
   }
   function onInput(e, b, ta) {
-    if (b.type !== "code" && !e.isComposing && (ta.value.includes("[[") && e.data?.includes("]") || ta.value.includes("@@") && /^\s$/.test(e.data ?? "") || /^insertFrom(Paste|Drop)/.test(e.inputType ?? ""))) convertTyped(b, ta);
+    if (b.type !== "code" && !e.isComposing && (ta.value.includes("[[") && e.data?.includes("]") || (ta.value.includes("@@") || ta.value.includes("@#")) && /^\s$/.test(e.data ?? "") || /^insertFrom(Paste|Drop)/.test(e.inputType ?? ""))) convertTyped(b, ta);
     b.text = ta.value;
     fit(ta);
     if (b.type === "p" && !e.isComposing) {

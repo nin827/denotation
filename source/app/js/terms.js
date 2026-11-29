@@ -11,11 +11,22 @@ export const MAX_CATEGORIES = 60;
 export const MAX_TERM_TEXT = 80;
 export const MAX_TERM_DEF = 500;
 export const MAX_TERM_CAT = 40;
+export const MAX_MEMBERS = 200;
+export const MAX_LEVEL = 9;
+// a {{term:<id>}} token inside a definition (shown as the term's current name; never expanded further)
+export const DEF_TOKEN_RE = /\{\{term:([A-Za-z0-9_-]{1,64})\}\}/g;
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 // trim again after the cut so a cut that lands on a space gives the same text on the next clean (idempotent)
 const oneLine = (v, max) => (typeof v === "string" ? v.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max).trim() : "");
-const multiLine = (v, max) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").trim().slice(0, max).trim() : "");
+// a cut that lands inside a {{term:…}} token drops the broken tail, so no half token is stored
+const cutPartialToken = (s) => {
+  const i = s.lastIndexOf("{{");
+  if (i < 0) return s;
+  const tail = s.slice(i);
+  return !tail.includes("}}") && ("{{term:".startsWith(tail) || tail.startsWith("{{term:")) ? s.slice(0, i) : s;
+};
+const multiLine = (v, max) => (typeof v === "string" ? cutPartialToken(v.replace(/\r\n?/g, "\n").trim().slice(0, max)).trim() : "");
 const norm = (s) => String(s ?? "").trim().toLowerCase();
 const ICON_RE = /^icon:[a-z0-9-]{1,60}$/;
 
@@ -53,6 +64,9 @@ export function cleanTerms(list) {
     const icon = cleanIcon(raw.icon);
     if (icon) t.icon = icon;
     if (typeof raw.parentId === "string") t.parentId = raw.parentId;
+    if (Array.isArray(raw.members)) t.members = raw.members; // validated below, once every id is known
+    const level = Number.isInteger(raw.level) ? raw.level : 0;
+    if (level >= 1 && level <= MAX_LEVEL) t.level = level;
     out.push(t);
   }
   // one level only: a parent must exist, not be the term itself and not itself be a branch (checked in list order,
@@ -63,7 +77,111 @@ export function cleanTerms(list) {
     const p = byId.get(t.parentId);
     if (!p || p === t || p.parentId !== undefined) delete t.parentId;
   }
+  // group members: known ids only, no self, no duplicates, and no edge that closes a loop (list order decides which)
+  const accepted = new Map(); // id -> accepted member ids
+  for (const t of out) {
+    if (t.members === undefined) continue;
+    const mine = [];
+    const own = new Set();
+    for (const m of t.members) {
+      if (mine.length >= MAX_MEMBERS) break;
+      if (typeof m !== "string" || m === t.id || own.has(m) || !byId.has(m)) continue;
+      if (reaches(accepted, m, t.id)) continue;
+      own.add(m);
+      mine.push(m);
+    }
+    t.members = mine;
+    accepted.set(t.id, mine);
+  }
   return out;
+}
+
+/** Can `to` be reached from `from` by following members (edges in a Map id -> ids)? Iterative, cycle-safe. */
+function reaches(edges, from, to) {
+  const seen = new Set();
+  const stack = [from];
+  while (stack.length) {
+    const id = stack.pop();
+    if (id === to) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const m of edges.get(id) ?? []) stack.push(m);
+  }
+  return false;
+}
+const edgesOf = (terms) => new Map((terms ?? []).filter((t) => Array.isArray(t.members)).map((t) => [t.id, t.members]));
+
+// ---------- groups ----------
+/** A group is a Term with a `members` list (possibly empty). */
+export const isGroup = (t) => !!t && Array.isArray(t.members);
+/** May `memberId` join the group `groupId`? False for unknown ids, itself, a duplicate, or when it would close a loop. */
+export function canAddMember(terms, groupId, memberId) {
+  const list = terms ?? [];
+  const g = list.find((x) => x.id === groupId);
+  if (!g || groupId === memberId || !list.some((x) => x.id === memberId)) return false;
+  if ((g.members ?? []).includes(memberId)) return false;
+  if ((g.members ?? []).length >= MAX_MEMBERS) return false;
+  return !reaches(edgesOf(list), memberId, groupId);
+}
+/**
+ * The Terms inside a group. Direct (default): its members in order (Terms and sub-groups). `deep`: every leaf Term
+ * (not a group) reachable through any depth of sub-groups, each once, in first-seen order. Cycle-safe.
+ */
+export function memberTerms(terms, groupId, { deep = false } = {}) {
+  const list = terms ?? [];
+  const byId = new Map(list.map((t) => [t.id, t]));
+  const g = byId.get(groupId);
+  if (!g) return [];
+  if (!deep) {
+    const seen = new Set();
+    return (g.members ?? []).filter((m) => byId.has(m) && !seen.has(m) && seen.add(m)).map((m) => byId.get(m));
+  }
+  const out = [];
+  const seen = new Set([groupId]);
+  const walk = (id) => {
+    for (const m of byId.get(id)?.members ?? []) {
+      const t = byId.get(m);
+      if (!t || seen.has(m)) continue;
+      seen.add(m);
+      if (isGroup(t)) walk(m);
+      else out.push(t);
+    }
+  };
+  walk(groupId);
+  return out;
+}
+/** The groups that directly contain `id`. */
+export const groupsOf = (terms, id) => (terms ?? []).filter((t) => isGroup(t) && t.members.includes(id));
+
+/** Filter by kind: "all", "groups" or "L<n>" (level n). */
+export function filterByKind(terms, kind) {
+  const list = terms ?? [];
+  if (kind === "groups") return list.filter(isGroup);
+  const m = /^L(\d)$/.exec(kind ?? "");
+  return m ? list.filter((t) => (t.level ?? 0) === Number(m[1])) : list;
+}
+
+// ---------- @ mentions inside definitions ----------
+/**
+ * Split a definition into strings and { id } term references. `byId` (Map id -> term) is only used to tell whether a
+ * reference is known: unknown ids stay as { id, missing: true }. Never expands a referenced term's own definition.
+ */
+export function definitionParts(definition, byId = null) {
+  const s = String(definition ?? "");
+  const out = [];
+  let last = 0;
+  for (const m of s.matchAll(DEF_TOKEN_RE)) {
+    if (m.index > last) out.push(s.slice(last, m.index));
+    out.push(byId && !byId.has(m[1]) ? { id: m[1], missing: true } : { id: m[1] });
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) out.push(s.slice(last));
+  return out;
+}
+/** A definition as plain text: each {{term:id}} becomes the term's current name (unknown: "(missing term)"). */
+export function definitionText(definition, terms) {
+  const byId = terms instanceof Map ? terms : new Map((terms ?? []).map((t) => [t.id, t]));
+  return String(definition ?? "").replace(DEF_TOKEN_RE, (_, id) => byId.get(id)?.text ?? "(missing term)");
 }
 
 /** Per-category defaults: [{ name, hue?, icon? }] (names compared case-insensitively). */
@@ -135,9 +253,22 @@ export function resolveTerm(terms, categories, id) {
   const cat = category ? (categories ?? []).find((c) => norm(c.name) === norm(category)) : null;
   const hue = t.hue ?? parent?.hue ?? cat?.hue ?? null;
   const icon = t.icon ?? parent?.icon ?? cat?.icon ?? null;
+  const byId = new Map(list.map((x) => [x.id, x]));
+  // references inside a definition resolve to name, colour and icon only (never to their own definitions: no recursion)
+  const ref = (rid) => {
+    const r = byId.get(rid);
+    if (!r) return null;
+    const rp = r.parentId ? byId.get(r.parentId) : null;
+    const rc = r.category ?? rp?.category ?? "";
+    const rcat = rc ? (categories ?? []).find((c) => norm(c.name) === norm(rc)) : null;
+    return { id: r.id, text: r.text, hue: r.hue ?? rp?.hue ?? rcat?.hue ?? null, icon: r.icon ?? rp?.icon ?? rcat?.icon ?? null, parent: null };
+  };
+  const parts = (def) => definitionParts(def, byId).map((p) => typeof p === "string" ? p : ref(p.id) ?? p);
+  const def = t.definition ?? "";
   return {
-    id: t.id, text: t.text, definition: t.definition ?? "", category, subcategory, hue, icon,
-    parent: parent ? { id: parent.id, text: parent.text, definition: parent.definition ?? "" } : null
+    id: t.id, text: t.text, definition: def, definitionText: definitionText(def, byId), definitionParts: parts(def),
+    category, subcategory, hue, icon, level: t.level ?? 0, isGroup: isGroup(t),
+    parent: parent ? { id: parent.id, text: parent.text, definition: parent.definition ?? "", definitionParts: parts(parent.definition) } : null
   };
 }
 export const resolveIn = (repo, id) => resolveTerm(termsOf(repo), categoriesOf(repo), id);
@@ -197,9 +328,10 @@ export function groupTerms(terms, only = null) {
 }
 
 /** Does the term itself match a search (every word in its text, definition, category or subcategory)? */
-export function termMatches(t, query) {
+export function termMatches(t, query, byId = null) {
   const words = norm(query).split(/\s+/).filter(Boolean);
-  const hay = norm(`${t.text} ${t.definition ?? ""} ${t.category ?? ""} ${t.subcategory ?? ""}`);
+  const def = byId ? definitionText(t.definition, byId) : t.definition ?? "";
+  const hay = norm(`${t.text} ${def} ${t.category ?? ""} ${t.subcategory ?? ""}`);
   return words.every((w) => hay.includes(w));
 }
 /**
@@ -210,8 +342,9 @@ export function filterTerms(terms, query) {
   const list = terms ?? [];
   if (!norm(query)) return new Set(list.map((t) => t.id));
   const hit = new Set();
+  const byId = new Map(list.map((t) => [t.id, t]));
   for (const t of list) {
-    if (!termMatches(t, query)) continue;
+    if (!termMatches(t, query, byId)) continue;
     hit.add(t.id);
     if (t.parentId) hit.add(t.parentId);
   }
@@ -251,6 +384,10 @@ export function deleteTerm(terms, id, branches = "keep", categories = []) {
       if (plain.icon === undefined && r?.icon) plain.icon = r.icon;
       next.push(plain);
     } else next.push(t);
+  }
+  // a deleted term leaves every group
+  for (let i = 0; i < next.length; i++) {
+    if (isGroup(next[i]) && next[i].members.some((m) => removed.has(m))) next[i] = { ...next[i], members: next[i].members.filter((m) => !removed.has(m)) };
   }
   return { terms: next, removed: [...removed] };
 }

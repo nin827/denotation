@@ -131,6 +131,12 @@ input:where([type="checkbox"], [type="radio"], [type="range"]) { accent-color: v
 .side-item.repo { font-weight: 600; margin-top: var(--sp-2); }
 .side-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-text { display: inline; }
+/* long titles set to wrap: up to --title-lines lines, then cut off with an ellipsis (Settings › Sidebar) */
+:root[data-titles="wrap"] .side-title { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--title-lines, 2); line-clamp: var(--title-lines, 2); line-height: 1.3; }
+:root[data-titles="wrap"] .side-item { align-items: flex-start; }
+:root[data-titles="wrap"] .side-item > .twist, :root[data-titles="wrap"] .side-item > .twist-gap, :root[data-titles="wrap"] .side-item > .side-icon { margin-top: 1px; }
+.set-titles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.set-lines { display: inline-flex; align-items: center; gap: var(--sp-4); }
 .side-title.roll { text-overflow: clip; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
 .side-title.roll .side-text { display: inline-block; will-change: transform; }
 .twist-gap { width: 16px; flex: none; }
@@ -1238,3 +1244,34 @@ a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--bl
 .sl-add { padding: 0 4px; margin-left: 4px; color: var(--muted); }
 .sl-del { padding: 2px; color: var(--muted); }
 @media (max-width: 700px) { .sl-text .sf-in { font-size: 16px; } }
+
+/* tech refs and !@@ embeds */
+.embed-raw { display: inline; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.9em; color: var(--muted, var(--text-2, inherit)); background: var(--bg-soft, rgba(127, 127, 127, 0.12)); border-radius: var(--r-sm, 4px); padding: 0 var(--sp-4, 4px); overflow-wrap: anywhere; }
+.tref { overflow-wrap: anywhere; white-space: pre-wrap; border-bottom: 1px dotted var(--muted, currentColor); }
+
+/* term groups */
+.tm-kind { min-height: 40px; max-width: 9.5em; }
+.tm-badge { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.6; white-space: nowrap; }
+.tm-badge.is-group { color: var(--accent-ink, var(--text)); border-color: var(--accent); }
+.tm-badge .icon-svg { width: 1em; height: 1em; display: inline-flex; }
+.tm-tree { margin: 0 0 4px 22px; font-size: var(--fs-sm); }
+.tm-tree > summary { cursor: pointer; color: var(--muted); min-height: 28px; display: flex; align-items: center; }
+.tm-tree-list { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--border); }
+.tm-tree-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); padding: 3px 0; }
+.tm-tree-list li > .tm-tree-list { flex-basis: 100%; margin-left: 4px; }
+.tm-members { display: grid; gap: var(--sp-6); }
+.tm-chips { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.tm-member { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.tm-member .icon { min-width: 28px; min-height: 28px; padding: 2px; }
+.tm-pick-list { display: flex; flex-direction: column; gap: 2px; }
+.tm-pick-item { display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-8); min-height: 36px; text-align: left; }
+.tm-pick-item.is-blocked { opacity: .55; }
+.tm-make-group, .tm-ungroup { justify-self: start; min-height: 36px; display: inline-flex; align-items: center; gap: var(--sp-6); }
+.tm-sugg { display: flex; flex-direction: column; gap: 2px; margin: -4px 0 6px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev, var(--bg)); }
+.tm-sugg[hidden] { display: none; }
+.tm-sugg-item { display: flex; align-items: center; justify-content: flex-start; min-height: 34px; text-align: left; border: 0; background: transparent; }
+.tm-sugg-item.active, .tm-pick-item:hover { background: var(--bg-hover); }
+.tm-def-prev { margin: 0 0 6px; color: var(--muted); font-size: var(--fs-sm); }
+.tm-def-prev:empty { display: none; }
+.tm-meta .ichip { vertical-align: baseline; }
+@media (max-width: 480px) { .tm-kind { max-width: none; flex: 1 1 100%; } .tm-tree { margin-left: 12px; } }

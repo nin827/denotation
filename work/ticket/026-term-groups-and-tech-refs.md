@@ -1,0 +1,26 @@
+# 026 Term groups, `@#` technical references, `!@@` embeds
+
+Status: open
+Raised: 2026-11-29
+
+Built with the defaults below (all five items), confirm or change. Known gaps: typing `!@@` doesn't open the page picker; pasted `!@@`/`@#` text isn't converted; level has a filter but no sort; typed `@Name` in definitions isn't converted (use the `@` picker).
+
+## Defaults taken
+
+1. **Groups are Terms.** A group is a Term with `members` (ids of Terms or other groups) and a `level` (0-9, default 0).
+   So a group has a colour, icon and description, can be referenced like any Term (`{{term:id}}`) and imported as a
+   choice. Membership is a graph (a Term or group may sit in several groups); a member that would create a loop is refused.
+   The older category / subcategory fields stay as they are.
+2. **What "level" does.** Only stored and shown (badge, sort, filter in the Terms panel). Nothing is computed from it yet.
+3. **`@#` = technical data.** First kind: `@#term.<Term name>.description` (also `.name`), stored as a token by term id,
+   rendered as the current value. Other `@#` kinds (column name / description, page properties) are reserved, not built.
+4. **Term descriptions** can contain `@`-Term mentions, shown as chips; a description never expands another description
+   (no recursion), so no loop is possible there.
+5. **`!@@` / `x!@@`** embed a page (`!@@page`) or blocks (`!@@page.alias`) read-only; `x!@@` does the same without a graph
+   edge. An embed already being shown higher up the same chain (self or loop) renders as its raw `!@@…` text.
+
+## Questions
+
+- Should groups instead be a separate kind (not Terms), e.g. without colour or without being usable as a chip?
+- What should the group level drive (ordering, which levels a picker shows, export depth)?
+- Which `@#` kinds next: `@#col.<Column>.description`? page properties?

@@ -77,6 +77,12 @@ export function applyPrefs(p) {
     if (name in t) root.style.setProperty(name, t[name]);
     else root.style.removeProperty(name);
   }
+  // sidebar titles: marquee or wrap (CSS reads data-titles / --title-lines); the sidebar re-measures on the event
+  if (root.dataset.titles !== p.longTitles || root.style.getPropertyValue("--title-lines") !== String(p.titleLines)) {
+    root.dataset.titles = p.longTitles;
+    root.style.setProperty("--title-lines", String(p.titleLines));
+    document.dispatchEvent(new Event("denotion:titles"));
+  }
   const { stack, mono } = fontSpec(p);
   root.style.setProperty("font-family", stack);
   if (mono) root.style.setProperty("--mono", mono);
@@ -315,6 +321,19 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
         {},
         h("h4", {}, "Accent"),
         swatches()
+      ),
+      h(
+        "section",
+        {},
+        h("h4", {}, "Sidebar"),
+        h("div", { class: "set-row set-titles" },
+          h("span", {}, "Long titles"),
+          h("div", { class: "seg", role: "group", "aria-label": "Long titles" },
+            h("button", { type: "button", "aria-pressed": String(cur.longTitles === "marquee"), title: "Scroll a long title sideways", onClick: () => set({ longTitles: "marquee" }) }, "Marquee"),
+            h("button", { type: "button", "aria-pressed": String(cur.longTitles === "wrap"), title: "Wrap a long title onto more lines", onClick: () => set({ longTitles: "wrap" }) }, "Wrap")),
+          cur.longTitles === "wrap" ? h("label", { class: "set-lines" }, "Up to ", h("select", { "aria-label": "Most lines", onChange: (e) => set({ titleLines: e.target.value }) },
+            [1, 2, 3, 4].map((n) => h("option", { value: String(n), selected: cur.titleLines === n }, String(n)))), cur.titleLines === 1 ? " line" : " lines") : null),
+        h("p", { class: "hint" }, cur.longTitles === "wrap" ? "Text beyond the last line is cut off with \u2026" : "A title too long for one line scrolls sideways (it stays still when reduced motion is on).")
       ),
       h(
         "section",
