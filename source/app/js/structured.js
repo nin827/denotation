@@ -324,7 +324,8 @@ function entryParts(e, def, c, { tokens, name }) {
   };
   const one = (rule, it) => (rule?.type === "term" && typeof it === "string"
     ? { text: termOut(it, rule), term: it }
-    : { text: tokens ? String(it ?? "").split(sep).join(`\\${sep}`) : String(it ?? ""), term: null });
+    // an unknown line (no def) is read back as one raw item, never split, so its separators are not escaped
+    : { text: tokens && def ? String(it ?? "").split(sep).join(`\\${sep}`) : String(it ?? ""), term: null });
   if (def?.fields) {
     const slots = def.fields.map((fid, i) => {
       const f = c.fields.find((x) => x.id === fid);

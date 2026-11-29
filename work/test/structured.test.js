@@ -206,3 +206,16 @@ test("Term items report their ids in summaries and previews; render defaults to 
   const view = blockView(v, bcfg);
   assert.deepEqual(view[0].fields.map((f) => [f.name, f.text, f.term]), [["X", "Login", null], ["Customer", "Ann", "t1"], ["Y", "3", null]]);
 });
+
+test("unknown lines keep separators unescaped: text -> value -> text is stable", async () => {
+  const { fromText, textOf } = await import("../../source/app/js/structured.js");
+  const cfg = { extra: true, lines: [{ id: "req", header: "Require" }] };
+  const src = "Target Ally/Self (Range 6.0D): A | B | C\nRequire: Cast 4.0s";
+  let v = fromText(src, cfg).value;
+  for (let i = 0; i < 3; i++) {
+    const t = textOf(v, cfg, { tokens: true });
+    assert.ok(!t.includes("\\|"), "no escape added on an unknown line");
+    v = fromText(t, cfg).value;
+  }
+  assert.deepEqual(v[0], { line: null, header: "Target Ally/Self (Range 6.0D)", items: ["A | B | C"] });
+});
