@@ -248,6 +248,10 @@ export function createLocalAdapter(storage = globalThis.localStorage, prefix = "
   return {
     name: "local",
     label: "this browser",
+    /** A browser copy that the folder / cloud adapter wraps (local and indexeddb). */
+    browserCache: true,
+    /** Raw record access for migrateBrowserCopy. */
+    records: storageRecords(storage, prefix),
     auth: null,
     async list(col, filter) {
       let keys;
@@ -336,22 +340,42 @@ export function recordKeys(storage = globalThis.localStorage, prefix = "denotion
 }
 
 /**
+ * Raw record access over a Storage (localStorage): list() -> [{ key, col, id }], get(key) -> stored string | null,
+ * set(key, next, prev) -> true when written, false when the value is no longer `prev` (written by someone else
+ * meanwhile). The IndexedDB adapter exposes the same shape as `records`.
+ */
+export function storageRecords(storage = globalThis.localStorage, prefix = "denotion") {
+  return {
+    list: () => recordKeys(storage, prefix),
+    get: (key) => storage.getItem(key),
+    set: (key, next, prev) => {
+      if (storage.getItem(key) !== prev) return false;
+      storage.setItem(key, next); // throws on quota: the old value is still there
+      return true;
+    }
+  };
+}
+
+/**
  * Encrypt (target "encrypted") or decrypt (target "plain") every browser record in place, one value at a time:
- * read -> transform -> write -> read back and verify (the original is put back if the check fails). Values already
- * in the target form are verified and skipped, so an interrupted run simply runs again. The caller keeps the
- * job marker (settings.browser "encrypting" / "decrypting") until this resolves.
+ * read -> transform -> write (only if the value is still the one read) -> read back and verify (the original is put
+ * back if the check fails). Values already in the target form are verified and skipped, so an interrupted run simply
+ * runs again; a value another save changed meanwhile is skipped too (that save already wrote the target form).
+ * `records`: raw access to the browser copy (storageRecords shape, e.g. the IndexedDB adapter's `records`); default:
+ * `storage`. The caller keeps the job marker (settings.browser "encrypting" / "decrypting") until this resolves.
  * -> { changed, skipped, failed: [{ key, error }] }   Throws on storage errors (e.g. quota); nothing is lost.
  */
-export async function migrateBrowserCopy({ storage = globalThis.localStorage, prefix = "denotion", keyring, target, onProgress, signal } = {}) {
+export async function migrateBrowserCopy({ storage = globalThis.localStorage, prefix = "denotion", records = null, keyring, target, onProgress, signal } = {}) {
   const dek = keyring?.key;
   if (!dek) throw Object.assign(new Error("Unlock the app first."), { code: "locked" });
   const kid = keyring.kid;
-  const list = recordKeys(storage, prefix);
+  const rec = records ?? storageRecords(storage, prefix);
+  const list = await rec.list();
   const result = { changed: 0, skipped: 0, failed: [] };
   let done = 0;
   for (const { key, col, id } of list) {
     if (signal?.aborted) throw Object.assign(new Error("Stopped."), { code: "aborted" });
-    const raw = storage.getItem(key);
+    const raw = await rec.get(key);
     onProgress?.({ done: done++, total: list.length });
     if (raw == null) continue;
     let v;
@@ -374,10 +398,13 @@ export async function migrateBrowserCopy({ storage = globalThis.localStorage, pr
       continue;
     }
     const next = target === "encrypted" ? JSON.stringify(await encryptText(dek, kid, col, id, plainText)) : plainText;
-    storage.setItem(key, next); // throws on quota: the old value is still there
+    if (!(await rec.set(key, next, raw))) {
+      result.skipped++; // changed meanwhile by a normal save, which already used the target form
+      continue;
+    }
     let ok = false;
     try {
-      const back = storage.getItem(key);
+      const back = await rec.get(key);
       const pv = JSON.parse(back);
       const text = isEnvelope(pv) ? await decryptText(dek, col, id, pv) : back;
       ok = text === plainText && isEnvelope(pv) === (target === "encrypted");
@@ -385,7 +412,7 @@ export async function migrateBrowserCopy({ storage = globalThis.localStorage, pr
       ok = false;
     }
     if (!ok) {
-      storage.setItem(key, raw);
+      await rec.set(key, raw, next); // put back, unless something newer is there already
       throw new Error(`Couldn't verify ${key} after writing it; it was put back.`);
     }
     result.changed++;

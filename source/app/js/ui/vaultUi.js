@@ -661,6 +661,24 @@ export function createVaultUi(ctx) {
     });
     load();
   };
+  // ---------- "Change folder…" (a folder on this computer) ----------
+  /** Pick another folder for a local folder location; same role, mode and interval, nothing in the old folder is touched. */
+  const changeLocalFolder = (loc) => run("Change folder", async () => {
+    let handle;
+    try {
+      handle = await globalThis.showDirectoryPicker({ id: "denotation-data", mode: "readwrite" });
+    } catch (e) {
+      if (aborted(e)) return;
+      throw e;
+    }
+    await ctx.flush();
+    const r = await store.changeLocation(loc.id, handle);
+    const now = st().locations.find((l) => l.id === loc.id);
+    if (r.unchanged) toast(`Already syncing with "${handle.name}".`);
+    else if (r.needsPermission) toast(`Changed to "${handle.name}". Press Reconnect to allow access and start syncing.`);
+    else if (now?.state === "error") toast(`Changed to "${handle.name}", but syncing failed: ${now.error}`, "error");
+    else toast(`Now syncing with "${handle.name}".`);
+  });
   // ---------- "Change folder…" (Google Drive) ----------
   /** Switch the location to the picked folder; a sign-in made for this change is deleted again if switching fails. */
   const applyFolderChange = async (change, handle, ownToken) => {
@@ -838,6 +856,7 @@ export function createVaultUi(ctx) {
         !isMain ? btn("Make main", "folder-sync", () => makeMain(loc)) : null,
         !isMain && !needs ? btn("Restore from this backup…", "rotate-ccw", () => restoreFrom(loc)) : null,
         loc.type === "gdrive" ? btn("Change folder…", "folder-pen", () => changeFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
+        !CLOUD[loc.type] && folderSupported() ? btn("Change folder…", "folder-pen", () => changeLocalFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
         btn("Remove", "unplug", () => removeLoc(loc))
       )
     );

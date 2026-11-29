@@ -1339,3 +1339,28 @@ test("adding the same cloud folder twice is refused even under another name", as
   assert.equal(fs.status().locations.length, 2);
   await fs.disconnect();
 });
+
+test("change folder (local): a main moves to another folder in place; merges both ways; the old folder is untouched", async () => {
+  const cache = createMemoryAdapter();
+  await cache.set("pages", "a", page("a", "A local", 100));
+  const dirA = fakeDir("A");
+  const fs = createFolderAdapter(cache, { debounceMs: 5 });
+  const added = await fs.addLocation(dirA, { role: "main" });
+  assert.equal(JSON.parse(dirA.read("pages/a.json")).title, "A local");
+  const before = dirA.read("pages/a.json");
+  const dirB = fakeDir("B");
+  dirB.put("pages/r.json", json(page("r", "Remote only", 50)));
+  dirB.put("pages/a.json", json(page("a", "A old in B", 10)));
+  const r = await fs.changeLocation(added.id, dirB);
+  assert.ok(r.counts, "the first sync ran");
+  const [loc] = fs.status().locations;
+  assert.equal(loc.id, added.id);
+  assert.equal(loc.role, "main");
+  assert.equal(loc.name, "B");
+  assert.equal((await cache.get("pages", "r")).title, "Remote only");
+  assert.equal((await cache.get("pages", "a")).title, "A local");
+  assert.equal(JSON.parse(dirB.read("pages/a.json")).title, "A local");
+  assert.equal(dirA.read("pages/a.json"), before, "old folder untouched");
+  assert.equal(dirA.read("pages/r.json"), undefined);
+  assert.deepEqual(await fs.changeLocation(added.id, dirB), { id: added.id, unchanged: true });
+});

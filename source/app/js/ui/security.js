@@ -36,7 +36,7 @@ import {
   pinThrottle
 } from "../lock.js";
 
-const DB_NAME = "denotation";
+const DB_NAMES = ["denotation", "denotation-data"]; // handles + tokens; the browser copy (adapters/indexeddb.js)
 export const HONEST = "The PIN hides the app on this device and encrypts its cloud sign-ins. On its own it doesn't encrypt your pages (see Encryption below).";
 export const ENC_HONEST = "Files are encrypted with a key unlocked by your PIN. A 4\u20136 digit PIN can be guessed by someone who has a copy of the files; keep the files private. If you forget the PIN and lose the recovery key, encrypted data can't be recovered.";
 
@@ -51,7 +51,7 @@ export function failMessage(r) {
 }
 
 // ---------- reset ----------
-function deleteDb() {
+function deleteDb(name) {
   return new Promise((resolve) => {
     let done = false;
     const fin = () => {
@@ -63,7 +63,7 @@ function deleteDb() {
     setTimeout(fin, 4000);
     try {
       if (!globalThis.indexedDB) return fin();
-      const req = indexedDB.deleteDatabase(DB_NAME);
+      const req = indexedDB.deleteDatabase(name);
       req.onsuccess = fin;
       req.onerror = fin;
       req.onblocked = () => setTimeout(fin, 1500); // another tab holds it open: the delete finishes when it closes
@@ -79,7 +79,7 @@ async function wipe() {
   } catch {
     // blocked storage
   }
-  await deleteDb();
+  await Promise.all(DB_NAMES.map(deleteDb));
 }
 /** Deletes everything Denotation keeps in this browser, then reloads. `prepare` stops pending saves first. */
 export async function resetBrowser({ prepare } = {}) {
@@ -588,15 +588,21 @@ export async function setBrowserEncryption(on, ctx) {
   if (!pin) return false;
   if (on && !(await ensureKey(keyring, pin))) return false;
   keyring.saveSettings({ browser: on ? "encrypting" : "decrypting" });
-  return runBrowserJob(keyring, { ui: progressDialog(on ? "Encrypting the browser copy" : "Decrypting the browser copy") });
+  const records = (ctx.store?.cache ?? ctx.store)?.records ?? null;
+  return runBrowserJob(keyring, { records, ui: progressDialog(on ? "Encrypting the browser copy" : "Decrypting the browser copy") });
 }
-/** Run (or resume) the browser-copy migration the settings ask for. */
-export async function runBrowserJob(keyring, { ui = null } = {}) {
+/** Run (or resume) the browser-copy migration the settings ask for. records: the store's raw records (local / indexeddb adapter `records`). */
+export async function runBrowserJob(keyring, { ui = null, records = null } = {}) {
   const state = keyring.settings().browser;
   if (state !== "encrypting" && state !== "decrypting") return true;
   const target = state === "encrypting" ? "encrypted" : "plain";
+  if (!records) {
+    // No browser copy open (e.g. its database couldn't be opened): keep the job marker so it resumes later.
+    ui?.done("The browser copy isn't open right now; this continues the next time it is.");
+    return false;
+  }
   try {
-    const r = await migrateBrowserCopy({ keyring, target, onProgress: (p) => ui?.update(`${p.done} of ${p.total} records\u2026`) });
+    const r = await migrateBrowserCopy({ keyring, target, records, onProgress: (p) => ui?.update(`${p.done} of ${p.total} records\u2026`) });
     keyring.saveSettings({ browser: target === "encrypted" ? "on" : "off" });
     if (target === "plain" && !keyring.settings().files) {
       keyring.removeFile();

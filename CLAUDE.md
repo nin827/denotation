@@ -119,7 +119,7 @@ Full details in `README_TECHNICAL.md`. In short:
    `CACHE_VERSION`, stale-while-revalidate for same-origin GETs, never cache cross-origin, delete old caches on
    activate). "Update available · Reload" toast. Install button in Settings (`beforeinstallprompt`; iOS shows
    "Share → Add to Home Screen"). Call `navigator.storage.persist()`.
-2. **Local storage upgrade.** `js/adapters/indexeddb.js` (same interface) as the working cache, with a one-time
+2. **Local storage upgrade (done).** `js/adapters/indexeddb.js` (same interface) as the working cache, with a one-time
    migration from localStorage. (Folder locations, main + backups, auto/manual sync and tombstones are done.)
 3. **Google Drive sync (built, untested against the real service; see ticket 020).** Hand-written OAuth token flow (no GIS script), scopes `drive.file` (default), `drive.appdata` (hidden folder) or `drive` ("full access", sees existing files, confined in code to the workspace folder), Web OAuth
    client with the Pages origin. Tokens last ~1 h with no refresh token, so re-authorise quietly. Check whether the scope

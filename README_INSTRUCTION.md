@@ -522,7 +522,7 @@ The first one creates a database called **Feedback** in your repository, with th
 
 ### Where it lives
 
-Denotation has no server. In a normal browser, everything is stored in that browser's **localStorage**, for the exact address you opened. The sidebar footer says **Storage: this browser**.
+Denotation has no server. In a normal browser, everything is stored in that browser's own database (**IndexedDB**), for the exact address you opened. The sidebar footer says **Storage: this browser**. After updating from an older version, your data moves there from the old localStorage by itself on the next start (close other Denotation tabs first); if the move can't finish, the app keeps using the old storage and shows a note.
 
 - It stays after you close the tab or restart your computer.
 - It is **not** shared between browsers, devices, profiles, or between `localhost` and `127.0.0.1`.
@@ -534,7 +534,7 @@ Changes are saved automatically a moment after you stop typing. When you move to
 
 ### Storage limits
 
-Browsers usually allow around **5 MB** of localStorage per site. Text takes very little room. Images take a lot, because they are stored inside your pages (Denotation shrinks them first, but a few dozen photos can still fill it). If saving fails you will see an error message. Free up space by deleting big images or old pages, emptying the trash, and exporting a backup first.
+IndexedDB can hold far more than the old 5 MB localStorage limit (usually hundreds of MB or more, depending on free disk space), and the app asks the browser to keep it. Images still take the most room, because they are stored inside your pages. If saving ever fails you will see an error message; export a backup, then delete big images or old pages and empty the trash.
 
 ### Export and import (backups)
 
@@ -604,7 +604,7 @@ Other browsers (Firefox, Safari, phones) can't use folders. Use Google Drive, On
 - **Full access (existing files):** the same folder in My Drive, but Denotation also sees files that were already there (added by hand, by Drive for desktop or by another device). Google asks for access to your whole Drive, but Denotation only ever reads, writes or trashes files inside that workspace folder, and skips Google Docs and shortcuts. The site's Google project must list the `drive` scope; while it is in testing, your account must be one of its test users.
 - **Hidden app folder:** not visible in Drive. Denotation only sees the files it creates.
 
-Press **Sign in…** and allow access in the window that opens. With **Full access (existing files)** you don't type a folder name: after you sign in, a folder browser opens on My Drive. Click a folder to open it, use the path at the top to go back up, and press **Use this folder**; Denotation's files (denotation.json, pages/, rows/ …) go inside it. Nested folders work (for example Work › Notes › folder_a); My Drive itself can't be the workspace folder. **New folder…** creates one inside the folder you're viewing, and **Cancel** adds nothing and forgets the sign-in. Pick the same folder on every device. Denotation remembers the folder itself, not its name, so renaming or moving it keeps sync working. If the folder is deleted or trashed, the location shows an error: remove it and add it again. Only My Drive can be browsed, not *Shared with me* or shared drives. **Change folder…** on a Google Drive location points it at another folder and keeps it as the main or backup with the same sync settings, so you don't need to remove and re-add it. A *Folder in My Drive* or *Hidden app folder* location first switches to full access (Google asks for access to your whole Drive; Denotation still only touches the folder you choose). A main merges with the new folder the way a newly added main does (nothing in this browser is deleted because the new folder lacks it); a backup gets a full copy. Nothing in the old folder is moved or deleted. If pop-ups are blocked, you can sign in in the same tab; the page reloads and adds the location.
+Press **Sign in…** and allow access in the window that opens. With **Full access (existing files)** you don't type a folder name: after you sign in, a folder browser opens on My Drive. Click a folder to open it, use the path at the top to go back up, and press **Use this folder**; Denotation's files (denotation.json, pages/, rows/ …) go inside it. Nested folders work (for example Work › Notes › folder_a); My Drive itself can't be the workspace folder. **New folder…** creates one inside the folder you're viewing, and **Cancel** adds nothing and forgets the sign-in. Pick the same folder on every device. Denotation remembers the folder itself, not its name, so renaming or moving it keeps sync working. If the folder is deleted or trashed, the location shows an error: remove it and add it again. Only My Drive can be browsed, not *Shared with me* or shared drives. **Change folder…** on a Google Drive location points it at another folder and keeps it as the main or backup with the same sync settings, so you don't need to remove and re-add it. A *Folder in My Drive* or *Hidden app folder* location first switches to full access (Google asks for access to your whole Drive; Denotation still only touches the folder you choose). A main merges with the new folder the way a newly added main does (nothing in this browser is deleted because the new folder lacks it); a backup gets a full copy. Nothing in the old folder is moved or deleted. Folders on this computer have **Change folder…** too (Chrome or Edge): pick another folder and the location keeps its role and sync settings, merging the same way. If pop-ups are blocked, you can sign in in the same tab; the page reloads and adds the location.
 
 Google sign-ins last about an hour and OneDrive sign-ins about a day. When one runs out, the location shows **Signed out**: press **Sign in…** to resume; your edits stay in this browser meanwhile. Encryption, Pull / Push, auto sync and restoring from a backup work as they do for folders. Items over 4 MB stay in this browser only (a warning says so). If the menu says **Not configured**, the site owner hasn't added a client ID yet.
 
@@ -746,7 +746,7 @@ Make sure Python 3 is installed (`python3 --version`). If port 8080 is in use, s
 - Check the sidebar footer. If it says changes last only until you close the page, your browser is blocking storage.
 
 **A message says it could not save, or things stop saving.**
-Browser storage is probably full (around 5 MB). Export a backup, then delete large images, old pages and trashed items.
+Browser storage is probably full (very rare with IndexedDB; with the older localStorage fallback it is around 5 MB). Export a backup, then delete large images, old pages and trashed items.
 
 **An image won't show.**
 Pictures linked from other websites are sometimes blocked, especially inside Claude artifacts. Use **Upload image** to embed the file itself.

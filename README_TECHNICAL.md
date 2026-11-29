@@ -178,7 +178,7 @@ source/app/
     app.js              entry: boot, hash routing (#page-<id>), global shortcuts
     config.js           storage adapter choice
     store.js            picks and loads a storage adapter
-    adapters/           local (localStorage), memory, folder (File System Access, wraps local), artifact-db, firebase (stub)
+    adapters/           indexeddb (default browser copy), local (localStorage fallback), memory, folder (File System Access, wraps local), artifact-db, firebase (stub)
     zip.js              in-house ZIP read/write (deflate via CompressionStream)
     vault.js            workspace <-> file map: Denotation JSON and vanilla Markdown          (pure)
     workspace.js        all data operations (pages, rows, trash, duplicate, tickets, CSV, export/import)
@@ -235,6 +235,7 @@ All storage goes through `js/store.js`. Each adapter has the same small interfac
   `workspace.js` uses it via `createRows` / `saveRows` (one change notification per batch; `createdAt` strictly increasing).
 - Collections: `pages` and `rows`. Every record carries `updatedAt` or `createdAt`.
 - Keep each record under ~250 KB. Images are embedded as data URLs and shrunk to about 150 KB.
+- **Browser copy.** `store.js` 'auto' uses `adapters/indexeddb.js` (database `denotation-data`, store `records`, key `<collection>:<id>`, value = the same string local.js stores: plain JSON or an encrypted envelope; store `meta` holds the migration marker). It falls back to `adapters/local.js` (localStorage, ~5 MB) when IndexedDB is missing or fails before migration; after migration (`localStorage["denotion:idb-migrated"]`) an IndexedDB failure runs on memory with a note, never on the empty localStorage. Both adapters expose `browserCache: true` (the folder/cloud adapter wraps them) and `records` (`list/get/set(key, next, prev)`, used by `migrateBrowserCopy` for browser-copy encryption). One-time migration (`migrateFromLocalStorage`, under `navigator.locks`): one transaction checks the marker, clears, copies, reads back and compares, then writes the marker; only then are localStorage record keys removed, each only if unchanged. Later leftovers: missing ones copied in, identical ones removed, different ones kept in both (IndexedDB wins). Writes are announced on BroadcastChannel `denotation-records`; reads compare stored strings. `setMany` is one transaction; quota errors carry `code: "quota"`. Reset deletes the IndexedDB databases `denotation` (handles, tokens) and `denotation-data`. Known cost: `list("rows", {dbId})` reads every row (no dbId index yet).
 - Preferences live in `localStorage["denotion:prefs"]`.
 - **Lock:** `js/lock.js` (pure; PBKDF2-SHA256, 600k iterations, 16-byte salt, constant-time compare) stores
   `denotion:pin` `{ v, length, salt, iterations, hash }`, `denotion:lock-idle` (minutes) in localStorage. `app.js main()` first finishes a pending reset

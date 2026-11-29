@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- This browser's copy of the workspace now lives in IndexedDB instead of localStorage, so large workspaces (tens of MB) fit; existing data moves over by itself on the next start.
+- Folders on this computer get **Change folder…** in Storage, like Google Drive locations.
+
 ## 0.2 (2026-11-29)
 
 - The repository's constants / statuses / terms dialog is now titled **Reference**, with tabs **Constant**, **Status** and **Term**.

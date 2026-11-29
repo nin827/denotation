@@ -211,7 +211,7 @@ async function main() {
   } catch (e) {
     return showFatal(e);
   }
-  if ((folderSupported() || cloudConfigured()) && store.name === "local") store = createFolderAdapter(store, { keyring });
+  if ((folderSupported() || cloudConfigured()) && store.browserCache) store = createFolderAdapter(store, { keyring });
   if (store.auth) {
     store.auth.onChange((u) => u ? start(u) : showLogin());
   } else {
@@ -314,11 +314,13 @@ async function start(u) {
   }
   await route();
   vaultUi.init().catch((e) => toast(`Folder sync: ${e.message}`, "error"));
-  runBrowserJob(keyring);
+  runBrowserJob(keyring, { records: browserRecords() });
 }
+/** Raw records of the browser copy (local or IndexedDB adapter, also under the folder adapter) for the encryption job. */
+const browserRecords = () => (store?.cache ?? store)?.records ?? null;
 /** After an unlock: finish an interrupted browser-copy job and retry storage that waited for a key. */
 function afterKeyReady() {
-  if (keyring.unlocked()) runBrowserJob(keyring);
+  if (keyring.unlocked()) runBrowserJob(keyring, { records: browserRecords() });
   store?.retryLocked?.().catch(() => {}); // locations that waited for the data key or the sign-in tokens
   store?.checkNow?.().catch(() => {});
 }
