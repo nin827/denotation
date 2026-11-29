@@ -1117,3 +1117,17 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 .col-desc { color: var(--muted); font-size: var(--fs-sm); margin-top: 2px; }
 .col-desc a, .col-desc-full a { color: var(--accent-ink); }
 .col-desc-full { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* JSON editor with syntax colours (ui/jsonCode.js): the coloured text sits behind a transparent textarea */
+.jc { position: relative; border: 1px solid var(--border-ctl); border-radius: var(--radius); background: var(--bg); }
+.jc-hl, .jc-input { margin: 0; padding: 8px 10px; border: 0; font: 13px/1.5 var(--mono); letter-spacing: 0; tab-size: 2; white-space: pre; overflow: auto; box-sizing: border-box; width: 100%; }
+.jc-hl { position: absolute; inset: 0; pointer-events: none; color: var(--text); overflow: hidden; }
+.jc-input { position: relative; display: block; background: transparent !important; color: transparent !important; caret-color: var(--text); resize: vertical; outline-offset: 0; }
+.jc-input::selection { background: var(--accent-soft); color: transparent; }
+.jc-key { color: var(--c-blue); }
+.jc-str { color: var(--c-green); }
+.jc-num { color: var(--c-orange); }
+.jc-lit { color: var(--c-purple); }
+.jc-punct { color: var(--muted); }
+.jc-err { color: var(--danger); text-decoration: underline wavy; }
+@media (max-width: 700px) { .jc-hl, .jc-input { font-size: 16px; } }

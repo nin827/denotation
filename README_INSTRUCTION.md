@@ -368,6 +368,8 @@ The type is shown in small print on each header. Changing the type or deleting t
 
 Every column can have a **Description** (in the column editor, up to 500 characters) that explains what goes in it. It supports basic Markdown: `**bold**`, `*italic*`, `` `code` `` and `[links](https://…)`. A column with a description shows an info button in its header (click it to read the full text, links included), and the text appears under the property name on row pages. In **Edit columns as JSON** it is the `description` field.
 
+JSON text is edited in a code-style editor: keys, strings, numbers and `true`/`false`/`null` are coloured, **Tab** indents (Shift+Tab un-indents; press Escape then Tab to leave the field) and **Format** pretty-prints. The same editor is used for the raw tab of a Custom (JSON) cell.
+
 Typed values are checked: a number column will not accept "abc", and a select column only accepts its listed options. Formulas can use rollups, `[Relation]` gives the related titles as a list, and `LOOKUP([Relation], "Column")` gives that column's values from the related rows (e.g. `SUM(LOOKUP([Items], "Price"))`; `#REF!` if the column does not exist). In CSV export, relations become titles and importing matches titles; rollups are never imported.
 
 ### Views

@@ -1,0 +1,40 @@
+// Highlighted JSON editor: Edit columns as JSON shows coloured tokens, Tab indents, Format pretty-prints (Playwright, dev-only).
+// usage: PORT=8090 node work/test/e2e/jsoncode.cjs
+const { chromium } = require("playwright");
+const { spawn } = require("child_process");
+const path = require("path");
+const root = path.resolve(__dirname, "../../..");
+const PORT = Number(process.env.PORT) || 8099;
+const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+(async () => {
+  await new Promise((r) => setTimeout(r, 700));
+  const browser = await chromium.launch();
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  const fails = [];
+  page.on("pageerror", (e) => fails.push(`pageerror: ${e.message}`));
+  await page.goto(`http://127.0.0.1:${PORT}/source/app/index.html`);
+  await page.waitForSelector(".side-item");
+  await page.locator(".side-item", { hasText: "Column type demo" }).first().click();
+  await page.waitForSelector(".db-table");
+  await page.locator(".db-table th.col-head").first().click({ button: "right" });
+  await page.locator(".menu-item", { hasText: "Edit columns as JSON" }).click();
+  await page.waitForSelector(".jc .jc-key");
+  if ((await page.locator(".jc-key").count()) < 3 || !(await page.locator(".jc-str").count())) fails.push("tokens are not coloured");
+  const colour = await page.locator(".jc-key").first().evaluate((el) => getComputedStyle(el).color);
+  const plain = await page.locator(".jc-punct").first().evaluate((el) => getComputedStyle(el).color);
+  if (colour === plain) fails.push("key and punctuation share a colour");
+  const ta = page.locator(".jc textarea");
+  await ta.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Tab");
+  if (!(await ta.inputValue()).endsWith("  ")) fails.push("Tab did not indent");
+  await ta.fill('{"columns":[{"name":"A","type":"text"}]}');
+  await page.waitForTimeout(400);
+  await page.locator(".je-tools button", { hasText: "Format" }).click();
+  if (!(await ta.inputValue()).includes('\n  "columns": [')) fails.push("Format did not pretty-print");
+  if ((await page.locator(".jc-hl").innerText()).replace(/\s+$/, "") !== (await ta.inputValue()).replace(/\s+$/, "")) fails.push("highlight text out of sync with the textarea");
+  console.log(fails.length ? `FAIL jsoncode e2e\n  ${fails.join("\n  ")}` : "jsoncode e2e OK");
+  await browser.close();
+  server.kill();
+  process.exit(fails.length ? 1 : 0);
+})().catch((e) => { console.error(e); server.kill(); process.exit(1); });

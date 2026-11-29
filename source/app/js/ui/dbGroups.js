@@ -1,4 +1,5 @@
 // Column groups UI (ticket 011) and "Edit columns as JSON" (ticket 010). Logic lives in ../columns.js.
+import { codeArea } from "./jsonCode.js";
 import {
   makeGroup, addToGroup, removeFromGroup, ungroup, renameGroup, collapsedSet, groupIndex, cleanGroups,
   columnsToJson, parseColumnsJson, columnsDiff
@@ -122,6 +123,7 @@ export function openGroupDialog(a, { group = null, preselect = [], parentId = nu
 /** "Edit columns as JSON": the whole column setup, validated on save; ids are kept so row values survive. */
 export function openColumnsJson({ columns, groups, onSave }) {
   const area = h("textarea", { class: "je-raw cols-json", rows: 18, spellcheck: false, "aria-label": "Columns as JSON", value: columnsToJson(columns, groups) });
+  const codeBox = codeArea(area);
   const status = h("p", { class: "je-raw-err", role: "status" });
   const check = () => {
     const r = parseColumnsJson(area.value);
@@ -140,7 +142,10 @@ export function openColumnsJson({ columns, groups, onSave }) {
       "div",
       { class: "cols-json-box" },
       h("p", { class: "hint" }, "Each column: id (keep it so values survive), name, type, and config, typeText (json columns) or display. Groups: id, label, colIds, parentId (two levels at most)."),
-      area,
+      codeBox,
+      h("div", { class: "je-tools" }, h("button", { type: "button", title: "Pretty-print the JSON", onClick: () => {
+        if (!codeBox.format()) status.replaceChildren(h("span", { class: "je-flag" }, ico("triangle-exclamation-point"), " Fix the JSON first, then format it."));
+      } }, ico("braces"), " Format")),
       status
     ),
     actions: [{ label: "Cancel" }, { label: "Save", class: "primary", run: async () => {
