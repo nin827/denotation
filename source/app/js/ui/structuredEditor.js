@@ -2,6 +2,8 @@
 // dialog that edits one cell with live checking, header buttons and a Term picker. app.js tells this file where Terms live
 // through setStructuredEnv (a repository's terms are found from the database's id).
 import { h } from "./dom.js";
+import { groupTerms } from "../terms.js";
+import { openMenu } from "./popover.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { chipKindPlugin } from "./inlineChips.js";
@@ -38,10 +40,40 @@ const num = (v) => {
   return Number.isFinite(n) ? n : undefined;
 };
 const itemField = (label, ...kids) => h("label", { class: "st-field" }, label, ...kids);
+/** Menu items to import Terms as choices: everything, a group by name, a group's terms, or single terms. */
+function termImportItems(terms, add) {
+  const texts = (list) => list.map((t) => t.text);
+  const groupMenu = (label, list) => ({
+    label: `${label} (${list.length})`,
+    items: [
+      { label: `Add "${label}" as one choice`, onSelect: () => add([label]) },
+      { label: `Add its ${list.length} terms`, onSelect: () => add(texts(list)) },
+      { separator: true },
+      ...list.map((t) => ({ label: t.text, onSelect: () => add([t.text]) }))
+    ]
+  });
+  const out = [{ label: `All terms (${terms.length})`, onSelect: () => add(texts(terms)) }, { separator: true }];
+  for (const g of groupTerms(terms)) {
+    const all = g.subs.flatMap((x) => x.items.map((i) => i.term));
+    const name = g.category || "Uncategorised";
+    const subs = g.subs.filter((x) => x.sub);
+    if (!subs.length) {
+      out.push(groupMenu(name, all));
+      continue;
+    }
+    out.push({ label: `${name} (${all.length})`, items: [
+      { label: `Add "${name}" as one choice`, onSelect: () => add([name]) },
+      { label: `Add all its ${all.length} terms`, onSelect: () => add(texts(all)) },
+      { separator: true },
+      ...g.subs.map((x) => groupMenu(x.sub || "No subcategory", x.items.map((i) => i.term)))
+    ] });
+  }
+  return out;
+}
 /** The extra controls an item rule needs (range, choices, Term category), as an array of nodes. `item` is edited in place. */
-function itemExtras(item) {
+function itemExtras(item, dbId) {
   if (item.type === "number" || item.type === "int") {
-    return [h("div", { class: "ex-row" },
+    return [h("div", { class: "st-2" },
       itemField("Smallest", h("input", { type: "number", value: item.min ?? "", onInput: (e) => {
         item.min = num(e.target.value);
       } })),
@@ -50,9 +82,17 @@ function itemExtras(item) {
       } })))];
   }
   if (item.type === "choice") {
-    return [itemField("Choices (one per line)", h("textarea", { rows: 3, value: (item.options ?? []).join("\n"), onInput: (e) => {
+    const box = h("textarea", { rows: 3, value: (item.options ?? []).join("\n"), onInput: (e) => {
       item.options = e.target.value.split("\n").map((x) => x.trim()).filter(Boolean);
-    } }))];
+    } });
+    const add = (texts) => {
+      const have = new Set((item.options ?? []).map((x) => x.toLowerCase()));
+      item.options = [...(item.options ?? []), ...texts.filter((t) => t && !have.has(t.toLowerCase()) && have.add(t.toLowerCase()))];
+      box.value = item.options.join("\n");
+    };
+    const terms = env.terms(dbId) ?? [];
+    const importBtn = terms.length ? h("button", { type: "button", class: "st-import", title: "Add Terms, or whole Term groups, as choices", onClick: () => openMenu(importBtn, termImportItems(terms, add), { width: 260 }) }, ico("book-a"), " Import Terms\u2026") : null;
+    return [h("div", { class: "st-field" }, h("div", { class: "st-field-head" }, h("span", {}, "Choices (one per line)"), importBtn), box)];
   }
   if (item.type === "term") {
     return [itemField("Term category (optional)", h("input", { type: "text", maxlength: 40, value: item.category ?? "", placeholder: "Any category", onInput: (e) => {
@@ -62,14 +102,14 @@ function itemExtras(item) {
   return [];
 }
 /** Controls for `cfg` (the column's config, edited in place) as an array of nodes; `redraw()` rebuilds them after structural changes. */
-export function structuredConfigUi(cfg, redraw) {
+export function structuredConfigUi(cfg, redraw, dbId = null) {
   if (!Array.isArray(cfg.lines)) cfg.lines = [];
   const field = (label, ...kids) => h("label", { class: "st-field" }, label, ...kids);
   const check = (label, get, set) => h("label", { class: "set-check" }, h("input", { type: "checkbox", checked: !!get(), onChange: (e) => set(e.target.checked) }), ` ${label}`);
   const lineBox = (l, i) => {
     l.item ??= { type: "text" };
     const item = l.item;
-    const extras = itemExtras(item);
+    const extras = itemExtras(item, dbId);
     const move = (d) => {
       const j = i + d;
       if (j < 0 || j >= cfg.lines.length) return;
@@ -78,36 +118,36 @@ export function structuredConfigUi(cfg, redraw) {
     };
     return h("fieldset", { class: "st-line" },
       h("legend", {}, `Line ${i + 1}`),
-      h("div", { class: "st-line-tools" },
-        h("button", { type: "button", class: "icon", title: "Move up", "aria-label": "Move line up", disabled: i === 0, onClick: () => move(-1) }, ico("arrow-up")),
-        h("button", { type: "button", class: "icon", title: "Move down", "aria-label": "Move line down", disabled: i === cfg.lines.length - 1, onClick: () => move(1) }, ico("arrow-down")),
-        h("button", { type: "button", class: "icon", title: "Remove this line", "aria-label": "Remove line", onClick: () => {
-          cfg.lines.splice(i, 1);
-          redraw();
-        } }, ico("trash"))),
-      field("Header (the line always starts with it, then a colon)", h("input", { type: "text", maxlength: 40, value: l.header ?? "", placeholder: "Thing", onInput: (e) => {
-        l.header = e.target.value;
-      } })),
-      h("div", { class: "ex-row" },
-        field("The header ends with", h("input", { type: "text", list: "st-hends", maxlength: 3, size: 4, value: l.hsep ?? ":", "aria-label": "Character after the header", onInput: (e) => {
+      h("div", { class: "st-head-row" },
+        field("Header", h("input", { type: "text", maxlength: 40, value: l.header ?? "", placeholder: "Thing", onInput: (e) => {
+          l.header = e.target.value;
+        } })),
+        field("Ends with", h("input", { type: "text", class: "st-hend", list: "st-hends", maxlength: 3, size: 3, value: l.hsep ?? ":", "aria-label": "Character after the header", onInput: (e) => {
           l.hsep = e.target.value;
-        } }), h("datalist", { id: "st-hends" }, HEADER_ENDS.map((x) => h("option", { value: x }))))),
-      h("div", { class: "ex-row" },
-        check("Required", () => l.required, (v) => {
-          l.required = v;
-        }),
-        check("May appear on several lines", () => l.repeat, (v) => {
-          l.repeat = v;
-        })),
-      h("div", { class: "ex-row" },
-        field("Items are separated by", h("select", { onChange: (e) => {
+        } }), h("datalist", { id: "st-hends" }, HEADER_ENDS.map((x) => h("option", { value: x })))),
+        h("div", { class: "st-line-tools" },
+          h("button", { type: "button", class: "icon", title: "Move up", "aria-label": "Move line up", disabled: i === 0, onClick: () => move(-1) }, ico("arrow-up")),
+          h("button", { type: "button", class: "icon", title: "Move down", "aria-label": "Move line down", disabled: i === cfg.lines.length - 1, onClick: () => move(1) }, ico("arrow-down")),
+          h("button", { type: "button", class: "icon", title: "Remove this line", "aria-label": "Remove line", onClick: () => {
+            cfg.lines.splice(i, 1);
+            redraw();
+          } }, ico("trash")))),
+      h("div", { class: "st-2" },
+        field("Separator", h("select", { onChange: (e) => {
           l.sep = e.target.value;
           redraw();
         } }, SEPARATORS.map((s) => h("option", { value: s.id, selected: (l.sep ?? "|") === s.id }, s.label)))),
-        field((l.fields ?? []).length ? "Each (Extend) item is" : "Each item is", h("select", { onChange: (e) => {
+        field((l.fields ?? []).length ? "(Extend) contents" : "Contents", h("select", { onChange: (e) => {
           l.item = { type: e.target.value };
           redraw();
-        } }, ITEM_TYPES.map((t) => h("option", { value: t.id, selected: item.type === t.id }, t.label))))),
+        } }, ITEM_TYPES.map((t) => h("option", { value: t.id, selected: item.type === t.id }, t.label)))),
+        field("Fewest items", h("input", { type: "number", min: 0, value: l.minItems ?? "", placeholder: "0", onInput: (e) => {
+          l.minItems = num(e.target.value);
+        } })),
+        field("Most items", h("input", { type: "number", min: 0, value: l.maxItems ?? "", placeholder: "No limit", onInput: (e) => {
+          l.maxItems = num(e.target.value);
+        } }))),
+      ...extras,
       cfg.fields.length ? h("fieldset", { class: "st-uses" },
         h("legend", {}, "Fields this line uses"),
         ...cfg.fields.map((f) => check(f.name || "(unnamed field)", () => (l.fields ?? []).includes(f.id), (v) => {
@@ -121,20 +161,19 @@ export function structuredConfigUi(cfg, redraw) {
           l.extend = v;
           redraw();
         }) : null) : null,
-      (l.sep ?? "|") !== "," && item.type !== "term" ? check("Items may contain commas", () => l.commaInItem !== false, (v) => {
-        l.commaInItem = v;
-      }) : null,
-      ...extras,
-      h("div", { class: "ex-row" },
-        field("Fewest items", h("input", { type: "number", min: 0, value: l.minItems ?? "", onInput: (e) => {
-          l.minItems = num(e.target.value);
-        } })),
-        field("Most items", h("input", { type: "number", min: 0, value: l.maxItems ?? "", onInput: (e) => {
-          l.maxItems = num(e.target.value);
-        } }))),
-      check("No repeated items on a line", () => l.unique, (v) => {
-        l.unique = v;
-      }));
+      h("div", { class: "st-checks" },
+        check("Required", () => l.required, (v) => {
+          l.required = v;
+        }),
+        check("Several lines", () => l.repeat, (v) => {
+          l.repeat = v;
+        }),
+        check("No repeats", () => l.unique, (v) => {
+          l.unique = v;
+        }),
+        (l.sep ?? "|") !== "," && item.type !== "term" ? check("Commas in items", () => l.commaInItem !== false, (v) => {
+          l.commaInItem = v;
+        }) : null));
   };
   if (!Array.isArray(cfg.fields)) cfg.fields = [];
   const fieldBox = (f, i) => {

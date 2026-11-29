@@ -2,6 +2,7 @@
 
 ## 0.2 (in progress)
 
+- Structured column set-up is more compact (header and its end on one row, Separator / Contents and Fewest / Most side by side, ticks in one row). List choices can be imported from Terms: all, a group by name, a group's terms, or single terms.
 - Column icons can have a colour (12 block colours, or Grey = black or white with the theme). The column dialog no longer overflows sideways; the Display note is a small grey line under the dropdown.
 - Theme value **Variable** is renamed **Adapt** and now follows the device's light/dark setting instead of the time of day.
 - Structured cells are edited as text with blanks: each line reads `Header: blank | blank`, with pick lists, a Term picker (coloured chip), + to add items and lines (once-only lines greyed out); "Edit as text" is still there.

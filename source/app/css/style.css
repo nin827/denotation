@@ -1133,7 +1133,16 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 @media (max-width: 700px) { .jc-hl, .jc-input { font-size: 16px; } }
 
 /* structured columns */
-.st-line { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-6) var(--sp-8); display: grid; gap: var(--sp-6); margin: var(--sp-6) 0; }
+.st-line { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-4) var(--sp-8) var(--sp-6); display: grid; gap: var(--sp-4); margin: var(--sp-4) 0; min-width: 0; }
+.st-head-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-6); align-items: end; }
+.st-hend { width: 4.5em; text-align: center; }
+.st-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-8); }
+.st-2 select, .st-2 input { width: 100%; min-width: 0; }
+.st-checks { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-12); }
+.modal .st-checks label.set-check, .modal .st-line label.set-check { margin: 0; }
+.st-field-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-6); }
+.st-import { font-size: var(--fs-sm); padding: var(--sp-2) var(--sp-6); }
+.modal .st-line label.st-field { margin-bottom: 0; }
 .st-line legend { font-size: var(--fs-sm); color: var(--muted); padding: 0 4px; }
 .st-line-tools { display: flex; gap: var(--sp-2); justify-content: flex-end; }
 .st-field { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
@@ -1163,7 +1172,8 @@ a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--bl
 .modal label > select, .modal label > input, .modal label > textarea { min-width: 0; max-width: 100%; }
 .col-icon-face { display: inline-flex; min-width: 1.4em; justify-content: center; font-size: 1.2em; }
 .st-h { margin: var(--sp-8) 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-.st-uses { border: 1px dashed var(--border); border-radius: var(--radius); padding: var(--sp-4) var(--sp-8); display: grid; gap: var(--sp-2); }
+.st-uses { border: 1px dashed var(--border); border-radius: var(--radius); padding: var(--sp-2) var(--sp-8) var(--sp-4); display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-12); }
+.modal .st-uses label.set-check { margin: 0; }
 .st-uses legend { font-size: var(--fs-sm); color: var(--muted); padding: 0 4px; }
 .st-block { display: grid; gap: 2px; padding: var(--sp-4) var(--sp-8); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-soft); }
 .st-bfield { display: grid; grid-template-columns: minmax(70px, 130px) minmax(0, 1fr); gap: var(--sp-8); font-size: var(--fs-md); }

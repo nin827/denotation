@@ -261,7 +261,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       refreshStyleRows = null;
       if (draft.type === "select") parts.push(...optionStylesUi(c, drawConfig));
     }
-    if (draft.type === "structured") parts.push(...structuredConfigUi(c, drawConfig));
+    if (draft.type === "structured") parts.push(...structuredConfigUi(c, drawConfig, dbId));
     if (draft.type === "multiSelect") {
       parts.push(h(
         "label",
