@@ -14,6 +14,11 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 const APP = `${ORIGIN}/source/app/`;
 const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
 
+// Storage now opens from a button in Settings (the workspace menu is already open when this runs)
+const openStorageDialog = async (page) => {
+  await page.locator(".menu-item", { hasText: /^Settings/ }).click();
+  await page.locator(".settings .set-link", { hasText: "Storage" }).click();
+};
 const CORS = { "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match", "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS", "Access-Control-Expose-Headers": "ETag, Retry-After" };
 
 function patchedApp() {
@@ -84,8 +89,8 @@ async function routeCloud(context, fakes, configured = true) {
       await page.goto(APP);
       await page.waitForSelector(".side-item");
       await page.locator(".act-more").click();
-      if (await page.locator(".menu-item", { hasText: "Storage" }).count()) {
-        await page.locator(".menu-item", { hasText: "Storage" }).click();
+      if (await page.locator(".menu-item", { hasText: /^Settings/ }).count()) {
+        await openStorageDialog(page);
         await page.locator(".modal-actions .loc-add").click();
         check(await page.locator(".menu-item", { hasText: "Google Drive: Not configured" }).count(), "unconfigured Google Drive is not shown as such");
         check(await page.locator(".menu-item", { hasText: "OneDrive: Not configured" }).count(), "unconfigured OneDrive is not shown as such");
@@ -105,7 +110,7 @@ async function routeCloud(context, fakes, configured = true) {
     const openAdd = async (label) => {
       if (!(await page.locator(".storage-dialog").count())) {
         await page.locator(".act-more").click();
-        await page.locator(".menu-item", { hasText: "Storage" }).click();
+        await openStorageDialog(page);
       }
       await page.locator(".modal-actions .loc-add").click();
       await page.locator(".menu-item", { hasText: label }).click();
@@ -159,7 +164,7 @@ async function routeCloud(context, fakes, configured = true) {
     await page.waitForSelector(".side-item");
     await page.waitForTimeout(800);
     await page.locator(".act-more").click();
-    await page.locator(".menu-item", { hasText: "Storage" }).click();
+    await openStorageDialog(page);
     await page.waitForSelector(".storage-dialog");
     check(await page.locator(".loc-row", { hasText: "Connected" }).count() === 2, "locations not connected after reload");
 
@@ -217,7 +222,7 @@ async function routeCloud(context, fakes, configured = true) {
     await page.waitForSelector("#lock", { state: "detached", timeout: 15000 }).catch(() => errs.push("PIN lock: unlock failed"));
     await page.waitForTimeout(800);
     await page.locator(".act-more").click();
-    await page.locator(".menu-item", { hasText: "Storage" }).click();
+    await openStorageDialog(page);
     await page.waitForSelector(".storage-dialog");
     check(await page.locator(".loc-row", { hasText: "Connected" }).count() === 1, "PIN lock: OneDrive not connected after unlock");
     await page.keyboard.press("Escape");
@@ -241,7 +246,8 @@ async function routeCloud(context, fakes, configured = true) {
       await p2.waitForSelector(".side-item");
       const hashBefore = await p2.evaluate(() => location.hash);
       await p2.locator(".act-more").click();
-      await p2.locator(".menu-item", { hasText: "Storage" }).click();
+      await p2.locator(".menu-item", { hasText: /^Settings/ }).click();
+      await p2.locator(".settings .set-link", { hasText: "Storage" }).click();
       await p2.locator(".modal-actions .loc-add").click();
       await p2.locator(".menu-item", { hasText: "Google Drive as backup" }).click();
       await p2.locator(".cloud-signin").click();

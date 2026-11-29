@@ -376,7 +376,10 @@ function drawSidebar() {
       layout.apply();
       drawSidebar();
       if (redrawPage) route();
-    }, extra: securitySection({ ...resetCtx(), keyring, store, onPinChange: drawSidebar, onIdleChange: () => lockUi.touch() }) }),
+    }, links: [
+      vaultUi?.openStorage ? { label: "Storage\u2026", icon: "hard-drive", hint: `Where your data lives: ${vaultUi.storageHint()}`, onClick: () => vaultUi.openStorage() } : null,
+      { label: "AI access\u2026", icon: "bot", hint: "Let an AI assistant read or edit chosen pages", onClick: () => openAiAccess(env) }
+    ].filter(Boolean), extra: securitySection({ ...resetCtx(), keyring, store, onPinChange: drawSidebar, onIdleChange: () => lockUi.touch() }) }),
     onLockNow: hasPin() ? lockNow : null,
     onFeedback: () => openFeedback({ env, onFile: (t) => ws.fileFeedback(t), onOpen: (id) => env.open(id) }),
     onAiAccess: () => openAiAccess(env),

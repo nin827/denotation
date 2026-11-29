@@ -56,7 +56,6 @@ export function renderSidebar(el, props) {
   const onArchive = call("onArchive");
   const onSettings = call("onSettings");
   const onFeedback = call("onFeedback");
-  const onAiAccess = call("onAiAccess");
   const onPageAiAccess = call("onPageAiAccess");
   const onDataSource = call("onDataSource");
   const onRepoSettings = call("onRepoSettings");
@@ -248,7 +247,6 @@ export function renderSidebar(el, props) {
     { separator: true },
     ...P.vaultItems(),
     { separator: true },
-    { label: "AI access\u2026", icon: ico("bot"), onSelect: onAiAccess },
     { label: "Feedback", icon: ico("message-square-text"), onSelect: onFeedback },
     currentInstallMode() !== "installed" ? { label: "Install app", icon: ico("download"), onSelect: installApp } : null,
     P.onLockNow ? { separator: true } : null,

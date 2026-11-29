@@ -69,7 +69,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     const zips = {};
     for (const [kind, label] of [["md", "ZIP \u2014 Markdown"], ["json", "ZIP \u2014 Denotation JSON"]]) {
       await page.locator(".act-more").click();
-      await page.locator(".menu-item", { hasText: /^Export/ }).click();
+      await page.locator(".menu-item", { hasText: /^Import \/ Export/ }).click();
       const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".menu-item", { hasText: label }).click()]);
       zips[kind] = await dl.path();
       if (fs.readFileSync(zips[kind]).subarray(0, 2).toString() !== "PK") errs.push(`${kind} export is not a ZIP`);
@@ -273,7 +273,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     await unlock("1122");
     await page.waitForSelector(".side-item", { hasText: "Welcome" }, { timeout: 8000 }).catch(() => errs.push("enc: not readable after a PIN change"));
     // passworded ZIP export (AES entries) and import with the password
-    await openMenuItem(/^Export/);
+    await openMenuItem(/^Import \/ Export/);
     await page.locator(".menu-item", { hasText: "ZIP with options" }).click();
     await page.locator(".zip-protect").check();
     await page.fill(".zip-pw-new", "correct horse");
@@ -292,7 +292,8 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     if (!(await page.locator(".toast", { hasText: /Restored \d+ pages/ }).first().textContent({ timeout: 8000 }).catch(() => ""))) errs.push("enc: passworded ZIP import: no success toast");
     // storage location (OPFS folder) encrypted, then decrypted
     if (await page.evaluate(() => typeof showDirectoryPicker === "function")) {
-      await openMenuItem("Storage");
+      await openMenuItem("Settings");
+      await page.locator(".settings .set-link", { hasText: "Storage" }).click();
       await page.locator(".modal-actions .loc-add").click();
       await page.locator(".menu-item", { hasText: "Folder as main" }).click();
       await page.waitForSelector(".loc-row.main", { timeout: 8000 }).catch(() => errs.push("enc: OPFS folder not added"));

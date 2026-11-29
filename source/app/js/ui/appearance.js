@@ -102,7 +102,8 @@ async function loadLocalFonts() {
   return localFonts;
 }
 const MODE_ICONS = { neutral: ["Neutral", "contrast"], light: ["Light", "sun"], dark: ["Dark", "moon"], variable: ["Variable", "sun-moon"] };
-export function openSettings({ prefs: prefs, onChange, extra = null }) {
+/** `links` = [{ label, hint?, icon, onClick }]: buttons for things that open their own dialog (Storage, AI access). */
+export function openSettings({ prefs: prefs, onChange, extra = null, links = [] }) {
   let cur = { ...prefs };
   const commit = debounce(() => savePrefs(cur), 200);
   const set = (patch, redraw = true) => {
@@ -333,11 +334,21 @@ export function openSettings({ prefs: prefs, onChange, extra = null }) {
         ),
         h("p", { class: "hint" }, "Pictures linked from other websites tell that site when you open the page. With Click to load, each one shows a Load image button instead. Uploaded pictures always show.")
       ),
+      links.length ? h(
+        "section",
+        {},
+        h("h4", {}, "Storage and access"),
+        links.map((l) => h("div", { class: "set-row" }, h("button", { type: "button", class: "set-link", onClick: () => {
+          modal.close(); // the next dialog opens in its place
+          l.onClick();
+        } }, ico(l.icon), ` ${l.label}`), l.hint ? h("span", { class: "hint" }, l.hint) : null))
+      ) : null,
       ...[installSection(), extra].filter(Boolean)
     );
   }
   draw();
-  return openModal({
+  let modal = null;
+  modal = openModal({
     title: "Settings",
     content: body,
     actions: [
@@ -348,4 +359,5 @@ export function openSettings({ prefs: prefs, onChange, extra = null }) {
       { label: "Done", class: "primary" }
     ]
   });
+  return modal;
 }
