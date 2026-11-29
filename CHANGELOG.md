@@ -2,7 +2,7 @@
 
 ## 0.2 (in progress)
 
-- Structured cells are edited with a form (text and number boxes, pick lists, a Term picker, add / remove item buttons, once-only lines greyed out) instead of free text; "Edit as text" is still there.
+- Structured cells are edited as text with blanks: each line reads `Header: blank | blank`, with pick lists, a Term picker (coloured chip), + to add items and lines (once-only lines greyed out); "Edit as text" is still there.
 - Select options can have a colour and an icon, with a Formatted / Plain switch; Terms in Structured columns show as coloured chips (or plain text, per column). Fix: saving a new Select column right after typing its options could miss the click.
 - Every dropdown takes a custom value: **(Custom)** is always the last entry. Choice columns accept custom text and numbers by default (can be set to only the listed options).
 - Structured columns: block lines made of shared named fields (defined once per column, reusable by several lines) with an optional **(Extend)** for further open items; values are kept per field id.

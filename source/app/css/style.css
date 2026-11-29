@@ -1203,3 +1203,23 @@ a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--bl
 .sf-issues:empty { display: none; }
 .sf-totext { margin-left: auto; }
 @media (max-width: 480px) { .sf-row, .sf-extend { grid-template-columns: 1fr; gap: var(--sp-2); } }
+
+/* structured cell editor: text with blanks. The whole value looks like a text box; each line is
+   "Header: blank | blank", blanks are borderless and underlined, pick lists and Term chips sit inline. */
+.sl-doc { border: 1px solid var(--border-ctl); border-radius: var(--radius); background: var(--bg); padding: var(--sp-6) var(--sp-8); display: grid; gap: var(--sp-4); }
+.sl-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: var(--sp-4); }
+.sl-line > .sf-issues { grid-column: 1 / -1; }
+.sl-text { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 4px; line-height: 1.9; font-size: var(--fs-md); }
+.sl-head { margin-right: 2px; white-space: nowrap; }
+.sl-sep { color: var(--muted); white-space: pre; }
+.sl-text .sf-in { width: auto; font: inherit; font-size: inherit; padding: 0 2px; border: 0; border-bottom: 1px dashed var(--border-ctl); border-radius: 0; background: transparent; color: var(--text); min-width: 3ch; }
+.sl-text .sf-in:focus { border-bottom: 2px solid var(--accent); outline: none; }
+.sl-text .sf-in::placeholder { color: var(--muted); font-style: italic; }
+.sl-text select.sf-in { padding-right: 14px; cursor: pointer; }
+.sl-field.is-req .sf-in:placeholder-shown { border-bottom-color: var(--danger); }
+.sl-text .sf-term { display: inline-flex; gap: 2px; }
+.sl-text .sf-pick { padding: 0 4px; border: 0; border-bottom: 1px dashed var(--border-ctl); border-radius: 0; background: transparent; color: var(--muted); font: inherit; font-style: italic; }
+.sl-text .sf-term .icon { padding: 0 2px; }
+.sl-add { padding: 0 4px; margin-left: 4px; color: var(--muted); }
+.sl-del { padding: 2px; color: var(--muted); }
+@media (max-width: 700px) { .sl-text .sf-in { font-size: 16px; } }

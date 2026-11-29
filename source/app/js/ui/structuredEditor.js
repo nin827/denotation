@@ -204,27 +204,39 @@ export const finalConfig = (cfg) => cleanConfig(cfg);
 const blank = (v) => v === "" || v == null || (typeof v === "number" && !Number.isFinite(v));
 const entryFor = (def) => (def.fields ? { line: def.id, fields: {}, extra: [] } : { line: def.id, items: [] });
 /** A control for one item of a given rule: text field, number field, list to pick from, or a Term picker. onChange(value or ""). */
-function itemControl(rule, value, onChange, { label, dbId, ctx }) {
+function itemControl(rule, value, onChange, { label, dbId, ctx, placeholder = "" }) {
   const aria = label || "value";
+  // text and number slots grow with what is typed, so a line reads like a sentence of blanks
+  const grow = (el) => {
+    const fit = () => {
+      el.size = Math.max(3, Math.min(60, (el.value || el.placeholder || "").length + 1));
+    };
+    el.addEventListener("input", fit);
+    fit();
+    return el;
+  };
   switch (rule.type) {
     case "number":
     case "int":
       // a short whole-number range is a list to pick from (nothing outside it can be entered)
       if (rule.type === "int" && Number.isFinite(rule.min) && Number.isFinite(rule.max) && rule.max - rule.min <= 20) {
         const sel = h("select", { "aria-label": aria, class: "sf-in", onChange: (e) => onChange(e.target.value === "" ? "" : Number(e.target.value)) },
-          h("option", { value: "" }, "Choose\u2026"),
+          h("option", { value: "" }, placeholder || "\u2026"),
           Array.from({ length: rule.max - rule.min + 1 }, (_, i) => h("option", { value: String(rule.min + i) }, String(rule.min + i))));
         sel.value = blank(value) ? "" : String(value);
         if (!blank(value) && sel.value !== String(value)) sel.append(h("option", { value: String(value), selected: true }, `${value} (outside ${rule.min}\u2013${rule.max})`));
         return sel;
       }
-      return h("input", {
-        type: "number", step: rule.type === "int" ? 1 : "any", min: rule.min ?? null, max: rule.max ?? null, value: blank(value) ? "" : String(value), "aria-label": aria, class: "sf-in",
-        onInput: (e) => onChange(e.target.value === "" ? "" : Number(e.target.value))
-      });
+      return grow(h("input", {
+        type: "text", inputmode: "decimal", value: blank(value) ? "" : String(value), "aria-label": aria, class: "sf-in sl-num", placeholder,
+        onInput: (e) => {
+          const t = e.target.value.trim();
+          onChange(t === "" ? "" : Number.isFinite(Number(t)) ? Number(t) : t);
+        }
+      }));
     case "choice": {
       const sel = h("select", { "aria-label": aria, class: "sf-in", onChange: (e) => onChange(e.target.value) },
-        h("option", { value: "" }, "Choose\u2026"),
+        h("option", { value: "" }, placeholder || "\u2026"),
         (rule.options ?? []).map((o) => h("option", { value: o }, o)));
       sel.value = value ?? "";
       if (value && !(rule.options ?? []).includes(value)) sel.append(h("option", { value, selected: true }, `${value} (not in the list)`));
@@ -234,7 +246,7 @@ function itemControl(rule, value, onChange, { label, dbId, ctx }) {
       const box = h("span", { class: "sf-term" });
       const paint = (v) => {
         const res = v ? env.term(dbId, v) : null;
-        const pick = h("button", { type: "button", class: "sf-pick", "aria-label": `${aria}: choose a Term`, onClick: () => {
+        const pick = h("button", { type: "button", class: "sf-pick", title: v ? "Choose another Term" : "Choose a Term", "aria-label": `${aria}: choose a Term`, onClick: () => {
           const plugin = chipKindPlugin("term");
           if (!plugin?.pick || !ctx) return;
           plugin.pick(ctx, { onPick: (token) => {
@@ -245,7 +257,7 @@ function itemControl(rule, value, onChange, { label, dbId, ctx }) {
               paint(id);
             }
           } });
-        } }, ico("book-a"), v ? " Change" : " Choose a Term\u2026");
+        } }, ...(v ? [ico("pencil")] : [ico("book-a"), ` ${placeholder || "Term"}\u2026`]));
         box.replaceChildren(...[res ? termChipNode(res, { tag: "span" }) : v ? h("span", { class: "chip" }, "(unknown Term)") : null, pick,
           v ? h("button", { type: "button", class: "icon", title: "Clear", "aria-label": `Clear ${aria}`, onClick: () => {
             value = "";
@@ -257,7 +269,7 @@ function itemControl(rule, value, onChange, { label, dbId, ctx }) {
       return box;
     }
     default:
-      return h("input", { type: "text", value: blank(value) ? "" : String(value), "aria-label": aria, class: "sf-in", maxlength: 500, onInput: (e) => onChange(e.target.value) });
+      return grow(h("input", { type: "text", value: blank(value) ? "" : String(value), "aria-label": aria, class: "sf-in", maxlength: 500, placeholder, onInput: (e) => onChange(e.target.value) }));
   }
 }
 /** The value the form edits, from a stored value (or legacy text), with the required lines present. */
@@ -286,8 +298,8 @@ function cleanEntry(e) {
   return e.line === null || e.line === undefined ? { line: null, header: e.header ?? "", items } : { line: e.line, items };
 }
 /**
- * Edit one structured value as a form: one block per line, with a control per field or item (a field to fill, a number box, a
- * list to pick from, a Term picker) and buttons to add lines and items. What the column's rules forbid cannot be entered (a line that
+ * Edit one structured value as text with blanks: each line reads "Header: blank | blank | ...", where a blank is something to type
+ * into, a list to pick from or a Term to choose, with buttons to add lines and items. What the column's rules forbid cannot be entered (a line that
  * may only appear once cannot be added twice; items stop at the most allowed), the rest is checked as you go. "Edit as text" swaps the
  * form for the plain text form and back. `onSave(value)` gets the checked stored value.
  */
@@ -331,80 +343,77 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
       : !issues.length && cleaned.length ? [h("div", { class: "je-ok" }, ico("circle-check"), " Matches the lines")] : []));
   };
   const addable = (def) => def.repeat || !entries.some((e) => e.line === def.id);
-  const field = (label, required, control) => h("div", { class: "sf-row" }, h("span", { class: "sf-label" }, label, required ? h("span", { class: "sf-req", title: "Required" }, " *") : null), control);
-  const itemsEditor = (e, def, list, rule, set) => {
-    const wrap = h("div", { class: "sf-items" });
-    const drawItems = () => {
-      const max = def.maxItems ?? 200;
-      wrap.replaceChildren(
-        ...list().map((v, i) => h("div", { class: "sf-item" },
-          itemControl(rule, v, (nv) => {
-            list()[i] = nv;
-            set(list());
-            check();
-          }, { label: `${def.header} item ${i + 1}`, dbId, ctx }),
-          h("button", { type: "button", class: "icon", title: "Remove this item", "aria-label": `Remove ${def.header} item ${i + 1}`, onClick: () => {
-            list().splice(i, 1);
-            set(list());
-            drawItems();
-            check();
-          } }, ico("x")))),
-        h("button", { type: "button", class: "sf-add", disabled: list().length >= max, title: list().length >= max ? `At most ${max}` : "", onClick: () => {
-          list().push("");
-          set(list());
-          drawItems();
-          wrap.querySelector(".sf-item:last-of-type .sf-in")?.focus();
-        } }, ico("plus"), list().length >= max ? ` At most ${max} items` : def.fields ? " (Extend) add an item" : " Add an item"));
-    };
-    drawItems();
-    return wrap;
+  /** The items of a line as blanks separated by the line's separator, then a small + (stops at the most allowed). Emptying a blank removes it. */
+  const itemsInline = (def, list, rule, set, { lead = false } = {}) => {
+    const sep = def.sep ?? "|";
+    const parts = [];
+    list().forEach((v, i) => {
+      if (i || lead) parts.push(h("span", { class: "sl-sep" }, sep === "," || sep === ";" ? `${sep} ` : ` ${sep} `));
+      parts.push(itemControl(rule, v, (nv) => {
+        list()[i] = nv;
+        set(list());
+        check();
+      }, { label: `${def.header} item ${i + 1}`, dbId, ctx, placeholder: def.fields ? "(Extend)" : "item" }));
+    });
+    const max = def.maxItems ?? 200;
+    parts.push(h("button", { type: "button", class: "icon sl-add", disabled: list().length >= max, title: list().length >= max ? `At most ${max}` : def.fields ? "(Extend) add an item" : "Add an item", "aria-label": def.fields ? `${def.header}: (Extend) add an item` : `${def.header}: add an item`, onClick: () => {
+      list().push("");
+      set(list());
+      draw();
+      body.querySelectorAll(`[data-line="${def.id}"] .sf-in`)?.[body.querySelectorAll(`[data-line="${def.id}"] .sf-in`).length - 1]?.focus?.();
+    } }, ico("plus")));
+    return parts;
   };
+  /** One line of the value, written like text: **Header**: blank | blank | ... with an x to remove the line and its problems below. */
   const blockFor = (e, i) => {
     const def = e.line ? cfg.lines.find((l) => l.id === e.line) : null;
     const header = def ? def.header : e.header || "Other";
     const issuesEl = h("div", { class: "sf-issues" });
     blockIssues[i] = issuesEl;
-    const head = h("div", { class: "sf-head" },
-      h("strong", { class: "st-hl" }, header),
-      def?.required && !entries.some((x, j) => j !== i && x.line === def.id) ? h("span", { class: "hint" }, "required") : h("button", { type: "button", class: "icon", title: `Remove this ${header} line`, "aria-label": `Remove the ${header} line`, onClick: () => {
-        entries.splice(i, 1);
-        draw();
-      } }, ico("trash")));
-    let content;
+    const sep = def?.sep ?? "|";
+    const sepText = sep === "," || sep === ";" ? `${sep} ` : ` ${sep} `;
+    const parts = [];
     if (def?.fields) {
       e.fields ??= {};
       e.extra ??= [];
-      content = [
-        ...def.fields.map((fid) => {
-          const f = cfg.fields.find((x) => x.id === fid);
-          return field(f.name, f.required, itemControl(f.item, e.fields[fid], (nv) => {
-            e.fields[fid] = nv;
-            check();
-          }, { label: `${header}: ${f.name}`, dbId, ctx }));
-        }),
-        def.extend ? h("div", { class: "sf-extend" }, h("span", { class: "sf-label" }, "(Extend)"), itemsEditor(e, def, () => e.extra, def.item, (v) => {
-          e.extra = v;
-        })) : null
-      ];
+      def.fields.forEach((fid, k) => {
+        const f = cfg.fields.find((x) => x.id === fid);
+        if (k) parts.push(h("span", { class: "sl-sep" }, sepText));
+        parts.push(h("span", { class: `sl-field${f.required ? " is-req" : ""}`, title: `${f.name}${f.required ? " (required)" : ""}` }, itemControl(f.item, e.fields[fid], (nv) => {
+          e.fields[fid] = nv;
+          check();
+        }, { label: `${header}: ${f.name}`, dbId, ctx, placeholder: f.name })));
+      });
+      if (def.extend) parts.push(...itemsInline(def, () => e.extra, def.item, (v) => {
+        e.extra = v;
+      }, { lead: true }));
     } else if (def) {
       e.items ??= [];
       if (!e.items.length) e.items.push("");
-      content = [itemsEditor(e, def, () => e.items, def.item, (v) => {
+      parts.push(...itemsInline(def, () => e.items, def.item, (v) => {
         e.items = v;
-      })];
+      }));
     } else {
       e.items ??= [""];
-      content = [
-        field("Header", false, h("input", { type: "text", class: "sf-in", value: e.header ?? "", maxlength: 60, "aria-label": "Header of this line", onInput: (ev) => {
-          e.header = ev.target.value;
-          check();
-        } })),
-        itemsEditor(e, { header: "Other", maxItems: 1 }, () => e.items, { type: "text" }, (v) => {
-          e.items = v;
-        })
-      ];
+      parts.push(h("input", { type: "text", class: "sf-in", value: e.items[0] ?? "", placeholder: "text", "aria-label": "Text of this line", size: 30, onInput: (ev) => {
+        e.items[0] = ev.target.value;
+        check();
+      } }));
     }
-    return h("div", { class: "sf-block" }, head, ...content.filter(Boolean), issuesEl);
+    const head = def
+      ? h("strong", { class: "st-hl sl-head" }, `${header}${def.hsep}`)
+      : h("span", { class: "sl-head" }, h("input", { type: "text", class: "sf-in sl-hin", value: e.header ?? "", placeholder: "Header", maxlength: 60, size: 10, "aria-label": "Header of this line", onInput: (ev) => {
+        e.header = ev.target.value;
+        check();
+      } }), ":");
+    const removable = !(def?.required && !entries.some((x, j) => j !== i && x.line === def.id));
+    return h("div", { class: "sl-line", "data-line": def?.id ?? "" },
+      h("div", { class: "sl-text" }, head, " ", ...parts),
+      removable ? h("button", { type: "button", class: "icon sl-del", title: `Remove this ${header} line`, "aria-label": `Remove the ${header} line`, onClick: () => {
+        entries.splice(i, 1);
+        draw();
+      } }, ico("x")) : null,
+      issuesEl);
   };
   const addButtons = () => h("div", { class: "st-tools" },
     cfg.lines.map((l) => h("button", { type: "button", disabled: !addable(l), title: addable(l) ? `Add a "${l.header}" line` : `"${l.header}" can only appear once`, onClick: () => {
@@ -442,7 +451,7 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
       return;
     }
     blockIssues = [];
-    body.replaceChildren(addButtons(), ...(entries.length ? entries.map(blockFor) : [h("p", { class: "hint" }, "Nothing here yet. Add a line with the buttons above.")]), globalIssues);
+    body.replaceChildren(addButtons(), h("div", { class: "sl-doc" }, ...(entries.length ? entries.map(blockFor) : [h("p", { class: "hint" }, "Nothing here yet. Add a line with the buttons above.")])), globalIssues);
     check();
   };
   draw();
