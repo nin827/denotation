@@ -200,73 +200,260 @@ export function structuredConfigUi(cfg, redraw) {
 /** The config as it will be saved (cleaned; ids kept). */
 export const finalConfig = (cfg) => cleanConfig(cfg);
 
-// ---------- the cell dialog ----------
+// ---------- the cell dialog: a form of clicks, selections and fields ----------
+const blank = (v) => v === "" || v == null || (typeof v === "number" && !Number.isFinite(v));
+const entryFor = (def) => (def.fields ? { line: def.id, fields: {}, extra: [] } : { line: def.id, items: [] });
+/** A control for one item of a given rule: text field, number field, list to pick from, or a Term picker. onChange(value or ""). */
+function itemControl(rule, value, onChange, { label, dbId, ctx }) {
+  const aria = label || "value";
+  switch (rule.type) {
+    case "number":
+    case "int":
+      // a short whole-number range is a list to pick from (nothing outside it can be entered)
+      if (rule.type === "int" && Number.isFinite(rule.min) && Number.isFinite(rule.max) && rule.max - rule.min <= 20) {
+        const sel = h("select", { "aria-label": aria, class: "sf-in", onChange: (e) => onChange(e.target.value === "" ? "" : Number(e.target.value)) },
+          h("option", { value: "" }, "Choose\u2026"),
+          Array.from({ length: rule.max - rule.min + 1 }, (_, i) => h("option", { value: String(rule.min + i) }, String(rule.min + i))));
+        sel.value = blank(value) ? "" : String(value);
+        if (!blank(value) && sel.value !== String(value)) sel.append(h("option", { value: String(value), selected: true }, `${value} (outside ${rule.min}\u2013${rule.max})`));
+        return sel;
+      }
+      return h("input", {
+        type: "number", step: rule.type === "int" ? 1 : "any", min: rule.min ?? null, max: rule.max ?? null, value: blank(value) ? "" : String(value), "aria-label": aria, class: "sf-in",
+        onInput: (e) => onChange(e.target.value === "" ? "" : Number(e.target.value))
+      });
+    case "choice": {
+      const sel = h("select", { "aria-label": aria, class: "sf-in", onChange: (e) => onChange(e.target.value) },
+        h("option", { value: "" }, "Choose\u2026"),
+        (rule.options ?? []).map((o) => h("option", { value: o }, o)));
+      sel.value = value ?? "";
+      if (value && !(rule.options ?? []).includes(value)) sel.append(h("option", { value, selected: true }, `${value} (not in the list)`));
+      return sel;
+    }
+    case "term": {
+      const box = h("span", { class: "sf-term" });
+      const paint = (v) => {
+        const res = v ? env.term(dbId, v) : null;
+        const pick = h("button", { type: "button", class: "sf-pick", "aria-label": `${aria}: choose a Term`, onClick: () => {
+          const plugin = chipKindPlugin("term");
+          if (!plugin?.pick || !ctx) return;
+          plugin.pick(ctx, { onPick: (token) => {
+            const id = /^\{\{term:([A-Za-z0-9_-]+)\}\}$/.exec(token)?.[1];
+            if (id) {
+              value = id;
+              onChange(id);
+              paint(id);
+            }
+          } });
+        } }, ico("book-a"), v ? " Change" : " Choose a Term\u2026");
+        box.replaceChildren(...[res ? termChipNode(res, { tag: "span" }) : v ? h("span", { class: "chip" }, "(unknown Term)") : null, pick,
+          v ? h("button", { type: "button", class: "icon", title: "Clear", "aria-label": `Clear ${aria}`, onClick: () => {
+            value = "";
+            onChange("");
+            paint("");
+          } }, ico("x")) : null].filter(Boolean));
+      };
+      paint(value);
+      return box;
+    }
+    default:
+      return h("input", { type: "text", value: blank(value) ? "" : String(value), "aria-label": aria, class: "sf-in", maxlength: 500, onInput: (e) => onChange(e.target.value) });
+  }
+}
+/** The value the form edits, from a stored value (or legacy text), with the required lines present. */
+function toEntries(value, cfg, terms) {
+  let list = [];
+  if (Array.isArray(value)) list = structuredClone(value.filter((e) => e && typeof e === "object"));
+  else if (typeof value === "string" && value.trim()) list = fromText(value, cfg, { terms }).value;
+  for (const def of cfg.lines) if (def.required && !list.some((e) => e.line === def.id)) list.push(entryFor(def));
+  return sortEntries(list, cfg);
+}
+const sortEntries = (list, cfg) => list.map((e, i) => [e, i]).sort(([a, i], [b, j]) => {
+  const x = a.line ? cfg.lines.findIndex((l) => l.id === a.line) : cfg.lines.length;
+  const y = b.line ? cfg.lines.findIndex((l) => l.id === b.line) : cfg.lines.length;
+  return (x < 0 ? cfg.lines.length : x) - (y < 0 ? cfg.lines.length : y) || i - j;
+}).map(([e]) => e);
+/** An entry without its blank inputs (null when nothing is left in it): what is checked and saved. */
+function cleanEntry(e) {
+  if (e.fields && typeof e.fields === "object") {
+    const fields = {};
+    for (const [k, v] of Object.entries(e.fields)) if (!blank(v)) fields[k] = v;
+    const extra = (e.extra ?? []).filter((v) => !blank(v));
+    return Object.keys(fields).length || extra.length ? { line: e.line, fields, extra } : null;
+  }
+  const items = (e.items ?? []).filter((v) => !blank(v)).map((v) => (typeof v === "string" ? v.trim() : v)).filter((v) => !blank(v));
+  if (!items.length) return null;
+  return e.line === null || e.line === undefined ? { line: null, header: e.header ?? "", items } : { line: e.line, items };
+}
 /**
- * Edit one structured value. `col` = the column, `dbId` = its database (for Terms), onSave(text) gets the checked, tidied value.
- * Shows what is wrong as you type, one button per header to add a line, and "Term…" for lines whose items are Terms.
+ * Edit one structured value as a form: one block per line, with a control per field or item (a field to fill, a number box, a
+ * list to pick from, a Term picker) and buttons to add lines and items. What the column's rules forbid cannot be entered (a line that
+ * may only appear once cannot be added twice; items stop at the most allowed), the rest is checked as you go. "Edit as text" swaps the
+ * form for the plain text form and back. `onSave(value)` gets the checked stored value.
  */
 export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
   const cfg = cleanConfig(col.config);
   const terms = () => env.terms(dbId) ?? undefined;
-  const text0 = textOf(value, cfg, { tokens: "auto" }); // Terms by name where unambiguous (typed names are turned into ids on save)
-  const area = h("textarea", { class: "st-area", rows: 8, spellcheck: false, "aria-label": `${col.name} (structured text)`, value: text0 || skeleton(cfg), placeholder: cfg.lines.map((l) => `${l.header}${l.hsep} …`).join("\n") });
-  const status = h("div", { class: "st-status", role: "status" });
-  const preview = h("div", { class: "st-preview", "aria-label": "How it will look" });
+  const ctx = env.ctx(dbId);
+  let entries = toEntries(value, cfg, terms());
+  let textMode = false;
+  const body = h("div", { class: "st-dialog" });
+  const area = h("textarea", { class: "st-area", rows: 8, spellcheck: false, "aria-label": `${col.name} (structured text)`, placeholder: cfg.lines.map((l) => `${l.header}${l.hsep} \u2026`).join("\n") });
+  const globalIssues = h("div", { class: "st-status", role: "status" });
+  let blockIssues = [];
+  /** Cleaned entries, the form index each came from, and the problems of the whole. */
+  const assess = () => {
+    const cleaned = [];
+    const origin = [];
+    entries.forEach((e, i) => {
+      const c = cleanEntry(e);
+      if (c) {
+        cleaned.push(c);
+        origin.push(i);
+      }
+    });
+    const text = textOf(cleaned, cfg, { tokens: true, bold: false });
+    const { issues } = fromText(text, cfg, { terms: terms() });
+    return { cleaned, origin, issues };
+  };
   const check = () => {
-    const r = fromText(area.value, cfg, { terms: terms() });
-    status.replaceChildren(...(area.value.trim() === "" ? [] : r.issues.length
-      ? r.issues.slice(0, 8).map((i) => h("div", { class: "je-flag" }, ico("triangle-exclamation-point"), ` ${i.line ? `Line ${i.line}: ` : ""}${i.message}`))
-      : [h("div", { class: "je-ok" }, ico("circle-check"), " Matches the lines")]));
-    // the lines as they will show in the table: headers highlighted, Terms by name
-    // block lines show each field with its name, then the (Extend) items; plain lines show their items
-    const views = blockView(r.value, cfg, { termText: termTextFor(dbId) });
-    preview.replaceChildren(...views.map((b, i) => (b.fields.length
-      ? h("div", { class: "st-block" },
-        h("strong", { class: "st-hl" }, `${b.header}`),
-        ...b.fields.filter((f) => f.text !== "").map((f) => {
-          const res = cfg.render !== "plain" && f.term ? env.term(dbId, f.term) : null;
-          return h("div", { class: "st-bfield" }, h("span", { class: "st-bname" }, f.name), h("span", {}, res ? termChipNode(res, { tag: "span" }) : f.text));
+    const { origin, issues, cleaned } = assess();
+    const per = new Map();
+    const general = [];
+    for (const i of issues) {
+      const at = i.line ? origin[i.line - 1] : undefined;
+      if (at === undefined) general.push(i);
+      else per.set(at, [...(per.get(at) ?? []), i]);
+    }
+    blockIssues.forEach((el, i) => el?.replaceChildren(...(per.get(i) ?? []).map((x) => h("div", { class: "je-flag" }, ico("triangle-exclamation-point"), ` ${x.message}`))));
+    globalIssues.replaceChildren(...(general.length
+      ? general.map((x) => h("div", { class: "je-flag" }, ico("triangle-exclamation-point"), ` ${x.message[0].toUpperCase()}${x.message.slice(1)}`))
+      : !issues.length && cleaned.length ? [h("div", { class: "je-ok" }, ico("circle-check"), " Matches the lines")] : []));
+  };
+  const addable = (def) => def.repeat || !entries.some((e) => e.line === def.id);
+  const field = (label, required, control) => h("div", { class: "sf-row" }, h("span", { class: "sf-label" }, label, required ? h("span", { class: "sf-req", title: "Required" }, " *") : null), control);
+  const itemsEditor = (e, def, list, rule, set) => {
+    const wrap = h("div", { class: "sf-items" });
+    const drawItems = () => {
+      const max = def.maxItems ?? 200;
+      wrap.replaceChildren(
+        ...list().map((v, i) => h("div", { class: "sf-item" },
+          itemControl(rule, v, (nv) => {
+            list()[i] = nv;
+            set(list());
+            check();
+          }, { label: `${def.header} item ${i + 1}`, dbId, ctx }),
+          h("button", { type: "button", class: "icon", title: "Remove this item", "aria-label": `Remove ${def.header} item ${i + 1}`, onClick: () => {
+            list().splice(i, 1);
+            set(list());
+            drawItems();
+            check();
+          } }, ico("x")))),
+        h("button", { type: "button", class: "sf-add", disabled: list().length >= max, title: list().length >= max ? `At most ${max}` : "", onClick: () => {
+          list().push("");
+          set(list());
+          drawItems();
+          wrap.querySelector(".sf-item:last-of-type .sf-in")?.focus();
+        } }, ico("plus"), list().length >= max ? ` At most ${max} items` : def.fields ? " (Extend) add an item" : " Add an item"));
+    };
+    drawItems();
+    return wrap;
+  };
+  const blockFor = (e, i) => {
+    const def = e.line ? cfg.lines.find((l) => l.id === e.line) : null;
+    const header = def ? def.header : e.header || "Other";
+    const issuesEl = h("div", { class: "sf-issues" });
+    blockIssues[i] = issuesEl;
+    const head = h("div", { class: "sf-head" },
+      h("strong", { class: "st-hl" }, header),
+      def?.required && !entries.some((x, j) => j !== i && x.line === def.id) ? h("span", { class: "hint" }, "required") : h("button", { type: "button", class: "icon", title: `Remove this ${header} line`, "aria-label": `Remove the ${header} line`, onClick: () => {
+        entries.splice(i, 1);
+        draw();
+      } }, ico("trash")));
+    let content;
+    if (def?.fields) {
+      e.fields ??= {};
+      e.extra ??= [];
+      content = [
+        ...def.fields.map((fid) => {
+          const f = cfg.fields.find((x) => x.id === fid);
+          return field(f.name, f.required, itemControl(f.item, e.fields[fid], (nv) => {
+            e.fields[fid] = nv;
+            check();
+          }, { label: `${header}: ${f.name}`, dbId, ctx }));
         }),
-        ...b.extra.map((t) => h("div", { class: "st-bfield" }, h("span", { class: "st-bname" }, "(Extend)"), h("span", {}, t))))
-      : h("div", { class: "st-pline" }, ...structuredNodes({ config: cfg }, [r.value[i]], dbId, 400)))));
-    return r.issues;
+        def.extend ? h("div", { class: "sf-extend" }, h("span", { class: "sf-label" }, "(Extend)"), itemsEditor(e, def, () => e.extra, def.item, (v) => {
+          e.extra = v;
+        })) : null
+      ];
+    } else if (def) {
+      e.items ??= [];
+      if (!e.items.length) e.items.push("");
+      content = [itemsEditor(e, def, () => e.items, def.item, (v) => {
+        e.items = v;
+      })];
+    } else {
+      e.items ??= [""];
+      content = [
+        field("Header", false, h("input", { type: "text", class: "sf-in", value: e.header ?? "", maxlength: 60, "aria-label": "Header of this line", onInput: (ev) => {
+          e.header = ev.target.value;
+          check();
+        } })),
+        itemsEditor(e, { header: "Other", maxItems: 1 }, () => e.items, { type: "text" }, (v) => {
+          e.items = v;
+        })
+      ];
+    }
+    return h("div", { class: "sf-block" }, head, ...content.filter(Boolean), issuesEl);
   };
-  area.addEventListener("input", check);
-  const insert = (t) => {
-    const { selectionStart: a, selectionEnd: b } = area;
-    area.setRangeText(t, a, b, "end");
-    area.focus();
-    check();
-  };
-  const pickTerm = () => {
-    const plugin = chipKindPlugin("term");
-    const ctx = env.ctx(dbId);
-    if (!plugin?.pick || !ctx) {
-      status.replaceChildren(h("div", { class: "je-flag" }, ico("triangle-exclamation-point"), " Terms are not available here."));
+  const addButtons = () => h("div", { class: "st-tools" },
+    cfg.lines.map((l) => h("button", { type: "button", disabled: !addable(l), title: addable(l) ? `Add a "${l.header}" line` : `"${l.header}" can only appear once`, onClick: () => {
+      entries.push(entryFor(l));
+      entries = sortEntries(entries, cfg);
+      draw();
+    } }, ico("plus"), ` ${l.header}`)),
+    cfg.extra ? h("button", { type: "button", title: "Add a line with its own header", onClick: () => {
+      entries.push({ line: null, header: "", items: [""] });
+      draw();
+    } }, ico("plus"), " Other line") : null,
+    h("button", { type: "button", class: "sf-totext", title: "Edit the same value as plain text", onClick: () => {
+      area.value = textOf(assess().cleaned, cfg, { tokens: "auto" });
+      textMode = true;
+      draw();
+    } }, ico("code"), " Edit as text"));
+  const draw = () => {
+    if (textMode) {
+      const check2 = () => {
+        const r = fromText(area.value, cfg, { terms: terms() });
+        globalIssues.replaceChildren(...(area.value.trim() === "" ? [] : r.issues.length
+          ? r.issues.slice(0, 8).map((i) => h("div", { class: "je-flag" }, ico("triangle-exclamation-point"), ` ${i.line ? `Line ${i.line}: ` : ""}${i.message}`))
+          : [h("div", { class: "je-ok" }, ico("circle-check"), " Matches the lines")]));
+      };
+      area.oninput = check2;
+      body.replaceChildren(
+        h("div", { class: "st-tools" }, h("button", { type: "button", title: "Back to the form", onClick: () => {
+          entries = toEntries(fromText(area.value, cfg, { terms: terms() }).value, cfg, terms());
+          textMode = false;
+          draw();
+        } }, ico("list"), " Edit as a form")),
+        area, globalIssues,
+        h("p", { class: "hint" }, cfg.lines.map((l) => `${l.header}${l.hsep} ${l.fields ? [...l.fields.map((id) => cfg.fields.find((f) => f.id === id)?.name ?? "?"), ...(l.extend ? ["(Extend)\u2026"] : [])].join(` ${l.sep} `) : `items separated by ${l.sep}`}`).join("  \u00b7  ") + ". Use \\ before a separator to keep it inside an item."));
+      check2();
       return;
     }
-    plugin.pick(ctx, { onPick: (token) => insert(token), onCancel: () => area.focus() });
+    blockIssues = [];
+    body.replaceChildren(addButtons(), ...(entries.length ? entries.map(blockFor) : [h("p", { class: "hint" }, "Nothing here yet. Add a line with the buttons above.")]), globalIssues);
+    check();
   };
-  const hasTermLine = cfg.lines.some((l) => l.item.type === "term");
-  const tools = h("div", { class: "st-tools" },
-    cfg.lines.map((l) => h("button", { type: "button", title: `Add a "${l.header}" line`, onClick: () => {
-      area.value = addLine(area.value, cfg, l.id);
-      area.focus();
-      area.setSelectionRange(area.value.length, area.value.length);
-      check();
-    } }, ico("plus"), ` ${l.header}`)),
-    hasTermLine ? h("button", { type: "button", title: "Insert a Term at the cursor", onClick: pickTerm }, ico("book-a"), " Term\u2026") : null);
-  const slots = (l) => (l.fields ? [...l.fields.map((id) => cfg.fields.find((f) => f.id === id)?.name ?? "?"), ...(l.extend ? ["(Extend)\u2026"] : [])].join(` ${l.sep} `) : `items separated by ${l.sep}`);
-  const hint = h("p", { class: "hint" }, cfg.lines.map((l) => `${l.header}${l.hsep} ${slots(l)}`).join("  \u00b7  ") + (cfg.extra ? "  \u00b7  other lines allowed" : "") + ". Use \\ before a separator to keep it inside an item. Terms are kept by id, so renaming a Term or a header never changes this value.");
-  check();
+  draw();
   openModal({
     title: col.name,
-    content: h("div", { class: "st-dialog" }, tools, area, status, preview, hint),
+    content: body,
     actions: [{ label: "Cancel" }, { label: "Save", class: "primary", run: () => {
-      const r = validateStructured(area.value, cfg, { terms: terms() });
+      const source = textMode ? fromText(area.value, cfg, { terms: terms() }).value : assess().cleaned;
+      const r = validateStructured(textMode ? area.value : source, cfg, { terms: terms() });
       if (!r.ok) throw new Error(r.error);
       onSave(r.value);
     } }]
   });
-  requestAnimationFrame(() => area.focus());
 }

@@ -38,16 +38,30 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.waitForSelector("th:has-text('Inventory')");
   const idx = await page.evaluate(() => [...document.querySelectorAll(".db-table th.col-head")].findIndex((th) => th.textContent.includes("Inventory")));
   const cell = () => page.locator(".db-table tbody tr").first().locator("td").nth(idx).locator(".st-cell");
+  // the form: the required line is already there, items are filled one by one, numbers have number boxes
   await cell().click();
-  await page.waitForSelector(".st-area");
-  // the required line starts as a skeleton
-  if (!(await page.inputValue(".st-area")).includes("Thing")) fails.push("required line not pre-filled");
-  await page.fill(".st-area", "Thing: Apple. | Bee. | Cow.\nSize: 3, x");
+  await page.waitForSelector(".sf-block");
+  if (!(await page.locator(".sf-block", { hasText: "Thing" }).count())) fails.push("required line not pre-filled");
+  const thing = page.locator(".sf-block", { hasText: "Thing" }).first();
+  await thing.locator(".sf-in").first().fill("Apple.");
+  await thing.getByRole("button", { name: "Add an item" }).click();
+  await thing.locator(".sf-in").nth(1).fill("Bee.");
+  await thing.getByRole("button", { name: "Add an item" }).click();
+  await thing.locator(".sf-in").nth(2).fill("Cow.");
+  // a line that may appear once cannot be added twice; Size is a whole-number list
+  await page.locator(".st-tools button", { hasText: "Size" }).click();
+  if (!(await page.locator(".st-tools button", { hasText: "Size" }).isDisabled())) fails.push("a once-only line can be added twice");
+  if (!(await page.locator(".st-tools button", { hasText: "Thing" }).isDisabled())) fails.push("Thing can be added twice");
+  const size = page.locator(".sf-block", { hasText: "Size" }).first();
+  if ((await size.locator("input[type=number]").count()) !== 1) fails.push("Size items are not number boxes");
+  await size.locator("input[type=number]").first().fill("3");
+  await size.getByRole("button", { name: "Add an item" }).click();
+  await size.locator("input[type=number]").nth(1).fill("2.5");
   await page.waitForTimeout(150);
-  if (!(await page.locator(".st-status .je-flag").count())) fails.push("bad number not flagged");
+  if (!(await page.locator(".sf-issues .je-flag").count())) fails.push("a non-whole number is not flagged");
   await page.locator(".modal-actions .primary").click();
-  if (!(await page.locator(".modal-error").innerText()).includes("not a number")) fails.push("save was not refused for a bad number");
-  await page.fill(".st-area", "Thing: Apple. | Bee. | Cow.\nSize: 3, 10");
+  if (!(await page.locator(".modal-error").innerText()).toLowerCase().includes("whole number")) fails.push("save was not refused for a non-whole number");
+  await size.locator("input[type=number]").nth(1).fill("10");
   await page.waitForTimeout(150);
   if (!(await page.locator(".st-status .je-ok").count())) fails.push("good value not accepted");
   await page.locator(".modal-actions .primary").click();
@@ -55,23 +69,30 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   if ((await cell().locator("strong.st-hl").count()) < 1) fails.push("header is not highlighted in the cell");
   let text = await cell().innerText();
   if (!text.includes("Thing: Apple. | Bee. | Cow.")) fails.push(`summary: ${text}`);
-  // a Term line: pick (create) a Term and see its name in the cell
+  // a Term line: pick (create) a Term and see its chip
   await cell().click();
-  await page.waitForSelector(".st-area");
+  await page.waitForSelector(".sf-block");
   await page.locator(".st-tools button", { hasText: "Who" }).click();
-  await page.locator(".st-tools button", { hasText: "Term" }).click();
+  await page.locator(".sf-block", { hasText: "Who" }).getByRole("button", { name: /choose a Term/i }).first().click();
   await page.waitForSelector(".term-pick");
   await page.locator(".term-new summary").click();
   await page.fill("input[aria-label='New term text']", "Quartz");
   await page.locator(".term-new .primary").click();
-  await page.waitForFunction(() => document.querySelector(".st-area")?.value.includes("{{term:"));
-  if (!(await page.locator(".st-preview .ichip-term").count())) fails.push("Term is not shown as a coloured chip in the preview");
-  if (!(await page.locator(".st-status .je-ok").count())) fails.push(`term value not accepted: ${await page.locator(".st-status").innerText()}`);
+  await page.waitForSelector(".sf-block .ichip-term");
   await page.locator(".modal-actions .primary").click();
   await page.waitForSelector(".modal", { state: "detached" });
   text = await cell().getAttribute("title");
   if (!text.includes("Who: Quartz")) fails.push(`term name not shown in the cell: ${text}`);
-
+  // the text form of the same value, and back
+  await cell().click();
+  await page.waitForSelector(".sf-block");
+  await page.locator(".sf-totext").click();
+  await page.waitForSelector(".st-area");
+  const asText = await page.inputValue(".st-area");
+  if (!asText.includes("Thing**: Apple. | Bee. | Cow.") || !asText.includes("Quartz")) fails.push(`text form: ${asText}`);
+  await page.getByRole("button", { name: "Edit as a form" }).click();
+  await page.waitForSelector(".sf-block");
+  await page.keyboard.press("Escape");
   await page.reload();
   await page.waitForSelector(".side-item");
   await page.locator(".side-item", { hasText: "Column type demo" }).first().click();
@@ -96,8 +117,11 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await modal.getByRole("button", { name: "Add a field" }).click();
   await modal.getByRole("button", { name: "Add a field" }).click();
   await page.locator(".st-fieldbox").nth(0).locator("input[type=text]").fill("X");
+  await page.locator(".st-fieldbox").nth(0).locator("label", { hasText: "Required" }).locator("input").check();
   await page.locator(".st-fieldbox").nth(1).locator("input[type=text]").fill("Y");
   await page.locator(".st-fieldbox").nth(1).locator("select").selectOption("int");
+  await page.locator(".st-fieldbox").nth(1).locator("input[type=number]").nth(0).fill("1");
+  await page.locator(".st-fieldbox").nth(1).locator("input[type=number]").nth(1).fill("5");
   const line1 = page.locator(".st-line:not(.st-fieldbox)").first();
   await line1.locator("input[placeholder='Thing']").fill("Issue");
   await line1.locator(".st-uses label").filter({ hasText: /^\s*X\s*$/ }).locator("input").check();
@@ -108,16 +132,30 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   const bidx = await page.evaluate(() => [...document.querySelectorAll(".db-table th.col-head")].findIndex((th) => th.textContent.includes("Issues")));
   const bcell = () => page.locator(".db-table tbody tr").first().locator("td").nth(bidx).locator(".st-cell");
   await bcell().click();
-  await page.waitForSelector(".st-area");
-  await page.fill(".st-area", "Issue: Login fails | 3 | note a | note b");
+  await page.waitForSelector(".st-tools");
+  await page.locator(".st-tools button", { hasText: "Issue" }).click();
+  await page.waitForSelector(".sf-block");
+  const issue = page.locator(".sf-block", { hasText: "Issue" }).first();
+  // the line's fields are labelled boxes: X (required), Y (number), then (Extend) items
+  if (!(await issue.locator(".sf-label", { hasText: "X" }).count()) || !(await issue.locator(".sf-label", { hasText: "Y" }).count())) fails.push("field labels missing");
+  await issue.locator(".sf-in").nth(0).fill("Login fails");
+  // a whole number with a short range is a list to pick from: nothing outside it can be entered
+  if ((await issue.locator("select.sf-in").count()) !== 1) fails.push("Y (1 to 5) is not a pick list");
+  await issue.locator("select.sf-in").selectOption("3");
+  await issue.getByRole("button", { name: /Extend/ }).click();
+  await issue.locator(".sf-extend .sf-in").first().fill("note a");
+  await issue.getByRole("button", { name: /Extend/ }).click();
+  await issue.locator(".sf-extend .sf-in").nth(1).fill("note b");
   await page.waitForTimeout(150);
   if (!(await page.locator(".st-status .je-ok").count())) fails.push(`block value not accepted: ${await page.locator(".st-status").innerText()}`);
-  const blockText = await page.locator(".st-block").innerText();
-  if (!/X\s*Login fails/.test(blockText) || !/Y\s*3/.test(blockText) || (blockText.match(/\(Extend\)/g) || []).length !== 2) fails.push(`block preview: ${blockText}`);
-  await page.fill(".st-area", "Issue: a | x");
+  await issue.locator("select.sf-in").selectOption("");
+  await issue.locator(".sf-in").nth(0).fill("");
   await page.waitForTimeout(150);
-  if (!(await page.locator(".st-status .je-flag").count())) fails.push("bad Y not flagged");
-  await page.fill(".st-area", "Issue: Login fails | 3 | note a | note b");
+  await issue.locator("select.sf-in").selectOption("4");
+  await page.waitForTimeout(150);
+  if (!(await page.locator(".sf-issues .je-flag, .st-status .je-flag").count())) fails.push(`required field X left empty is not flagged: ${await page.locator(".st-dialog").innerText()}`);
+  await issue.locator(".sf-in").nth(0).fill("Login fails");
+  await issue.locator("select.sf-in").selectOption("3");
   await page.locator(".modal-actions .primary").click();
   await page.waitForSelector(".modal", { state: "detached" });
   if (!(await bcell().getAttribute("title")).includes("Issue: Login fails | 3 | note a | note b")) fails.push("block value not shown in the cell");
