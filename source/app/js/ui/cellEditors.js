@@ -1,4 +1,5 @@
 import { choiceLabels } from "../choice.js";
+import { styleOf, hueAttr } from "../optionStyle.js";
 import { openStructuredEditor, structuredCellText, structuredNodes } from "./structuredEditor.js";
 import { validateStructured } from "../structured.js";
 import { isErrorValue, formatResult } from "../formula.js";
@@ -8,7 +9,7 @@ import { toText } from "../dbviews.js";
 import { specOf, validate as validateJson, issueText, summary } from "../typespec.js";
 import { OBFUSCATED } from "../columns.js";
 import { h } from "./dom.js";
-import { ico } from "../icons/index.js";
+import { ico, iconNode } from "../icons/index.js";
 import { scalarInput, customSelect } from "./inputs.js";
 import { openValueEditor } from "./valueEditors.js";
 import { openModal } from "./modal.js";
@@ -216,8 +217,28 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
       return el;
     }
     case "select": {
-      const el = customSelect({ value, options: col.config?.options || [], ariaLabel: col.name, onChange: (v) => apply(v, el) });
-      return el;
+      // formatted: the chosen option shows with its colour and icon (the dropdown still lists them all, tinted)
+      const wrapEl = h("span", { class: "opt-sel" });
+      const icon = h("span", { class: "opt-icon", "aria-hidden": "true" });
+      const paint = (v) => {
+        const st = styleOf(col.config, v);
+        wrapEl.className = `opt-sel${st?.color === undefined ? "" : st.color === "grey" ? " opt-grey" : " opt-tint"}`;
+        if (hueAttr(st)) wrapEl.setAttribute("style", hueAttr(st));
+        else wrapEl.removeAttribute("style");
+        icon.replaceChildren(...(st?.icon ? [iconNode(st.icon)] : []));
+        icon.hidden = !st?.icon;
+      };
+      const el = customSelect({ value, options: col.config?.options || [], ariaLabel: col.name, onChange: (v) => {
+        apply(v, el);
+        paint(v);
+      } });
+      for (const o of el.options) {
+        const st = styleOf(col.config, o.value);
+        if (st?.color !== undefined) o.setAttribute("style", st.color === "grey" ? "background: var(--blk-grey)" : `background: oklch(var(--blk-tint) ${st.color}); color: oklch(var(--blk-fg) ${st.color})`);
+      }
+      paint(value);
+      wrapEl.append(icon, el);
+      return wrapEl;
     }
     case "structured": {
       const btn = h("button", { class: "cell-btn st-cell", onClick: () => openStructuredEditor(col, value, (v) => {

@@ -195,3 +195,16 @@ test('textOf tokens "auto": a Term by name when the name is unambiguous, else it
   assert.equal(textOf(v, cfg, { tokens: "auto", bold: false }), "Who: Ann; Dup; {{term:t3}}"); // the name "Dup" finds t2 first, so only t3 needs its token
   assert.equal(textOf(v, cfg, { tokens: true, bold: false }), "Who: {{term:t1}}; {{term:t2}}; {{term:t3}}");
 });
+
+test("Term items report their ids in summaries and previews; render defaults to formatted", () => {
+  setTermProvider({ text: (id) => ({ t1: "Ann" })[id] ?? null, find: () => null });
+  assert.equal(cleanConfig(bcfg).render, "formatted");
+  assert.equal(cleanConfig({ ...bcfg, render: "plain" }).render, "plain");
+  assert.equal(cleanConfig({ ...bcfg, render: "weird" }).render, "formatted");
+  const v = [{ line: "issue", fields: { x: "Login", cust: "t1", y: 3 }, extra: ["more"] }];
+  const parts = segments(v, bcfg, { max: 99 });
+  assert.deepEqual(parts.filter((p) => p.term), [{ bold: false, text: "Ann", term: "t1" }]);
+  assert.equal(parts.map((p) => p.text).join(""), "Issue: Login | Ann | 3 | more");
+  const view = blockView(v, bcfg);
+  assert.deepEqual(view[0].fields.map((f) => [f.name, f.text, f.term]), [["X", "Login", null], ["Customer", "Ann", "t1"], ["Y", "3", null]]);
+});

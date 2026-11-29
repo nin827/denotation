@@ -37,7 +37,7 @@ import { setStructuredEnv } from "./ui/structuredEditor.js";
 import { setTermProvider } from "./structured.js";
 import { setRefProvider } from "./choice.js";
 import { findRepo } from "./constants.js";
-import { termsOf } from "./terms.js";
+import { termsOf, resolveIn } from "./terms.js";
 import "./ui/plugins/flowchart.js";
 import "./ui/plugins/math.js";
 import "./ui/plugins/plot.js";
@@ -84,6 +84,10 @@ setStructuredEnv({
   terms: (dbId) => {
     const repo = dbId ? findRepo(pages, dbId) : null;
     return repo ? termsOf(repo) : null;
+  },
+  term: (dbId, id) => {
+    const repo = dbId ? findRepo(pages, dbId) : null;
+    return repo ? resolveIn(repo, id) : null;
   },
   ctx: (dbId) => (dbId && ws ? { ws, pageId: dbId, livePages: () => pages.filter((p) => p.type !== "sync" && !isHidden(pages, p)) } : null)
 });

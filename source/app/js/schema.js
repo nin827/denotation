@@ -2,6 +2,7 @@ import { check } from "./formula.js";
 import { parseType, specOf, summary as jsonSummary } from "./typespec.js";
 import { relationTitles } from "./relationIndex.js";
 import { cleanIcon } from "./terms.js";
+import { optionStyleProblem } from "./optionStyle.js";
 import { allowsNumber, refId, itemOk, choiceLabel, choiceLabels, choiceConfigProblem } from "./choice.js";
 import { validateStructured, configProblem as structuredProblem, summaryStructured } from "./structured.js";
 
@@ -360,6 +361,10 @@ export function validateColumn(col, ctx = null) {
         if (tc.id === col.id) return "A rollup cannot roll up itself";
       }
     }
+  }
+  if (col.type === "select") {
+    const bad = optionStyleProblem(cfg);
+    if (bad) return bad;
   }
   if (col.type === "select" || col.type === "multiSelect") {
     const o = cfg.options || [];

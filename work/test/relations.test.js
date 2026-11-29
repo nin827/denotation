@@ -630,3 +630,24 @@ test("every dropdown takes a custom value unless the column says none", () => {
   assert.deepEqual(validate(multi, ["a", "mine", 3]).value, ["a", "mine", 3]); // unset = any
   assert.equal(validate({ ...multi, config: { options: ["a"], custom: "none" } }, ["mine"]).ok, false);
 });
+
+import { cleanStyles, styleOf, optionStyleProblem, hueAttr, isFormatted } from "../../source/app/js/optionStyle.js";
+test("select option colours and icons: cleaned, formatted or plain, validated", () => {
+  const cfg = { options: ["Open", "Closed"], styles: { Open: { color: 150, icon: "icon:circle-dot" }, Closed: { color: "grey" }, Gone: { color: 30 }, Bad: 5 } };
+  assert.deepEqual(cleanStyles(cfg.styles, cfg.options), { Open: { color: 150, icon: "icon:circle-dot" }, Closed: { color: "grey" } });
+  assert.deepEqual(cleanStyles({ Open: { color: 77, icon: "<x>" } }, ["Open"]), {});
+  assert.deepEqual(styleOf(cfg, "Open"), { color: 150, icon: "icon:circle-dot" });
+  assert.equal(styleOf({ ...cfg, render: "plain" }, "Open"), null);
+  assert.equal(styleOf(cfg, "custom value"), null);
+  assert.equal(isFormatted({}), true);
+  assert.equal(isFormatted({ render: "plain" }), false);
+  assert.equal(hueAttr({ color: 150 }), "--h:150");
+  assert.equal(hueAttr({ color: "grey" }), "--grey:1");
+  assert.equal(hueAttr({ icon: "icon:x" }), "");
+  const sel = (config) => ({ id: "s", name: "S", type: "select", config: { options: ["Open"], ...config } });
+  assert.equal(validateColumn(sel({ styles: { Open: { color: 150 } }, render: "formatted" })), null);
+  assert.match(validateColumn(sel({ render: "fancy" })) ?? "", /Render/);
+  assert.match(validateColumn(sel({ styles: { Open: { color: 77 } } })) ?? "", /colour/);
+  assert.match(validateColumn(sel({ styles: { Open: { icon: "bad icon" } } })) ?? "", /icon/);
+  assert.match(optionStyleProblem({ styles: [] }) ?? "", /object/);
+});

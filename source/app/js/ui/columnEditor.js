@@ -5,6 +5,8 @@ import { newId } from "../ids.js";
 import { h } from "./dom.js";
 import { pickEmoji } from "./emoji.js";
 import { CUSTOM_MODES, CUSTOM_LABEL } from "../choice.js";
+import { cleanStyles } from "../optionStyle.js";
+import { HUES } from "../blocks/model.js";
 import { structuredConfigUi, finalConfig } from "./structuredEditor.js";
 import { ico, iconNode } from "../icons/index.js";
 import { openModal } from "./modal.js";
@@ -48,6 +50,8 @@ const JSON_EXAMPLES = [
 export function openColumnEditor({ column, columns = [], rows = [], ws = null, dbId = null, onSave, onDelete }) {
   const draft = column ? structuredClone(column) : { id: newId(), name: "", type: "text", config: {} };
   const configBox = h("div", {});
+  let refreshStyleRows = null;
+  let styleTimer = 0;
   // All pages, for relation targets and rollup columns: null while loading (or when there is no workspace).
   let pages = null;
   let pagesFailed = false;
@@ -249,9 +253,12 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           value: (c.options || []).join("\n"),
           onInput: (e) => {
             c.options = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean);
+            refreshStyleRows?.(); // the colour and icon rows follow the options (only that part is redrawn)
           }
         })
       ));
+      refreshStyleRows = null;
+      if (draft.type === "select") parts.push(...optionStylesUi(c, drawConfig));
     }
     if (draft.type === "structured") parts.push(...structuredConfigUi(c, drawConfig));
     if (draft.type === "multiSelect") {
@@ -464,6 +471,11 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       draft.name = draft.name.trim();
       draft.description = (draft.description ?? "").trim();
       if (draft.type === "structured") draft.config = finalConfig(draft.config);
+      if (draft.type === "select") {
+        draft.config.styles = cleanStyles(draft.config.styles, draft.config.options);
+        if (!Object.keys(draft.config.styles).length) delete draft.config.styles;
+        if (draft.config.render !== "plain") delete draft.config.render;
+      }
       if (draft.type === "multiSelect") {
         if (!draft.config.custom || draft.config.custom === "any") delete draft.config.custom;
         if (!draft.config.refs) {
@@ -480,6 +492,55 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       await onSave(draft);
     }
   });
+  /** Select: show options formatted (colour, icon) or plain, and a colour and icon for each option. `c` is edited in place. */
+  function optionStylesUi(c, redraw) {
+    c.styles ??= {};
+    const set = (opt, patch) => {
+      c.styles ??= {};
+      const next = { ...(c.styles[opt] ?? {}), ...patch };
+      for (const k of Object.keys(next)) if (next[k] == null || next[k] === "") delete next[k];
+      if (Object.keys(next).length) c.styles[opt] = next;
+      else delete c.styles[opt];
+    };
+    const makeRows = () => (c.options || []).map((opt) => {
+      const st = c.styles?.[opt] ?? {};
+      const iconBtn = h("button", { type: "button", class: "os-icon", title: "Choose an icon", onClick: () => pickEmoji(iconBtn, (v) => {
+        set(opt, { icon: v || null });
+        redraw();
+      }) }, st.icon ? iconNode(st.icon) : ico("shapes"));
+      return h("div", { class: "os-row" },
+        h("span", { class: `os-name${st.color === undefined ? "" : st.color === "grey" ? " opt-grey" : " opt-tint"}`, style: st.color === "grey" ? "--grey:1" : typeof st.color === "number" ? `--h:${st.color}` : null }, st.icon ? h("span", { class: "opt-icon" }, iconNode(st.icon)) : null, opt),
+        h("select", { "aria-label": `Colour of ${opt}`, onChange: (e) => {
+          const v = e.target.value;
+          set(opt, { color: v === "" ? null : v === "grey" ? "grey" : Number(v) });
+          redraw();
+        } },
+        h("option", { value: "" }, "No colour"),
+        HUES.map(([hue, name]) => h("option", { value: String(hue), selected: st.color === hue }, name)),
+        h("option", { value: "grey", selected: st.color === "grey" }, "Grey")),
+        iconBtn,
+        st.icon ? h("button", { type: "button", class: "icon", title: "Remove the icon", "aria-label": `Remove the icon of ${opt}`, onClick: () => {
+          set(opt, { icon: null });
+          redraw();
+        } }, ico("x")) : null);
+    });
+    const listBox = h("div", { class: "os-list" });
+    const fill = () => {
+      const rows = makeRows();
+      listBox.replaceChildren(...(rows.length ? [h("h5", { class: "st-h" }, "Colour and icon per option"), ...rows] : []));
+    };
+    fill();
+    refreshStyleRows = () => {
+      clearTimeout(styleTimer);
+      styleTimer = setTimeout(fill, 150);
+    };
+    return [
+      h("label", {}, "Show options as", h("select", { "aria-label": "Show options as", onChange: (e) => {
+        c.render = e.target.value;
+      } }, [["formatted", "Formatted (colour and icon)"], ["plain", "Plain text"]].map(([v, l]) => h("option", { value: v, selected: (c.render ?? "formatted") === v }, l)))),
+      listBox
+    ];
+  }
   /** The icon row: the current icon (or none) with Choose and Remove; the value is draft.icon. */
   function iconRow() {
     const face = h("span", { class: "col-icon-face" });

@@ -1168,3 +1168,20 @@ a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--bl
 .modal label.set-check { display: flex; flex-direction: row; align-items: center; gap: var(--sp-6); }
 .ex-row > label.set-check, .st-uses > label.set-check { flex: 0 0 auto; }
 .modal .ex-row { align-items: flex-end; }
+
+/* select options with colour and icon (config.styles, see optionStyle.js): the block colour variables keep light, neutral and dark right */
+.opt-sel { display: inline-flex; align-items: center; gap: var(--sp-4); max-width: 100%; }
+.opt-sel > select { min-width: 0; }
+.opt-sel.opt-tint > select { background: oklch(var(--blk-tint) var(--h)); color: oklch(var(--blk-fg) var(--h)); border-color: oklch(var(--blk-fg) var(--h) / .35); }
+.opt-sel.opt-grey > select { background: var(--blk-grey); }
+.opt-icon { display: inline-flex; align-items: center; flex: none; }
+.opt-icon .icon-svg { width: 1em; height: 1em; }
+.opt-sel.opt-tint > .opt-icon { color: oklch(var(--blk-fg) var(--h)); }
+.os-list { display: grid; gap: var(--sp-4); margin-top: var(--sp-4); }
+.os-row { display: flex; align-items: center; gap: var(--sp-6); }
+.os-name { flex: 1; min-width: 0; padding: 2px 8px; border-radius: var(--r-pill); display: inline-flex; align-items: center; gap: var(--sp-4); border: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-name.opt-tint { background: oklch(var(--blk-tint) var(--h)); color: oklch(var(--blk-fg) var(--h)); border-color: oklch(var(--blk-fg) var(--h) / .35); }
+.os-name.opt-grey { background: var(--blk-grey); }
+.os-icon { padding: 2px 6px; }
+.os-list { margin-bottom: var(--sp-8); }
+.modal select { max-width: 100%; }

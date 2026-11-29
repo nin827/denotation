@@ -2,6 +2,7 @@
 
 ## 0.2 (in progress)
 
+- Select options can have a colour and an icon, with a Formatted / Plain switch; Terms in Structured columns show as coloured chips (or plain text, per column). Fix: saving a new Select column right after typing its options could miss the click.
 - Every dropdown takes a custom value: **(Custom)** is always the last entry. Choice columns accept custom text and numbers by default (can be set to only the listed options).
 - Structured columns: block lines made of shared named fields (defined once per column, reusable by several lines) with an optional **(Extend)** for further open items; values are kept per field id.
 - Columns can have an icon, shown in table and sheet headers and on row pages.

@@ -65,11 +65,13 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.fill("input[aria-label='New term text']", "Quartz");
   await page.locator(".term-new .primary").click();
   await page.waitForFunction(() => document.querySelector(".st-area")?.value.includes("{{term:"));
+  if (!(await page.locator(".st-preview .ichip-term").count())) fails.push("Term is not shown as a coloured chip in the preview");
   if (!(await page.locator(".st-status .je-ok").count())) fails.push(`term value not accepted: ${await page.locator(".st-status").innerText()}`);
   await page.locator(".modal-actions .primary").click();
   await page.waitForSelector(".modal", { state: "detached" });
   text = await cell().getAttribute("title");
   if (!text.includes("Who: Quartz")) fails.push(`term name not shown in the cell: ${text}`);
+
   await page.reload();
   await page.waitForSelector(".side-item");
   await page.locator(".side-item", { hasText: "Column type demo" }).first().click();

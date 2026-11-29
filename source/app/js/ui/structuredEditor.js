@@ -5,10 +5,12 @@ import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { chipKindPlugin } from "./inlineChips.js";
+import { termChipNode } from "./termsUi.js";
 import { cleanConfig, fromText, textOf, validateStructured, addLine, skeleton, ITEM_TYPES, SEPARATORS, HEADER_ENDS, segments, summaryStructured, blockView } from "../structured.js";
 
-let env = { terms: () => null, ctx: () => null };
+let env = { terms: () => null, ctx: () => null, term: () => null };
 /** `terms(dbId)` -> [{ id, text, category }] of the database's repository (null when unknown); `ctx(dbId)` -> chip context for the Term picker. */
+/** `term(dbId, termId)` -> the resolved Term (text, colour, icon) for coloured chips, or null. */
 export function setStructuredEnv(e) {
   env = { ...env, ...e };
 }
@@ -21,7 +23,12 @@ export const termTextFor = (dbId) => {
 export const structuredCellText = (col, value, dbId, max = 400) => summaryStructured(value, col.config, max, termTextFor(dbId));
 /** The value as DOM for a cell or preview: headers bold (when the column highlights them), items as text, Terms by name. */
 export function structuredNodes(col, value, dbId, max = 44) {
-  return segments(value, col.config, { max, termText: termTextFor(dbId) }).map((s) => (s.bold ? h("strong", { class: "st-hl" }, s.text) : s.text));
+  const formatted = col.config?.render !== "plain";
+  return segments(value, col.config, { max, termText: termTextFor(dbId) }).map((s) => {
+    const res = formatted && s.term ? env.term(dbId, s.term) : null;
+    if (res) return termChipNode(res, { tag: "span" }); // a Term shows with its colour and icon
+    return s.bold ? h("strong", { class: "st-hl" }, s.text) : s.text;
+  });
 }
 
 // ---------- the line set-up (column editor) ----------
@@ -182,6 +189,9 @@ export function structuredConfigUi(cfg, redraw) {
     check("Highlight headers in bold (written **Header**: …)", () => cfg.bold !== false, (v) => {
       cfg.bold = v;
     }),
+    itemField("Show Terms as", h("select", { "aria-label": "Show Terms as", onChange: (e) => {
+      cfg.render = e.target.value;
+    } }, [["formatted", "Coloured chips (their colour and icon)"], ["plain", "Plain text"]].map(([v, l]) => h("option", { value: v, selected: (cfg.render ?? "formatted") === v }, l)))),
     check("Allow other lines (unchecked, any line must use one of the headers above)", () => cfg.extra, (v) => {
       cfg.extra = v;
     })
@@ -213,7 +223,10 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
     preview.replaceChildren(...views.map((b, i) => (b.fields.length
       ? h("div", { class: "st-block" },
         h("strong", { class: "st-hl" }, `${b.header}`),
-        ...b.fields.filter((f) => f.text !== "").map((f) => h("div", { class: "st-bfield" }, h("span", { class: "st-bname" }, f.name), h("span", {}, f.text))),
+        ...b.fields.filter((f) => f.text !== "").map((f) => {
+          const res = cfg.render !== "plain" && f.term ? env.term(dbId, f.term) : null;
+          return h("div", { class: "st-bfield" }, h("span", { class: "st-bname" }, f.name), h("span", {}, res ? termChipNode(res, { tag: "span" }) : f.text));
+        }),
         ...b.extra.map((t) => h("div", { class: "st-bfield" }, h("span", { class: "st-bname" }, "(Extend)"), h("span", {}, t))))
       : h("div", { class: "st-pline" }, ...structuredNodes({ config: cfg }, [r.value[i]], dbId, 400)))));
     return r.issues;
