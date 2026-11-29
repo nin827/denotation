@@ -134,7 +134,7 @@ export function createBlockEditor(container, ctx) {
   }
   inst.renderList = renderList;
   function blockEl(b, parent, nums) {
-    const wrap = h("div", { class: "blk-wrap", "data-id": b.id });
+    const wrap = h("div", { class: "blk-wrap", "data-id": b.id, "data-alias": b.alias || null });
     const col = colorOf(b);
     const row = h("div", { class: `blk-row t-${b.type}${col.cls}${b.id === selId ? " sel" : ""}` });
     applyHues(row, col);

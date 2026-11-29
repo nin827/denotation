@@ -258,9 +258,11 @@ function findClose(s, d, from, memo) {
   memo[d] = Math.min(memo[d] ?? Infinity, from);
   return -1;
 }
-const SPECIAL_CHARS = "\\`{[*_~"; // every character parseInline treats specially; anything else is plain text
-const NEXT_SPECIAL = /[\\`{[*_~]/g; // lastIndex is set right before each exec, so sharing it (even recursively) is safe
+const SPECIAL_CHARS = "\\`{[*_~@"; // every character parseInline treats specially; anything else is plain text
+const NEXT_SPECIAL = /[\\`{[*_~@]/g; // lastIndex is set right before each exec, so sharing it (even recursively) is safe
 const LINK_AT = /\[([^\]]+)\]\(([^)\s]+)\)/y;
+// @<pageId>.<blockId or alias>: a reference to a block on a page, shown as a link to it (the text stays as typed).
+const BLOCK_REF_AT = /@([A-Za-z0-9-]{1,64})\.([A-Za-z0-9_-]{1,64})(?![A-Za-z0-9_-])/y;
 export function parseInline(s) {
   const out = [];
   const memo = {};
@@ -303,6 +305,16 @@ export function parseInline(s) {
         flush();
         out.push(t.node);
         i = t.end;
+        continue;
+      }
+    }
+    if (ch === "@" && !isWord(s[i - 1]) && s[i - 1] !== ".") {
+      BLOCK_REF_AT.lastIndex = i;
+      const m = BLOCK_REF_AT.exec(s);
+      if (m) {
+        flush();
+        out.push({ t: "link", href: `#page-${m[1]}~${m[2]}`, children: [{ t: "text", v: m[0] }] });
+        i += m[0].length;
         continue;
       }
     }

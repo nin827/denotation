@@ -37,6 +37,7 @@ import "./ui/plugins/flowchart.js";
 import "./ui/plugins/math.js";
 import "./ui/plugins/plot.js";
 import "./ui/plugins/chart.js";
+import { focusBlock } from "./ui/blockRefs.js";
 import { focusFlowBox } from "./ui/flowBlock.js";
 
 const appEl = document.getElementById("app");
@@ -71,7 +72,7 @@ const layout = createLayout({ appEl, getLocked: () => prefs.sidebarLocked, onCha
 } });
 const hashFor = (id) => `#page-${id}`;
 const parseHash = () => {
-  const m = location.hash.match(/^#(page|row)-([A-Za-z0-9-]+)(?:~([\p{L}\p{N}_]{1,32}))?$/u);
+  const m = location.hash.match(/^#(page|row)-([A-Za-z0-9-]+)(?:~([\p{L}\p{N}_-]{1,64}))?$/u);
   if (m) return { kind: m[1], id: m[2], box: m[1] === "page" ? m[3] ?? null : null }; // `#page-<id>~<flow node id>` jumps to a flowchart box
   const g = location.hash.match(/^#graph(?:-([A-Za-z0-9-]+))?$/);
   if (g) return { kind: "graph", id: g[1] ?? null };
@@ -343,9 +344,9 @@ async function route() {
 /** Scroll to and highlight a flowchart box once the page body is drawn (a few tries: blocks may render a frame late). */
 function showBox(nodeId, pageId, tries = 0) {
   if (currentId !== pageId) return;
-  if (focusFlowBox(mainEl, nodeId)) return;
+  if (focusFlowBox(mainEl, nodeId) || focusBlock(mainEl, nodeId)) return;
   if (tries < 10) setTimeout(() => showBox(nodeId, pageId, tries + 1), 80);
-  else toast("That box is no longer in the flowchart");
+  else toast("That box or block no longer exists");
 }
 async function refresh() {
   if (!ws) return;

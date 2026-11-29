@@ -314,7 +314,7 @@ export function toWikiSyntax(text, pageInfo, resolveTitle = null) {
 }
 
 // ---------- link extraction (graph feed) ----------
-const PAGE_HREF = /^#page-([A-Za-z0-9_-]{1,64})(?:~[\p{L}\p{N}_]{1,32})?$/u; // ~<flow node id>: a link to a box counts as a link to its page
+const PAGE_HREF = /^#page-([A-Za-z0-9_-]{1,64})(?:~[\p{L}\p{N}_-]{1,64})?$/u; // ~<flow node id>: a link to a box counts as a link to its page
 /**
  * Every page reference in one page, per page (cheap to call on save): [{ from, to, hidden, kind, blockId, via }].
  * kind "link" | "embed"; hidden is true only for `{{xlink:}}`; via is "link" | "xlink" | "embed" | "chip" | "md".

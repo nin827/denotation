@@ -156,9 +156,14 @@ function reId(b) {
   b.id = newId();
   (b.children || []).forEach(reId);
 }
+/** A block alias: a short name other blocks can reference as @<pageId>.<alias> (starts with a letter, at most 32 characters). */
+export const ALIAS_RE = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 export function cloneBlock(b) {
   const c = JSON.parse(JSON.stringify(b));
   reId(c);
+  walk([c], (x) => {
+    delete x.alias; // an alias names one block per page
+  });
   return c;
 }
 export function walk(blocks, fn, depth = 0, parent = null) {
@@ -474,6 +479,7 @@ function capDepth(list) {
 export function normalizeBlocks(blocks) {
   const list = Array.isArray(blocks) ? blocks : [];
   capDepth(list);
+  const aliases = new Set();
   const clean = (arr) => {
     for (let i = 0; i < arr.length; i++) {
       const b = arr[i];
@@ -482,6 +488,11 @@ export function normalizeBlocks(blocks) {
         continue;
       }
       if (!b.id) b.id = newId();
+      // alias: optional, unique within the page (the first block keeps it), never another block's id
+      if ("alias" in b) {
+        if (typeof b.alias === "string" && ALIAS_RE.test(b.alias) && !aliases.has(b.alias)) aliases.add(b.alias);
+        else delete b.alias;
+      }
       for (const [k, fn] of [["color", normColor], ["bg", normBg]]) {
         if (!(k in b)) continue;
         const v = fn(b[k]);
