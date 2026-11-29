@@ -38,7 +38,7 @@ import { pickEmoji } from "./emoji.js";
 import { openInlinePicker, inlineResolver, blockTexts, chipAction } from "./inlineChips.js";
 import { calloutLook, applyPreset, setLook, resetToPreset, hasOverride, DEFAULT_ICON } from "../blocks/callout.js";
 import { CALLOUT_PRESETS } from "../blocks/callout-presets.js";
-import { wikiTrigger, parseWikiSyntax, makeTitleResolver } from "../links.js";
+import { wikiTrigger, brefTrigger, parseWikiSyntax, makeTitleResolver } from "../links.js";
 import { pageMenuItems, embedTargetMenu } from "./linkPicker.js";
 import { termMentionItems } from "./termsUi.js";
 
@@ -473,6 +473,35 @@ export function createBlockEditor(container, ctx) {
     } });
     slash = { menu, kind: "wiki", blockId: b.id };
   }
+  // @@name / x@@name: a page search; picking a page writes @@<pageId> (type .alias after it to name a block)
+  function openBrefMenu(b, ta, w, caret) {
+    const id = b.id;
+    const put = (page) => {
+      const text = `${w.hidden ? "x" : ""}@@${page.id}`;
+      const cur = b.text ?? "";
+      b.text = cur.slice(0, w.start) + text + cur.slice(caret);
+      const el = root.querySelector(`textarea[data-id="${id}"]`);
+      if (el) {
+        el.value = b.text;
+        el.closest(".blk-content")?.classList.add("editing");
+        el.focus();
+        el.setSelectionRange(w.start + text.length, w.start + text.length);
+        fit(el);
+      }
+      save();
+    };
+    const items = pageMenuItems(ctx, w.query, put);
+    if (!items.length) return closeSlash();
+    if (slash && slash.kind === "wiki" && slash.blockId === b.id) {
+      slash.menu.update(items);
+      return;
+    }
+    closeSlash();
+    const menu = openMenu(ta, items, { width: 280, empty: "No page with that title", onClose: () => {
+      if (slash?.menu === menu) slash = null;
+    } });
+    slash = { menu, kind: "wiki", blockId: b.id };
+  }
   function updateTrigger(b, ta) {
     const caret = ta.selectionStart;
     const before = ta.value.slice(0, caret);
@@ -482,6 +511,8 @@ export function createBlockEditor(container, ctx) {
     }
     const wiki = b.type !== "code" && before.includes("[[") ? wikiTrigger(before) : null;
     if (wiki) return openWikiMenu(b, ta, wiki, caret);
+    const bref = b.type !== "code" && before.includes("@@") ? brefTrigger(before) : null;
+    if (bref) return openBrefMenu(b, ta, bref, caret);
     let m = /(?:^|\s)\/([^\n/]{0,24})$/.exec(before);
     if (m && b.type !== "code") return openSlashMenu(b, ta, m, caret, "slash");
     m = /(?:^|\s)@([^\n@]{0,24})$/.exec(before);

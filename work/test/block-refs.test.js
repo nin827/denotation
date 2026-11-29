@@ -44,3 +44,13 @@ test("@@page.alias, x@@page.alias.child and @@.alias become bref / xbref tokens 
   const links = extractLinks({ id: "pg-1", blocks: [{ id: "x", type: "p", text: r.text + " and @pg-3.intro" }] });
   assert.deepEqual(links.map((l) => [l.to, l.hidden, l.via]), [["pg-2", false, "bref"], ["pg-2", true, "xbref"], ["pg-1", false, "bref"], ["pg-3", false, "ref"]]);
 });
+
+import { brefTrigger } from "../../source/app/js/links.js";
+test("brefTrigger: @@name searches until a dot; x@@ hidden; not in code", () => {
+  assert.deepEqual(brefTrigger("see @@My Not"), { start: 4, hidden: false, query: "My Not" });
+  assert.deepEqual(brefTrigger("see x@@abc"), { start: 4, hidden: true, query: "abc" });
+  assert.deepEqual(brefTrigger("box@@abc"), { start: 3, hidden: false, query: "abc" });
+  assert.equal(brefTrigger("@@abc.d"), null);
+  assert.equal(brefTrigger("`@@abc"), null);
+  assert.deepEqual(brefTrigger("@@"), { start: 0, hidden: false, query: "" });
+});

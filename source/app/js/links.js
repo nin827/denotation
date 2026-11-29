@@ -651,6 +651,26 @@ export function linkMarkdown(pages, token, ctx = {}) {
 }
 
 // ---------- editor helpers ----------
+const BREF_TRIGGER_RE = /(x)?@@([^\s@[\]{}`\\.][^@[\]\n\r{}`\\.]{0,59}|)$/;
+/**
+ * Is the caret right after `@@` or `x@@` with a page name being typed (no dot yet)? Returns { start, hidden, query } or null.
+ * Typing a dot (`@@page.`) ends the search: from there the text is a reference to resolve (parseWikiSyntax).
+ */
+export function brefTrigger(before) {
+  const s = String(before ?? "");
+  const m = BREF_TRIGGER_RE.exec(s);
+  if (!m) return null;
+  let start = m.index;
+  let hidden = m[1] === "x";
+  if (hidden && wordBefore(s, start)) {
+    hidden = false;
+    start++;
+  }
+  if (s[start - 1] === "\\") return null;
+  let ticks = 0;
+  for (let i = 0; i < start; i++) if (s[i] === "`" && s[i - 1] !== "\\") ticks++;
+  return ticks % 2 ? null : { start, hidden, query: m[2] };
+}
 const TRIGGER_RE = /(!|x)?\[\[([^[\]\n\r{}`\\]{0,60})$/;
 /**
  * Is the caret right after an open `[[`, `x[[` or `![[` (with what was typed since)? `before` = text before the caret.

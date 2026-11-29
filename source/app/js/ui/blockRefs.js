@@ -59,11 +59,28 @@ function aliasDialog(b, inst, a) {
   });
   input.focus();
 }
-/** Menu items for block `b`: Copy reference, Set alias. `inst` = block editor instance, `a` = its actions. */
-export function blockRefItems(b, inst, a) {
+function idDialog(b, inst, a) {
   const pageId = inst.ctx.pageId;
-  return [
-    { label: "Copy reference", icon: ico("at-sign"), hint: b.alias ? `@${b.alias}` : null, onSelect: () => copyText(blockRef(pageId, b), "Reference copied.") },
-    { label: b.alias ? "Change alias\u2026" : "Set alias\u2026", icon: ico("tag"), disabled: !!inst.ctx.locked, onSelect: () => aliasDialog(b, inst, a) }
-  ];
+  const box = (label, value) => h("label", {}, label, h("input", { type: "text", readonly: true, value, style: "font-size:16px", onFocus: (e) => e.target.select() }));
+  openModal({
+    title: "Block ID",
+    content: h(
+      "div",
+      {},
+      box("ID", b.id),
+      b.alias ? box("Alias", b.alias) : h("p", { class: "hint" }, "No alias yet. An alias is a short name you can use instead of the ID."),
+      box("Reference", blockRef(pageId, b))
+    ),
+    actions: [
+      { label: "Close" },
+      { label: b.alias ? "Change alias\u2026" : "Set alias\u2026", run: () => {
+        setTimeout(() => aliasDialog(b, inst, a), 0);
+      } },
+      { label: "Copy ID", class: "primary", run: () => copyText(b.id, "ID copied.") }
+    ]
+  });
+}
+/** Menu item for block `b`: shows its alias or ID; opens a dialog to view / copy the ID or set the alias. */
+export function blockRefItems(b, inst, a) {
+  return [{ label: `ID: ${b.alias || String(b.id).slice(0, 8)}`, icon: ico("at-sign"), hint: b.alias ? "alias" : "view, alias", onSelect: () => idDialog(b, inst, a) }];
 }
