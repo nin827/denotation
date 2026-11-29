@@ -1,3 +1,4 @@
+import { rawOf } from "./structured.js";
 import { fromText, toText } from "./dbviews.js";
 import { isComputed } from "./schema.js";
 
@@ -128,6 +129,11 @@ export const csvSafeCell = (v) => {
   const t = v == null ? "" : String(v);
   return /^[=+\-@\t\r]/.test(t) && !NUM.test(t) ? `'${t}` : t;
 };
-export function databaseToCsv(columns, rows, delim = ",") {
-  return toCsv([columns.map((c) => csvSafeCell(c.name)), ...rows.map((r) => columns.map((c) => csvSafeCell(toText(c, r.values?.[c.id]))))], delim);
+/**
+ * `opts.structuredRaw`: Structured columns as raw JSON (the stored form) instead of their text; `opts.structuredIds` keeps the
+ * internal line and Term ids in it (default: names).
+ */
+export function databaseToCsv(columns, rows, delim = ",", opts = {}) {
+  const cell = (c, v) => (opts.structuredRaw && c.type === "structured" ? rawOf(v, c.config, { ids: !!opts.structuredIds }) : toText(c, v));
+  return toCsv([columns.map((c) => csvSafeCell(c.name)), ...rows.map((r) => columns.map((c) => csvSafeCell(cell(c, r.values?.[c.id]))))], delim);
 }

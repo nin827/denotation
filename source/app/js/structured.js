@@ -334,3 +334,19 @@ export function itemsOf(value, cfg, header) {
   if (!def || !Array.isArray(value)) return [];
   return value.filter((e) => isEntry(e) && e.line === def.id).flatMap((e) => e.items);
 }
+
+/**
+ * The raw JSON text of a stored value for export. With `ids` it is the stored form (line ids and term ids, for backups and
+ * re-import); without, it reads naturally: header names for lines, Term names for Terms. Strings (values that never matched
+ * the lines) are exported as JSON strings. Empty values give "".
+ */
+export function rawOf(value, cfg, { ids = false, termText = null } = {}) {
+  if (value == null || value === "" || (Array.isArray(value) && !value.length)) return "";
+  if (ids || !Array.isArray(value)) return JSON.stringify(value);
+  const c = cleanConfig(cfg);
+  const name = (id) => termText?.(id) ?? provider.text(id) ?? id;
+  return JSON.stringify(value.filter(isEntry).map((e) => {
+    const def = e.line ? c.lines.find((l) => l.id === e.line) : null;
+    return { line: def ? def.header : typeof e.header === "string" ? e.header : null, items: e.items.map((it) => (def?.item.type === "term" && typeof it === "string" ? name(it) : it)) };
+  }));
+}

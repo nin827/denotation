@@ -35,6 +35,7 @@ import "./ui/plugins/images.js";
 import "./ui/plugins/terms.js";
 import { setStructuredEnv } from "./ui/structuredEditor.js";
 import { setTermProvider } from "./structured.js";
+import { setRefProvider } from "./choice.js";
 import { findRepo } from "./constants.js";
 import { termsOf } from "./terms.js";
 import "./ui/plugins/flowchart.js";
@@ -103,6 +104,29 @@ setTermProvider({
     const want = String(name).trim().toLowerCase();
     for (const t of termsEverywhere().values()) if (t.text.toLowerCase() === want && (!category || String(t.category ?? "").toLowerCase() === category.toLowerCase())) return t.id;
     return null;
+  }
+});
+// Choice columns: @ / @@ references to pages show a chosen property of the page (default Title)
+const refPages = () => pages.filter((p) => (p.type === "doc" || p.type === "database") && !p.sourceId && !isHidden(pages, p) && !inTemplate(pages, p));
+const propText = (v) => (Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? "Yes" : "No") : v == null ? "" : String(v));
+setRefProvider({
+  label: (id, show) => {
+    const p = pages.find((x) => x.id === id && x.type !== "repo" && x.type !== "sync" && !x.trashedAt);
+    if (!p) return null;
+    const title = p.title || "Untitled";
+    const key = String(show ?? "").trim().toLowerCase();
+    if (!key || key === "title") return title;
+    const prop = (p.props ?? []).find((q) => String(q?.name).toLowerCase() === key);
+    return propText(prop?.value).trim() || title;
+  },
+  find: (query, limit = 8) => {
+    const q = String(query ?? "").trim().toLowerCase();
+    return refPages().filter((p) => !q || (p.title || "Untitled").toLowerCase().includes(q)).slice(0, limit).map((p) => ({ id: p.id, title: p.title || "Untitled" }));
+  },
+  exact: (title) => {
+    const q = String(title ?? "").trim().toLowerCase();
+    const hits = refPages().filter((p) => (p.title || "Untitled").toLowerCase() === q);
+    return hits.length === 1 ? hits[0].id : null;
   }
 });
 const hashFor = (id) => `#page-${id}`;

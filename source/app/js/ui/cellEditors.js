@@ -1,3 +1,4 @@
+import { choiceLabels } from "../choice.js";
 import { openStructuredEditor, structuredCellText, structuredNodes } from "./structuredEditor.js";
 import { validateStructured } from "../structured.js";
 import { isErrorValue, formatResult } from "../formula.js";
@@ -33,7 +34,7 @@ export function cellText(col, v) {
   if (v == null) return "";
   if (col.type === "formula") return formatResult(v);
   if (col.type === "checkbox") return v ? "Yes" : "";
-  if (col.type === "multiSelect") return Array.isArray(v) ? v.join(", ") : "";
+  if (col.type === "multiSelect") return Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
   if (col.type === "relation") return relationTitles(col, v).join(", ");
   if (col.type === "rollup") return rollupText(col, v);
   if (isComposite(col) || col.type === "structured") return summarize(col, v);
@@ -302,7 +303,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
  */
 function pickerCell(col, value, commit, { wrap = false, display = "clip" }) {
   const faceOnly = display === "hide" || display === "obfuscate" || display === "marquee";
-  const links = col.type === "relation" && !faceOnly;
+  const links = (col.type === "relation" || (col.type === "multiSelect" && col.config?.refs)) && !faceOnly;
   const open = (e) => {
     e?.preventDefault?.();
     openValueEditor(col, value, (v) => {

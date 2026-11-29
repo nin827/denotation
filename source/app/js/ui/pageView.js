@@ -184,6 +184,7 @@ const exportDialog = (env, target, { isRow, titleValue }) => {
   openExportDialog({
     title,
     isDatabase: target.type === "database" && !isRow,
+    hasStructured: (target.sourceId ? env.pages().find((p) => p.id === target.sourceId)?.columns ?? [] : target.columns ?? []).some((c) => c.type === "structured"),
     blocks: target.blocks,
     data,
     markdown: (o) => markdownFor(env, isRow ? target.dbId : target.id, title, target.blocks || [], isRow ? null : target.props, o.md)

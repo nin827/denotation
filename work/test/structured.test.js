@@ -112,3 +112,19 @@ test("parseText never throws on random text", () => {
     validateStructured(s, cfg);
   }
 });
+
+import { rawOf } from "../../source/app/js/structured.js";
+import { databaseToCsv } from "../../source/app/js/csv.js";
+test("raw export: stored form with ids, or natural names; CSV option", () => {
+  setTermProvider({ text: (id) => ({ t1: "Quartz" })[id] ?? null, find: () => null });
+  const v = [{ line: "thing", items: ["Apple."] }, { line: "who", items: ["t1"] }];
+  assert.equal(rawOf(v, cfg, { ids: true }), JSON.stringify(v));
+  assert.equal(rawOf(v, cfg), JSON.stringify([{ line: "Thing", items: ["Apple."] }, { line: "Who", items: ["Quartz"] }]));
+  assert.equal(rawOf([], cfg), "");
+  assert.equal(rawOf("legacy", cfg), '"legacy"');
+  const col = { id: "s", name: "S", type: "structured", config: cfg };
+  const rows = [{ id: "r", values: { s: v } }];
+  assert.match(databaseToCsv([col], rows), /Thing: Apple\./);
+  assert.match(databaseToCsv([col], rows, ",", { structuredRaw: true }), /"\[\{""line"":""Thing""/);
+  assert.match(databaseToCsv([col], rows, ",", { structuredRaw: true, structuredIds: true }), /""line"":""thing""/);
+});

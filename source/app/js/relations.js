@@ -4,6 +4,7 @@
 // related rows' cached values and cached in row.values like a formula. Rollups read the related rows as they are stored,
 // so a rollup of a formula or of another rollup is as fresh as that database's own cache (one level, never recursive,
 // so relation cycles cannot loop). Rollups run before formulas, so formulas can read them.
+import { choiceLabel } from "./choice.js";
 import { ROLLUP_FNS, isComposite, summarize, isRowId } from "./schema.js";
 export { rollupKind, rollupText } from "./schema.js";
 import { toText, isEmpty } from "./dbviews.js";
@@ -124,6 +125,7 @@ const scalarOf = (v) => (v == null || typeof v === "string" || typeof v === "num
 /** The values a related row contributes for target column `tc` (relation -> titles, lists flattened one level). */
 function valuesOf(tc, v, titles) {
   if (tc.type === "relation") return titles(tc, Array.isArray(v) ? v : []);
+  if (Array.isArray(v) && tc.type === "multiSelect") return v.map((x) => (typeof x === "number" ? x : choiceLabel(tc.config, x)));
   if (Array.isArray(v)) return v.map(scalarOf);
   if (v != null && typeof v === "object") return [isComposite(tc) ? summarize(tc, v) : JSON.stringify(v)];
   return [v];

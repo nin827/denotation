@@ -17,7 +17,7 @@ export const DEFAULTS = Object.freeze({
   paperColor: "#ffffff",
   margin: Object.freeze({ top: 20, right: 20, bottom: 20, left: 20 }),
   md: Object.freeze({ frontMatter: false }),
-  csv: Object.freeze({ delimiter: ",", bom: true })
+  csv: Object.freeze({ delimiter: ",", bom: true, structured: "string", ids: false })
 });
 const DELIMS = [",", ";", "\t"];
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -40,7 +40,7 @@ export function sanitizeOptions(o) {
     paperColor: typeof r.paperColor === "string" && HEX.test(r.paperColor) ? r.paperColor.toLowerCase() : DEFAULTS.paperColor,
     margin: { top: mm(m.top, 20), right: mm(m.right, 20), bottom: mm(m.bottom, 20), left: mm(m.left, 20) },
     md: { frontMatter: md.frontMatter === true },
-    csv: { delimiter: DELIMS.includes(csv.delimiter) ? csv.delimiter : ",", bom: csv.bom !== false }
+    csv: { delimiter: DELIMS.includes(csv.delimiter) ? csv.delimiter : ",", bom: csv.bom !== false, structured: csv.structured === "raw" ? "raw" : "string", ids: csv.ids === true }
   };
 }
 const pad = (n) => String(n).padStart(2, "0");

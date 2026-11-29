@@ -1,5 +1,6 @@
 // Multi-select and relation cells: their chips and their pickers (a searchable checklist in a dialog).
 import { validate, choiceBlock } from "../schema.js";
+import { choiceLabel, refId, itemOk, itemFromText, findPages, makeRef, allowsText, allowsNumber, allowsRefs } from "../choice.js";
 import { titleEntry, relationItems } from "../relationIndex.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
@@ -29,7 +30,16 @@ export function filterItems(items, query, max = PICK_MAX) {
  */
 export function chipNodes(col, value) {
   const list = Array.isArray(value) ? value : [];
-  if (col.type === "multiSelect") return list.map((o) => h("span", { class: "chip pick-chip", title: String(o) }, String(o)));
+  if (col.type === "multiSelect") {
+    return list.map((o) => {
+      const id = refId(col.config, o);
+      const label = choiceLabel(col.config, o);
+      // an @ page reference is a link to the page; a click on it does not open the cell's editor
+      return id === null
+        ? h("span", { class: "chip pick-chip", title: label }, label)
+        : h("a", { class: "chip pick-chip is-ref", href: `#page-${id}`, title: `Open ${label.slice(1)}`, onClick: (e) => e.stopPropagation(), onKeydown: (e) => e.stopPropagation() }, label);
+    });
+  }
   if (col.type !== "relation") return [];
   if (list.length && !titleEntry(col.config?.target)) {
     return [h("span", { class: "chip pick-chip pick-unloaded", title: "The related database is not loaded yet" }, `${list.length} related`)];
@@ -49,11 +59,23 @@ export function openPicker(col, value, onSave) {
 }
 
 export function openMultiSelectEditor(col, value, onSave) {
-  const options = Array.isArray(col.config?.options) ? col.config.options : [];
+  const cfg = col.config || {};
+  const options = Array.isArray(cfg.options) ? cfg.options : [];
   const items = options.map((o) => ({ id: o, label: o }));
-  // values that are no longer options are dropped on save
-  const draft = (Array.isArray(value) ? value : []).filter((v) => options.includes(v));
-  pickerDialog(col, { items, draft, single: false, blocked: (list, id) => choiceBlock(col.config, list, id), empty: options.length ? "No matching options." : "This column has no options yet. Add them in the column settings.", onSave });
+  // listed options, custom values and @ references stay; anything else is dropped on save
+  const draft = (Array.isArray(value) ? value : []).filter((v) => itemOk(cfg, v));
+  const custom = allowsText(cfg) || allowsNumber(cfg);
+  const extra = custom || allowsRefs(cfg)
+    ? {
+      parse: (text) => itemFromText(cfg, text),
+      refs: allowsRefs(cfg) ? (q) => findPages(q, 12).map((p) => ({ id: makeRef(p.id), label: `@${p.title}` })) : null,
+      hint: [custom ? `Type ${allowsText(cfg) && allowsNumber(cfg) ? "text or a number" : allowsNumber(cfg) ? "a number" : "text"} and press Enter to add it` : "", allowsRefs(cfg) ? "type @ or @@ to link a page" : ""].filter(Boolean).join("; ")
+    }
+    : null;
+  pickerDialog(col, {
+    items, draft, single: false, extra, labelOf: (v) => choiceLabel(cfg, v), blocked: (list, id) => choiceBlock(cfg, list, id),
+    empty: options.length ? "No matching options." : extra ? "" : "This column has no options yet. Add them in the column settings.", onSave
+  });
 }
 
 export function openRelationPicker(col, value, onSave) {
@@ -74,10 +96,10 @@ export function openRelationPicker(col, value, onSave) {
   });
 }
 
-function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id) => id, note = null, empty, onSave }) {
+function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id) => id, note = null, empty, extra = null, onSave }) {
   const uid = `pk-${Math.random().toString(36).slice(2, 8)}`;
   const chosen = h("div", { class: "pick-chosen", "aria-live": "polite" });
-  const search = h("input", { type: "search", class: "pick-search", placeholder: items.length ? "Search" : "Nothing to search", "aria-label": `Search ${col.name}`, "aria-controls": `${uid}-list`, disabled: !items.length, autocomplete: "off" });
+  const search = h("input", { type: "search", class: "pick-search", placeholder: extra ? "Search or add a value" : items.length ? "Search" : "Nothing to search", "aria-label": `Search ${col.name}`, "aria-controls": `${uid}-list`, disabled: !items.length && !extra, autocomplete: "off" });
   const list = h("div", { class: "pick-list", id: `${uid}-list`, role: "group", "aria-label": single ? `${col.name}: choose one` : `${col.name}: choose any` });
   const more = h("p", { class: "hint pick-more", role: "status" });
   const has = (id) => draft.includes(id);
@@ -111,7 +133,9 @@ function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id
     syncChecks();
   }
   const drawList = () => {
-    const { shown, total } = filterItems(items, search.value);
+    const q = search.value.trim();
+    const refMode = !!extra?.refs && q.startsWith("@");
+    const { shown, total } = refMode ? { shown: extra.refs(q.replace(/^@@?/, "").trim()), total: 0 } : filterItems(items, search.value);
     list.replaceChildren(...shown.map((it) => h(
       "label",
       { class: "pick-opt" },
@@ -119,9 +143,27 @@ function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id
       h("span", { class: "pick-label" }, it.label)
     )));
     syncChecks();
-    if (!total && empty) list.append(h("p", { class: "hint pick-empty" }, empty));
-    more.textContent = total > shown.length ? `Showing ${shown.length} of ${total} matches. Type to narrow the list.` : "";
+    if (refMode) {
+      if (!shown.length) list.append(h("p", { class: "hint pick-empty" }, "No page with that title."));
+    } else if (extra && q) {
+      const v = extra.parse(q);
+      const dup = v !== null && (items.some((it) => it.id === v) || has(v));
+      list.append(h("button", { type: "button", class: "pick-add", disabled: v === null || dup, onClick: () => addCustom(q) }, ico("plus"), v === null ? ` \u201c${q}\u201d can't be added here` : dup ? ` \u201c${q}\u201d is already chosen` : ` Add \u201c${q}\u201d`));
+    } else if (!total && empty) list.append(h("p", { class: "hint pick-empty" }, empty));
+    more.textContent = !refMode && total > shown.length ? `Showing ${shown.length} of ${total} matches. Type to narrow the list.` : extra?.hint ? `${extra.hint[0].toUpperCase()}${extra.hint.slice(1)}.` : "";
   };
+  function addCustom(q) {
+    const v = extra.parse(q);
+    if (v === null) return;
+    const why = blocked ? blocked(draft, v) : null;
+    if (why) {
+      more.textContent = why;
+      return;
+    }
+    toggle(v, true);
+    search.value = "";
+    drawList();
+  }
   const boxes = () => [...list.querySelectorAll("input[type=checkbox]")];
   search.addEventListener("input", drawList);
   search.addEventListener("keydown", (e) => {
@@ -133,6 +175,7 @@ function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id
       e.preventDefault();
       const first = boxes()[0];
       if (first && !first.disabled) toggle(first.dataset.id, !first.checked);
+      else if (!first && extra && !search.value.trim().startsWith("@")) addCustom(search.value.trim());
     }
   });
   list.addEventListener("keydown", (e) => {
@@ -164,5 +207,5 @@ function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id
       onSave(r.value);
     } }]
   });
-  requestAnimationFrame(() => (items.length ? search : chosen.querySelector("button"))?.focus());
+  requestAnimationFrame(() => (items.length || extra ? search : chosen.querySelector("button"))?.focus());
 }

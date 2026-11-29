@@ -3,6 +3,7 @@ import { choicePairs, COLUMN_TYPES, SCALAR_TYPES, ROLLUP_FNS, validateColumn } f
 import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
+import { CUSTOM_MODES, CUSTOM_LABEL } from "../choice.js";
 import { structuredConfigUi, finalConfig } from "./structuredEditor.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
@@ -253,6 +254,28 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     }
     if (draft.type === "structured") parts.push(...structuredConfigUi(c, drawConfig));
     if (draft.type === "multiSelect") {
+      parts.push(h(
+        "label",
+        {},
+        "Values besides the options",
+        h("select", { "aria-label": "Custom values", onChange: (e) => {
+          c.custom = e.target.value;
+        } }, CUSTOM_MODES.map((m) => h("option", { value: m, selected: (c.custom ?? "none") === m }, CUSTOM_LABEL[m])))
+      ), h(
+        "label",
+        { class: "set-check" },
+        h("input", { type: "checkbox", checked: c.refs === true, onChange: (e) => {
+          c.refs = e.target.checked;
+        } }),
+        " Allow @ page references (type @ or @@ in the picker to link a page)"
+      ), h(
+        "label",
+        {},
+        "Property shown for a reference (default: Title)",
+        h("input", { type: "text", maxlength: 40, value: c.refShow ?? "", placeholder: "Title", onInput: (e) => {
+          c.refShow = e.target.value.trim();
+        } })
+      ));
       const pairsText = () => choicePairs(c).map((p) => p.join(" | ")).join("\n");
       parts.push(h(
         "label",
@@ -440,6 +463,13 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       draft.name = draft.name.trim();
       draft.description = (draft.description ?? "").trim();
       if (draft.type === "structured") draft.config = finalConfig(draft.config);
+      if (draft.type === "multiSelect") {
+        if (!draft.config.custom || draft.config.custom === "none") delete draft.config.custom;
+        if (!draft.config.refs) {
+          delete draft.config.refs;
+          delete draft.config.refShow;
+        } else if (!draft.config.refShow) delete draft.config.refShow;
+      }
       if (!draft.description) delete draft.description;
       if (draft.type === "dictionary" && draft.config.mode === "strict") {
         for (const f of draft.config.fields || []) f.key = f.key.trim();

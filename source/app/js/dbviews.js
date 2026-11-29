@@ -1,4 +1,5 @@
 import { textOf } from "./structured.js";
+import { choiceLabels, itemFromText, allowsText, allowsNumber, allowsRefs } from "./choice.js";
 import { summarize, rollupKind, rollupText } from "./schema.js";
 import { relationTitles, hasTitles, idsForTitles } from "./relationIndex.js";
 import { newId } from "./ids.js";
@@ -101,7 +102,7 @@ export const ruleValue = (col, values, path) => {
 const jsonText = (v) => v == null ? "" : typeof v === "string" ? v : JSON.stringify(v);
 export const isNumeric = (col) => col.type === "number" || col.type === "formula" || col.type === "rollup" && rollupKind(col) === "number";
 /** Text of a multi-select / relation cell for filters and sorts (relation: the related rows' titles). */
-const listText = (col, v) => col.type === "relation" ? relationTitles(col, v).join(", ") : Array.isArray(v) ? v.join(", ") : "";
+const listText = (col, v) => col.type === "relation" ? relationTitles(col, v).join(", ") : Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
 export function isEmpty(col, v) {
   if (col.type === "checkbox") return false;
   // relation: only live related rows count (dangling ids of deleted rows are ignored once the target is loaded)
@@ -366,8 +367,9 @@ export function toText(col, v) {
     case "checkbox":
       return v ? "true" : "false";
     case "array":
-    case "multiSelect":
       return Array.isArray(v) ? v.map((x) => x ?? "").join(", ") : String(v);
+    case "multiSelect":
+      return Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : String(v);
     case "relation":
       return relationTitles(col, v).join(", ");
     case "rollup":
@@ -394,8 +396,11 @@ export function fromText(col, text) {
       return t.trim() === "" ? null : t.trim();
     case "array":
       return t.trim() === "" ? [] : t.split(/\s*,\s*/);
-    case "multiSelect":
-      return splitOptions(t, col.config?.options);
+    case "multiSelect": {
+      const pieces = splitOptions(t, col.config?.options);
+      // text the column can read as a custom value, a number or an @Title reference stays; the rest fails validation later
+      return pieces.map((x) => ((allowsText(col.config) || allowsNumber(col.config) || allowsRefs(col.config)) ? itemFromText(col.config, x) ?? x : x));
+    }
     // titles (or row ids) of the target's rows, comma-separated; needs the target's titles loaded (loadRelated)
     case "relation":
       return t.trim() === "" ? [] : idsForTitles(col, splitOptions(t, null));

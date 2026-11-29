@@ -143,6 +143,14 @@ export function openExportDialog(src, { format = null } = {}) {
         h("label", { class: "set-check" }, h("input", { type: "checkbox", checked: opts.csv.bom, onChange: (e) => {
           opts.csv.bom = e.target.checked;
         } }), " Excel-friendly (UTF-8 byte order mark)")) : null,
+      opts.format === "csv" && src.hasStructured ? h("div", { class: "ex-row" },
+        h("label", {}, "Structured columns", h("select", { "aria-label": "Structured columns", onChange: (e) => {
+          opts.csv.structured = e.target.value;
+          draw();
+        } }, [["string", "As text (default)"], ["raw", "As raw JSON"]].map(([v, l]) => h("option", { value: v, selected: opts.csv.structured === v }, l)))),
+        opts.csv.structured === "raw" ? h("label", { class: "set-check" }, h("input", { type: "checkbox", checked: opts.csv.ids, onChange: (e) => {
+          opts.csv.ids = e.target.checked;
+        } }), " Include internal IDs (for backups and re-import; without them lines and Terms are named)") : null) : null,
       h("div", { class: "ex-save" }, presetName, h("button", { type: "button", onClick: () => {
         if (!presetName.value.trim()) {
           presetName.focus();
@@ -174,7 +182,7 @@ export function openExportDialog(src, { format = null } = {}) {
         mime = "text/markdown;charset=utf-8";
       } else if (src.isDatabase) {
         const d = await src.data();
-        text = databaseToCsv(d?.columns ?? [], d?.rows ?? [], opts.csv.delimiter);
+        text = databaseToCsv(d?.columns ?? [], d?.rows ?? [], opts.csv.delimiter, { structuredRaw: opts.csv.structured === "raw", structuredIds: opts.csv.ids });
         mime = "text/csv;charset=utf-8";
       } else {
         text = firstTableCsv(src.blocks, opts.csv.delimiter) ?? "";

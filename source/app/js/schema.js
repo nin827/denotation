@@ -1,6 +1,7 @@
 import { check } from "./formula.js";
 import { parseType, specOf, summary as jsonSummary } from "./typespec.js";
 import { relationTitles } from "./relationIndex.js";
+import { allowsNumber, refId, itemOk, choiceLabel, choiceLabels, choiceConfigProblem } from "./choice.js";
 import { validateStructured, configProblem as structuredProblem, summaryStructured } from "./structured.js";
 
 export const SCALAR_TYPES = ["text", "number", "checkbox", "date"];
@@ -161,31 +162,54 @@ export function choiceBlock(cfg, list, id) {
   if (max && list.length >= max) return `At most ${max}`;
   const pairs = choicePairs(cfg);
   const together = (a, b) => pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+  // pair rules are about the listed options; custom values and references combine freely
+  const options = Array.isArray(cfg?.options) ? cfg.options : [];
+  if (!options.includes(id)) return null;
   for (const o of list) {
+    if (!options.includes(o)) continue;
     if (cfg?.pairMode === "restrict" && together(o, id)) return `Not together with "${o}"`;
     if (cfg?.pairMode === "allow" && !together(o, id)) return `Only allowed with its listed partners, not "${o}"`;
   }
   return null;
 }
-/** Multi-select ("Choice"): an array of option strings, unique, in option order, within the maximum and pair rules. */
-function normalizeMulti(cfg, value) {
+/**
+ * Multi-select ("Choice"): an array of items, unique, the listed options first (in option order) then custom values and @ page
+ * references in the order given, within the maximum and pair rules. Custom text / numbers and references only where the column
+ * allows them (js/choice.js). `strict` throws on the first bad item; otherwise bad items are dropped (reconcile).
+ */
+function normalizeMulti(cfg, value, strict = true) {
   if (value == null || value === "") return [];
   const list = typeof value === "string" ? [value] : value;
-  if (!Array.isArray(list)) throw new Error("Expected a list of options");
+  if (!Array.isArray(list)) {
+    if (strict) throw new Error("Expected a list of options");
+    return [];
+  }
   const options = Array.isArray(cfg.options) ? cfg.options : [];
   const want = new Set();
-  for (const v of list) {
-    if (typeof v !== "string" || !options.includes(v)) throw new Error(`"${typeof v === "string" ? v : JSON.stringify(v)}" is not an option`);
-    want.add(v);
+  const extra = [];
+  for (const raw of list) {
+    let v = raw;
+    // typed numbers arrive as text from inputs and CSV: a number where numbers are allowed
+    if (typeof v === "string" && !options.includes(v) && refId(cfg, v) === null && allowsNumber(cfg) && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(v.trim()) && Number.isFinite(Number(v))) v = Number(v);
+    if (typeof v === "string" && !options.includes(v) && refId(cfg, v) === null) v = v.trim();
+    if (!itemOk(cfg, v)) {
+      if (strict) throw new Error(`"${typeof v === "string" ? v : JSON.stringify(v)}" is not an option`);
+      continue;
+    }
+    if (typeof v === "string" && options.includes(v)) want.add(v);
+    else if (!extra.includes(v)) extra.push(v);
   }
-  const out = options.filter((o) => want.has(o));
+  const out = [...options.filter((o) => want.has(o)), ...extra];
   const kept = [];
   for (const o of out) {
     const why = choiceBlock(cfg, kept, o);
-    if (why) throw new Error(`"${o}": ${why}`);
+    if (why) {
+      if (strict) throw new Error(`"${choiceLabel(cfg, o)}": ${why}`);
+      continue;
+    }
     kept.push(o);
   }
-  return out;
+  return kept;
 }
 /** Relation: an array of row ids of the target database, unique, in the order added; at most `limit` (1 = single). */
 function normalizeRelation(cfg, value) {
@@ -271,13 +295,7 @@ export function reconcile(col, value) {
   if (r.ok) return r.value;
   const cfg = col.config || {};
   // multi-select: unknown options dropped; relation: anything but row ids dropped, cut to the limit
-  if (col.type === "multiSelect") {
-    const list = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
-    const options = Array.isArray(cfg.options) ? cfg.options : [];
-    const kept = [];
-    for (const o of options.filter((x) => list.includes(x))) if (!choiceBlock(cfg, kept, o)) kept.push(o);
-    return kept;
-  }
+  if (col.type === "multiSelect") return normalizeMulti(cfg, value, false);
   // structured: text that breaks the lines is kept as written (never dropped); the editor flags it
   if (col.type === "structured") return typeof value === "string" || Array.isArray(value) ? value : [];
   if (col.type === "relation") {
@@ -345,6 +363,8 @@ export function validateColumn(col, ctx = null) {
     if (o.some((x) => typeof x !== "string" || !x.trim())) return "Options cannot be empty";
     if (new Set(o).size !== o.length) return "Options must be unique";
     if (col.type === "multiSelect") {
+      const bad = choiceConfigProblem(cfg);
+      if (bad) return bad;
       if (cfg.max != null && cfg.max !== 0 && !(Number.isInteger(cfg.max) && cfg.max >= 1)) return "Maximum must be a whole number, 1 or more";
       if (cfg.pairMode != null && !["none", "restrict", "allow"].includes(cfg.pairMode)) return "Pair rule must be none, restrict or allow";
       for (const p of Array.isArray(cfg.pairs) ? cfg.pairs : []) {
@@ -387,7 +407,7 @@ const fmt = (v) => v === null || v === void 0 ? "\u2205" : String(v);
 const truncate = (s, n) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 export function summarize(col, value) {
   if (value == null) return "";
-  if (col.type === "multiSelect") return Array.isArray(value) ? truncate(value.join(", "), 44) : String(value);
+  if (col.type === "multiSelect") return Array.isArray(value) ? truncate(choiceLabels(col.config, value).join(", "), 44) : String(value);
   if (col.type === "relation") return truncate(relationTitles(col, value).join(", "), 44);
   if (col.type === "structured") return summaryStructured(value, col.config, 44);
   if (col.type === "rollup") return truncate(rollupText(col, value), 44);

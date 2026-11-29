@@ -554,3 +554,53 @@ test("column description: validated, kept by the columns JSON, trimmed, optional
   assert.equal(parseColumnsJson(JSON.stringify({ columns: [{ name: "A", type: "text", description: 3 }] })).ok, false);
   assert.equal("description" in parseColumnsJson(JSON.stringify({ columns: [{ name: "A", type: "text", description: "  " }] })).columns[0], false);
 });
+
+import { setRefProvider, itemFromText, choiceLabel, choiceLabels, refId } from "../../source/app/js/choice.js";
+test("Choice: custom text / numbers and @ page references", () => {
+  const pagesById = { "11111111-aaaa": { title: "Alpha", Owner: "Ann" }, "22222222-bbbb": { title: "Beta" } };
+  setRefProvider({
+    label: (id, show) => { const p = pagesById[id]; return p ? (show && p[show]) || p.title : null; },
+    find: (q) => Object.entries(pagesById).filter(([, p]) => p.title.toLowerCase().includes(String(q).toLowerCase())).map(([id, p]) => ({ id, title: p.title })),
+    exact: (t) => Object.entries(pagesById).find(([, p]) => p.title.toLowerCase() === String(t).toLowerCase())?.[0] ?? null
+  });
+  const mk = (config) => ({ id: "c", name: "C", type: "multiSelect", config: { options: ["a", "b"], ...config } });
+  // closed by default
+  assert.equal(validate(mk({}), ["a", "zzz"]).ok, false);
+  assert.equal(validate(mk({}), ["@11111111-aaaa"]).ok, false);
+  // custom text / number / any
+  assert.deepEqual(validate(mk({ custom: "text" }), ["zzz", "a", "yyy"]), { ok: true, value: ["a", "zzz", "yyy"] });
+  assert.equal(validate(mk({ custom: "text" }), [5]).ok, false);
+  assert.deepEqual(validate(mk({ custom: "number" }), ["b", 5, "7.5"]), { ok: true, value: ["b", 5, 7.5] });
+  assert.equal(validate(mk({ custom: "number" }), ["word"]).ok, false);
+  assert.deepEqual(validate(mk({ custom: "any" }), ["x", "3"]).value, ["x", 3]);
+  assert.equal(validate(mk({ custom: "text" }), ["x".repeat(81)]).ok, false);
+  assert.deepEqual(validate(mk({ custom: "text" }), ["zzz", "zzz", " zzz "]).value, ["zzz"]);
+  // limits and pair rules count customs, pairs only concern options
+  assert.equal(validate(mk({ custom: "text", max: 2 }), ["a", "b", "x"]).ok, false);
+  assert.equal(validate(mk({ custom: "text", pairMode: "restrict", pairs: [["a", "b"]] }), ["a", "x"]).ok, true);
+  // references
+  const refs = mk({ refs: true, refShow: "" });
+  assert.deepEqual(validate(refs, ["@11111111-aaaa", "a"]).value, ["a", "@11111111-aaaa"]);
+  assert.equal(refId(refs.config, "@11111111-aaaa"), "11111111-aaaa");
+  assert.equal(refId({}, "@11111111-aaaa"), null);
+  assert.deepEqual(choiceLabels(refs.config, ["a", "@11111111-aaaa", "@gone-gone-1"]), ["a", "@Alpha", "@(missing page)"]);
+  assert.equal(choiceLabel({ refs: true, refShow: "Owner" }, "@11111111-aaaa"), "@Ann");
+  assert.equal(choiceLabel({ refs: true, refShow: "Owner" }, "@22222222-bbbb"), "@Beta"); // no such property: the Title
+  // reading typed text: @Title and @@Title become references, numbers and text per the column
+  const all = { options: ["a"], custom: "any", refs: true };
+  assert.equal(itemFromText(all, "@Alpha"), "@11111111-aaaa");
+  assert.equal(itemFromText(all, "@@beta"), "@22222222-bbbb");
+  assert.equal(itemFromText(all, "@Nope"), null);
+  assert.equal(itemFromText(all, "42"), 42);
+  assert.equal(itemFromText(all, "hello"), "hello");
+  assert.equal(itemFromText({ options: ["a"] }, "hello"), null);
+  // text and CSV see names; filters, sorts and CSV go through toText
+  assert.equal(toText(refs, ["a", "@11111111-aaaa"]), "a, @Alpha");
+  assert.deepEqual(fromText(mk({ custom: "any", refs: true }), "a, @Alpha, 9, zed"), ["a", "@11111111-aaaa", 9, "zed"]);
+  // reconcile drops what the column no longer allows, keeps what it still does
+  assert.deepEqual(reconcile(mk({ custom: "text" }), ["a", "x", 5, "@11111111-aaaa"]), ["a", "x", "@11111111-aaaa"]); // without references it is just text
+  assert.deepEqual(reconcile(mk({ custom: "any", refs: true, max: 2 }), ["a", 5, "x"]), ["a", 5]);
+  assert.match(validateColumn(mk({ custom: "weird" })) ?? "", /Custom values/);
+  assert.match(validateColumn(mk({ refs: "yes" })) ?? "", /References/);
+  assert.equal(validateColumn(mk({ custom: "any", refs: true, refShow: "Owner" })), null);
+});

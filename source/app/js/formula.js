@@ -1,4 +1,5 @@
 import { textOf } from "./structured.js";
+import { choiceLabels } from "./choice.js";
 import { relationTitles, relatedValues } from "./relationIndex.js";
 
 const FormulaError = class extends Error {
@@ -719,6 +720,7 @@ function contextFor(columns, rows, index, cache = new Map(), memo = null, consta
   };
   const val = (r, c) => {
     if (c.type === "relation") return titles(c, r.values?.[c.id]);
+    if (c.type === "multiSelect" && c.config?.refs) return choiceLabels(c.config, r.values?.[c.id]);
     if (c.type === "structured") return textOf(r.values?.[c.id], c.config, { bold: false });
     const v = r.values?.[c.id];
     return v === void 0 ? null : v;
