@@ -555,7 +555,7 @@ Smaller exports are available too: a page's **Export as Markdown** (page options
 
 ### Storage: main and backups
 
-In Chrome or Edge on a computer, **⋯ → Storage…** lets you choose where your workspace is kept besides this browser.
+In Chrome or Edge on a computer, **⋯ → Settings → Storage…** lets you choose where your workspace is kept besides this browser.
 
 **Add a location.** **Add location… → Folder as main…** or **Folder as backup…**, then pick a folder. (Google Drive and OneDrive are listed as *coming soon*. Until then, pick a folder inside the Google Drive, OneDrive or Dropbox folder on your computer and it syncs through them.) Denotation only writes its own files there: `denotation.json`, `pages/`, `rows/`, `tombstones/` and `permissions.json`.
 
@@ -573,7 +573,7 @@ In Chrome or Edge on a computer, **⋯ → Storage…** lets you choose where yo
 
 Other browsers (Firefox, Safari, phones) can't use folders. Use Google Drive, OneDrive or the ZIP export instead.
 
-**Adding Google Drive or OneDrive.** Open **⋯ → Storage… → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick where the workspace lives:
+**Adding Google Drive or OneDrive.** Open **⋯ → Settings → Storage… → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick where the workspace lives:
 - **Folder in My Drive:** visible in Drive. Denotation only sees the files it creates.
 - **Full access (existing files):** the same folder in My Drive, but Denotation also sees files that were already there (added by hand, by Drive for desktop or by another device). Google asks for access to your whole Drive, but Denotation only ever reads, writes or trashes files inside that workspace folder, and skips Google Docs and shortcuts. The site's Google project must list the `drive` scope; while it is in testing, your account must be one of its test users.
 - **Hidden app folder:** not visible in Drive. Denotation only sees the files it creates.
@@ -586,7 +586,7 @@ Google sign-ins last about an hour and OneDrive sign-ins about a day. When one r
 
 Assistants such as Claude Code can read and change your workspace through a small local connector (an MCP server that comes with Denotation). You decide exactly what they may do.
 
-**1. Set permissions.** Open **⋯ → AI access…**. For each action (**Read**, **Create**, **Edit**, **Delete**) choose:
+**1. Set permissions.** Open **⋯ → Settings → AI access…**. For each action (**Read**, **Create**, **Edit**, **Delete**) choose:
 - ✗ **No:** not allowed.
 - ✓ **Yes:** allowed.
 - – **Ignore:** not set here, so the level above decides.
