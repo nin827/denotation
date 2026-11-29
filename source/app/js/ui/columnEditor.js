@@ -1,5 +1,5 @@
 import { previewFormula, formatResult, FUNCTIONS } from "../formula.js";
-import { COLUMN_TYPES, SCALAR_TYPES, ROLLUP_FNS, validateColumn } from "../schema.js";
+import { choicePairs, COLUMN_TYPES, SCALAR_TYPES, ROLLUP_FNS, validateColumn } from "../schema.js";
 import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
@@ -25,7 +25,7 @@ const defaultConfig = (type) => structuredClone({
   array: { itemType: "text", size: null },
   formula: { expr: "" }
 }[type] || {});
-const TYPE_LABEL = { json: "Custom (JSON)", multiSelect: "Multi-select", relation: "Relation", rollup: "Rollup" };
+const TYPE_LABEL = { json: "Custom (JSON)", multiSelect: "Choice", relation: "Relation", rollup: "Rollup" };
 /** Rollup functions that suit a target column type (a hint only: any function can be picked). */
 const ROLLUP_SUITS = {
   number: "sum, average, min, max, range",
@@ -247,6 +247,38 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
             c.options = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean);
           }
         })
+      ));
+    }
+    if (draft.type === "multiSelect") {
+      const pairsText = () => choicePairs(c).map((p) => p.join(" | ")).join("\n");
+      parts.push(h(
+        "label",
+        {},
+        "Maximum choices (blank = no limit)",
+        h("input", { type: "number", min: 1, step: 1, value: c.max ? String(c.max) : "", onInput: (e) => {
+          const n = Math.floor(Number(e.target.value));
+          c.max = e.target.value !== "" && n >= 1 ? n : 0;
+        } })
+      ), h(
+        "label",
+        {},
+        "Pair rule",
+        h(
+          "select",
+          { value: c.pairMode || "none", onChange: (e) => {
+            c.pairMode = e.target.value;
+          } },
+          h("option", { value: "none" }, "None"),
+          h("option", { value: "restrict" }, "Restricted pairs: these can't be chosen together"),
+          h("option", { value: "allow" }, "Allowed pairs: can only be chosen together as listed")
+        )
+      ), h(
+        "label",
+        {},
+        "Pairs (one per line, as Option A | Option B)",
+        h("textarea", { rows: 3, value: pairsText(), onInput: (e) => {
+          c.pairs = e.target.value.split("\n").map((l) => l.split("|").map((x) => x.trim())).filter((p) => p.length === 2 && p[0] && p[1]);
+        } })
       ));
     }
     if (draft.type === "formula") {

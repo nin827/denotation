@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Multi-select is now called **Choice**: optional maximum number of choices, and restricted or allowed option pairs (blocked options are greyed out in the picker). Stored data is unchanged.
 - Formulas: `LOOKUP([Relation], "Column")` lists a column's values from the related rows.
 - Sidebar: the "Denotation" name is gone; the workspace menu is regrouped (Settings, Graph/Archive/Trash, storage, AI/Feedback/Install/Lock).
 - Database toolbar: Filter, Sort, Group and Properties are icon buttons with count badges; Layout, Row height and CSV moved into a "…" menu.

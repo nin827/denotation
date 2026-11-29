@@ -47,8 +47,8 @@ test("multi-select: validate keeps option order, rejects unknowns; reconcile dro
   assert.deepEqual(reconcile(MS, 42), []);
   assert.deepEqual(defaultValue(MS), []);
   assert.equal(summarize(MS, ["red", "blue"]), "red, blue");
-  assert.equal(typeLabel(MS), "multi-select");
-  assert.match(describe(MS), /Multi-select: red, green/);
+  assert.equal(typeLabel(MS), "choice");
+  assert.match(describe(MS), /Choice: red, green/);
 });
 
 test("relation: validate ids, dedupe, limit; reconcile cleans", () => {
@@ -518,4 +518,22 @@ test("LOOKUP([Relation], \"Column\") lists the related rows' values", () => {
   noteRow({ ...itemRows()[0], values: { ...itemRows()[0].values, "i-price": 10 } });
   applyFormulas(cols, rows);
   assert.equal(rows[0].values.g, 13.5);
+});
+
+test("Choice column: maximum and pair rules", () => {
+  const mk = (config) => ({ id: "c", name: "C", type: "multiSelect", config: { options: ["a", "b", "c"], ...config } });
+  assert.equal(validate(mk({ max: 2 }), ["a", "b", "c"]).ok, false);
+  assert.deepEqual(validate(mk({ max: 2 }), ["a", "c"]), { ok: true, value: ["a", "c"] });
+  const restrict = mk({ pairMode: "restrict", pairs: [["a", "b"]] });
+  assert.equal(validate(restrict, ["a", "b"]).ok, false);
+  assert.equal(validate(restrict, ["b", "c"]).ok, true);
+  const allow = mk({ pairMode: "allow", pairs: [["a", "b"]] });
+  assert.equal(validate(allow, ["a", "b"]).ok, true);
+  assert.equal(validate(allow, ["a", "c"]).ok, false);
+  assert.equal(validate(allow, ["c"]).ok, true);
+  assert.deepEqual(reconcile(mk({ max: 1 }), ["b", "c"]), ["b"]);
+  assert.deepEqual(reconcile(restrict, ["a", "b", "c"]), ["a", "c"]);
+  assert.match(validateColumn(mk({ max: 0, pairMode: "restrict", pairs: [["a", "z"]] })) ?? "", /pair/i);
+  assert.equal(validateColumn(mk({ max: 3 })), null);
+  assert.equal(typeLabel(mk({})), "choice");
 });

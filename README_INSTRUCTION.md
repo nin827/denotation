@@ -349,7 +349,7 @@ Click a column's header to edit it, or click the **+** at the end of the header 
 | **array** | A list of values of one type (text, number, checkbox or date). Optionally a fixed size, from 1 to 1000 items |
 | **dictionary** | Named values. **Strict:** you define the keys and their types. **Loose:** any keys, with text, number or checkbox values |
 | **formula** | A calculated value, see [section 5](#5-formulas) |
-| **Multi-select** | Several choices from a list (options one per line). Click the cell to tick options; they always show in the column's option order |
+| **Choice** | Several choices from a list (options one per line). Click the cell to tick options; they always show in the column's option order. Optional **maximum choices**, and a **pair rule**: *restricted* pairs (`A \| B`) can't be chosen together, or with *allowed* pairs two options can only be chosen together when listed. Blocked options are greyed out with the reason |
 | **Relation** | Links to rows of another database (or this one). Pick the database and *One row* or *Any number of rows*. Linked rows show as chips with their title (the primary key column, else the first text column); click a chip to open the row, click the pencil to change links. Links to deleted rows are hidden |
 | **Rollup** | Calculated from related rows: pick a relation column, a column of the related rows and what to calculate (show values, count rows / values / unique values / empty / not empty, sum, average, min, max, range, earliest, latest, checked, unchecked, percent checked). Updates when you open the database and shortly after related rows change. `#REF!` means the relation or rolled-up column was deleted |
 

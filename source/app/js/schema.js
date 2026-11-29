@@ -147,7 +147,26 @@ function normalizeArray(cfg, value) {
     }
   });
 }
-/** Multi-select: an array of option strings, unique, in option order (a single string counts as one option). */
+/** The pairs of a Choice column's config: [[a, b]] of two different option strings (anything else ignored). */
+export const choicePairs = (cfg) => (Array.isArray(cfg?.pairs) ? cfg.pairs : []).filter((p) => Array.isArray(p) && p.length === 2 && typeof p[0] === "string" && typeof p[1] === "string" && p[0] !== p[1]);
+const choiceMax = (cfg) => (Number.isInteger(cfg?.max) && cfg.max >= 1 ? cfg.max : 0);
+/**
+ * Why option `id` cannot be added to the chosen `list` of a Choice column, or null when it can: the column's maximum
+ * (config.max, 0 = no limit), and pair rules (config.pairMode "restrict": a listed pair cannot be chosen together;
+ * "allow": two options can only be chosen together when they are a listed pair).
+ */
+export function choiceBlock(cfg, list, id) {
+  const max = choiceMax(cfg);
+  if (max && list.length >= max) return `At most ${max}`;
+  const pairs = choicePairs(cfg);
+  const together = (a, b) => pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+  for (const o of list) {
+    if (cfg?.pairMode === "restrict" && together(o, id)) return `Not together with "${o}"`;
+    if (cfg?.pairMode === "allow" && !together(o, id)) return `Only allowed with its listed partners, not "${o}"`;
+  }
+  return null;
+}
+/** Multi-select ("Choice"): an array of option strings, unique, in option order, within the maximum and pair rules. */
 function normalizeMulti(cfg, value) {
   if (value == null || value === "") return [];
   const list = typeof value === "string" ? [value] : value;
@@ -158,7 +177,14 @@ function normalizeMulti(cfg, value) {
     if (typeof v !== "string" || !options.includes(v)) throw new Error(`"${typeof v === "string" ? v : JSON.stringify(v)}" is not an option`);
     want.add(v);
   }
-  return options.filter((o) => want.has(o));
+  const out = options.filter((o) => want.has(o));
+  const kept = [];
+  for (const o of out) {
+    const why = choiceBlock(cfg, kept, o);
+    if (why) throw new Error(`"${o}": ${why}`);
+    kept.push(o);
+  }
+  return out;
 }
 /** Relation: an array of row ids of the target database, unique, in the order added; at most `limit` (1 = single). */
 function normalizeRelation(cfg, value) {
@@ -239,7 +265,9 @@ export function reconcile(col, value) {
   if (col.type === "multiSelect") {
     const list = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
     const options = Array.isArray(cfg.options) ? cfg.options : [];
-    return options.filter((o) => list.includes(o));
+    const kept = [];
+    for (const o of options.filter((x) => list.includes(x))) if (!choiceBlock(cfg, kept, o)) kept.push(o);
+    return kept;
   }
   if (col.type === "relation") {
     const list = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
@@ -304,6 +332,13 @@ export function validateColumn(col, ctx = null) {
     const o = cfg.options || [];
     if (o.some((x) => typeof x !== "string" || !x.trim())) return "Options cannot be empty";
     if (new Set(o).size !== o.length) return "Options must be unique";
+    if (col.type === "multiSelect") {
+      if (cfg.max != null && cfg.max !== 0 && !(Number.isInteger(cfg.max) && cfg.max >= 1)) return "Maximum must be a whole number, 1 or more";
+      if (cfg.pairMode != null && !["none", "restrict", "allow"].includes(cfg.pairMode)) return "Pair rule must be none, restrict or allow";
+      for (const p of Array.isArray(cfg.pairs) ? cfg.pairs : []) {
+        if (!Array.isArray(p) || p.length !== 2 || p[0] === p[1] || !o.includes(p[0]) || !o.includes(p[1])) return "Each pair needs two different options from the list";
+      }
+    }
   }
   if (col.type === "json") {
     if (col.typeText != null && typeof col.typeText !== "string") return "Type must be text";
@@ -358,7 +393,7 @@ export function typeLabel(col) {
   if (col.type === "dictionary") return `{${cfg.mode === "strict" ? "strict" : "loose"}}`;
   if (col.type === "array") return `${cfg.itemType || "text"}[${cfg.size ?? ""}]`;
   if (col.type === "json") return "json";
-  if (col.type === "multiSelect") return "multi-select";
+  if (col.type === "multiSelect") return "choice";
   if (col.type === "relation") return cfg.limit === 1 ? "relation (1)" : "relation";
   if (col.type === "rollup") return `rollup: ${cfg.fn || "?"}`;
   return col.type;
@@ -374,7 +409,7 @@ export function describe(col) {
   if (col.type === "formula") return `Formula: ${cfg.expr || ""}`;
   if (col.type === "json") return `Custom (JSON): ${col.typeText || "any"}`;
   if (col.type === "select") return `Select: ${(cfg.options || []).join(", ") || "(no options)"}`;
-  if (col.type === "multiSelect") return `Multi-select: ${(cfg.options || []).join(", ") || "(no options)"}`;
+  if (col.type === "multiSelect") return `Choice${choiceMax(cfg) ? ` (up to ${choiceMax(cfg)})` : ""}${cfg.pairMode === "restrict" ? ", some pairs restricted" : cfg.pairMode === "allow" ? ", only listed pairs" : ""}: ${(cfg.options || []).join(", ") || "(no options)"}`;
   if (col.type === "relation") return `Relation${cfg.limit === 1 ? " (one row)" : ""}: rows of another database`;
   if (col.type === "rollup") return `Rollup: ${rollupFnLabel(cfg.fn)} of a related column`;
   return col.type;

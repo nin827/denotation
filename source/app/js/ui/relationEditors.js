@@ -1,5 +1,5 @@
 // Multi-select and relation cells: their chips and their pickers (a searchable checklist in a dialog).
-import { validate } from "../schema.js";
+import { validate, choiceBlock } from "../schema.js";
 import { titleEntry, relationItems } from "../relationIndex.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
@@ -53,7 +53,7 @@ export function openMultiSelectEditor(col, value, onSave) {
   const items = options.map((o) => ({ id: o, label: o }));
   // values that are no longer options are dropped on save
   const draft = (Array.isArray(value) ? value : []).filter((v) => options.includes(v));
-  pickerDialog(col, { items, draft, single: false, empty: options.length ? "No matching options." : "This column has no options yet. Add them in the column settings.", onSave });
+  pickerDialog(col, { items, draft, single: false, blocked: (list, id) => choiceBlock(col.config, list, id), empty: options.length ? "No matching options." : "This column has no options yet. Add them in the column settings.", onSave });
 }
 
 export function openRelationPicker(col, value, onSave) {
@@ -74,7 +74,7 @@ export function openRelationPicker(col, value, onSave) {
   });
 }
 
-function pickerDialog(col, { items, draft, single, labelOf = (id) => id, note = null, empty, onSave }) {
+function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id) => id, note = null, empty, onSave }) {
   const uid = `pk-${Math.random().toString(36).slice(2, 8)}`;
   const chosen = h("div", { class: "pick-chosen", "aria-live": "polite" });
   const search = h("input", { type: "search", class: "pick-search", placeholder: items.length ? "Search" : "Nothing to search", "aria-label": `Search ${col.name}`, "aria-controls": `${uid}-list`, disabled: !items.length, autocomplete: "off" });
@@ -82,7 +82,13 @@ function pickerDialog(col, { items, draft, single, labelOf = (id) => id, note = 
   const more = h("p", { class: "hint pick-more", role: "status" });
   const has = (id) => draft.includes(id);
   const syncChecks = () => {
-    for (const box of list.querySelectorAll("input[type=checkbox]")) box.checked = has(box.dataset.id);
+    for (const box of list.querySelectorAll("input[type=checkbox]")) {
+      box.checked = has(box.dataset.id);
+      const why = !box.checked && blocked ? blocked(draft, box.dataset.id) : null;
+      box.disabled = !!why;
+      box.title = why ?? "";
+      box.closest("label")?.classList.toggle("blocked", !!why);
+    }
   };
   const drawChosen = () => {
     chosen.replaceChildren(...(draft.length ? draft.map((id) => h(
@@ -112,6 +118,7 @@ function pickerDialog(col, { items, draft, single, labelOf = (id) => id, note = 
       h("input", { type: "checkbox", "data-id": it.id, checked: has(it.id), onChange: (e) => toggle(it.id, e.target.checked) }),
       h("span", { class: "pick-label" }, it.label)
     )));
+    syncChecks();
     if (!total && empty) list.append(h("p", { class: "hint pick-empty" }, empty));
     more.textContent = total > shown.length ? `Showing ${shown.length} of ${total} matches. Type to narrow the list.` : "";
   };
@@ -125,7 +132,7 @@ function pickerDialog(col, { items, draft, single, labelOf = (id) => id, note = 
       // Enter toggles the first match
       e.preventDefault();
       const first = boxes()[0];
-      if (first) toggle(first.dataset.id, !first.checked);
+      if (first && !first.disabled) toggle(first.dataset.id, !first.checked);
     }
   });
   list.addEventListener("keydown", (e) => {

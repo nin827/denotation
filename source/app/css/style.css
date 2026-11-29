@@ -1076,6 +1076,7 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 .modal .pick-opt { display: flex; align-items: center; gap: var(--sp-8); padding: 4px 6px; border-radius: var(--r-xs); cursor: pointer; }
 .modal .pick-opt:hover { background: var(--bg-hover); }
 .modal .pick-opt:has(input:checked) { background: var(--accent-soft); }
+.modal .pick-opt.blocked { opacity: .5; cursor: not-allowed; text-decoration: line-through; }
 .modal .pick-opt input { flex: none; margin: 0; width: auto; }
 .pick-label { min-width: 0; overflow-wrap: anywhere; }
 .pick-empty { padding: 4px 6px; }
