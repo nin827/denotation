@@ -231,8 +231,9 @@ function normalize(col, value) {
   switch (col.type) {
     case "select":
       if (value == null || value === "") return null;
-      if (!(cfg.options || []).includes(value)) throw new Error(`"${value}" is not an option`);
-      return value;
+      // listed options, or a custom value (every dropdown accepts one; the picker offers it last as "(Custom)")
+      if (typeof value !== "string" || !value.trim() || value.length > 80) throw new Error(`"${value}" is not a valid value`);
+      return (cfg.options || []).includes(value) ? value : value.trim();
     case "multiSelect":
       return normalizeMulti(cfg, value);
     case "relation":

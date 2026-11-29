@@ -2,6 +2,8 @@
 
 ## 0.2 (in progress)
 
+- Every dropdown takes a custom value: **(Custom)** is always the last entry. Choice columns accept custom text and numbers by default (can be set to only the listed options).
+- Structured columns: block lines made of shared named fields (defined once per column, reusable by several lines) with an optional **(Extend)** for further open items; values are kept per field id.
 - Columns can have an icon, shown in table and sheet headers and on row pages.
 - Choice columns can accept custom text and/or numbers, and `@` / `@@` page references (stored by page id, shown as @Title or another page property).
 - CSV export of Structured columns: as text (default) or raw JSON, optionally with internal IDs.

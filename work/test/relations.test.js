@@ -13,7 +13,7 @@ import { createWorkspace } from "../../source/app/js/workspace.js";
 import { createStore } from "../../source/app/js/store.js";
 import { callTool } from "../../source/mcp/tools.mjs";
 
-const MS = { id: "ms", name: "Tags", type: "multiSelect", config: { options: ["red", "green", "blue", "a, b"] } };
+const MS = { id: "ms", name: "Tags", type: "multiSelect", config: { options: ["red", "green", "blue", "a, b"], custom: "none" } };
 const REL = { id: "rel", name: "Items", type: "relation", config: { target: "db-items" } };
 const REL1 = { id: "rel1", name: "Owner", type: "relation", config: { target: "db-items", limit: 1 } };
 
@@ -25,7 +25,7 @@ const items = {
     { id: "i-price", name: "Price", type: "number", config: {} },
     { id: "i-date", name: "Added", type: "date", config: {} },
     { id: "i-ok", name: "Stocked", type: "checkbox", config: {} },
-    { id: "i-tags", name: "Tags", type: "multiSelect", config: { options: ["x", "y"] } }
+    { id: "i-tags", name: "Tags", type: "multiSelect", config: { options: ["x", "y"], custom: "none" } }
   ]
 };
 const itemRows = () => [
@@ -392,7 +392,7 @@ test("duplicating databases together remaps relation targets and row ids", async
 test("workspace CSV append matches relation titles and keeps known multi-select options", async () => {
   clearTitles();
   const { ws, a, b } = await makeWs();
-  b.columns.push({ id: "ms", name: "Tags", type: "multiSelect", config: { options: ["x", "y"] } });
+  b.columns.push({ id: "ms", name: "Tags", type: "multiSelect", config: { options: ["x", "y"], custom: "none" } });
   await ws.updateColumns(b, b.columns);
   const before = (await ws.listRows(b.id)).length;
   await ws.appendCsv(b, "Name,Items,Tags,N\nNew,\"pear, nothing\",\"y, zzz\",99\n");
@@ -434,7 +434,7 @@ test("MCP: relation titles shown only for readable rows, rollups withheld from u
       { id: "srel", name: "Secrets", type: "relation", config: { target: "db-secret" } },
       { id: "sum", name: "Total", type: "rollup", config: { relation: "rel", target: "i-price", fn: "sum" } },
       { id: "scount", name: "Secret count", type: "rollup", config: { relation: "srel", target: "s-name", fn: "count" } },
-      { id: "ms", name: "Tags", type: "multiSelect", config: { options: ["a", "b"] } },
+      { id: "ms", name: "Tags", type: "multiSelect", config: { options: ["a", "b"], custom: "none" } },
       { id: "f", name: "F", type: "formula", config: { expr: "[Items]" } }
     ] },
     { id: "db-leak", type: "database", title: "Leak", parentId: "repo", createdAt: T, columns: [
@@ -521,7 +521,7 @@ test("LOOKUP([Relation], \"Column\") lists the related rows' values", () => {
 });
 
 test("Choice column: maximum and pair rules", () => {
-  const mk = (config) => ({ id: "c", name: "C", type: "multiSelect", config: { options: ["a", "b", "c"], ...config } });
+  const mk = (config) => ({ id: "c", name: "C", type: "multiSelect", config: { options: ["a", "b", "c"], custom: "none", ...config } });
   assert.equal(validate(mk({ max: 2 }), ["a", "b", "c"]).ok, false);
   assert.deepEqual(validate(mk({ max: 2 }), ["a", "c"]), { ok: true, value: ["a", "c"] });
   const restrict = mk({ pairMode: "restrict", pairs: [["a", "b"]] });
@@ -563,7 +563,7 @@ test("Choice: custom text / numbers and @ page references", () => {
     find: (q) => Object.entries(pagesById).filter(([, p]) => p.title.toLowerCase().includes(String(q).toLowerCase())).map(([id, p]) => ({ id, title: p.title })),
     exact: (t) => Object.entries(pagesById).find(([, p]) => p.title.toLowerCase() === String(t).toLowerCase())?.[0] ?? null
   });
-  const mk = (config) => ({ id: "c", name: "C", type: "multiSelect", config: { options: ["a", "b"], ...config } });
+  const mk = (config) => ({ id: "c", name: "C", type: "multiSelect", config: { options: ["a", "b"], custom: "none", ...config } });
   // closed by default
   assert.equal(validate(mk({}), ["a", "zzz"]).ok, false);
   assert.equal(validate(mk({}), ["@11111111-aaaa"]).ok, false);
@@ -593,7 +593,8 @@ test("Choice: custom text / numbers and @ page references", () => {
   assert.equal(itemFromText(all, "@Nope"), null);
   assert.equal(itemFromText(all, "42"), 42);
   assert.equal(itemFromText(all, "hello"), "hello");
-  assert.equal(itemFromText({ options: ["a"] }, "hello"), null);
+  assert.equal(itemFromText({ options: ["a"], custom: "none" }, "hello"), null);
+  assert.equal(itemFromText({ options: ["a"] }, "hello"), "hello"); // custom values are on unless the column says none
   // text and CSV see names; filters, sorts and CSV go through toText
   assert.equal(toText(refs, ["a", "@11111111-aaaa"]), "a, @Alpha");
   assert.deepEqual(fromText(mk({ custom: "any", refs: true }), "a, @Alpha, 9, zed"), ["a", "@11111111-aaaa", 9, "zed"]);
@@ -616,4 +617,16 @@ test("column icon: validated, kept by the columns JSON, optional", () => {
   assert.equal("icon" in JSON.parse(json).columns[1], false);
   assert.equal(parseColumnsJson(json).columns[0].icon, "icon:user");
   assert.equal(parseColumnsJson(JSON.stringify({ columns: [{ name: "A", type: "text", icon: "bad icon" }] })).ok, false);
+});
+
+test("every dropdown takes a custom value unless the column says none", () => {
+  const sel = { id: "s", name: "S", type: "select", config: { options: ["a", "b"] } };
+  assert.deepEqual(validate(sel, "a"), { ok: true, value: "a" });
+  assert.deepEqual(validate(sel, " mine "), { ok: true, value: "mine" });
+  assert.equal(validate(sel, "x".repeat(81)).ok, false);
+  assert.equal(validate(sel, 5).ok, false);
+  assert.equal(validate(sel, "").value, null);
+  const multi = { id: "m", name: "M", type: "multiSelect", config: { options: ["a"] } };
+  assert.deepEqual(validate(multi, ["a", "mine", 3]).value, ["a", "mine", 3]); // unset = any
+  assert.equal(validate({ ...multi, config: { options: ["a"], custom: "none" } }, ["mine"]).ok, false);
 });

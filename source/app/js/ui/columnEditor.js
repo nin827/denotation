@@ -261,7 +261,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
         "Values besides the options",
         h("select", { "aria-label": "Custom values", onChange: (e) => {
           c.custom = e.target.value;
-        } }, CUSTOM_MODES.map((m) => h("option", { value: m, selected: (c.custom ?? "none") === m }, CUSTOM_LABEL[m])))
+        } }, CUSTOM_MODES.map((m) => h("option", { value: m, selected: (c.custom ?? "any") === m }, CUSTOM_LABEL[m])))
       ), h(
         "label",
         { class: "set-check" },
@@ -465,7 +465,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       draft.description = (draft.description ?? "").trim();
       if (draft.type === "structured") draft.config = finalConfig(draft.config);
       if (draft.type === "multiSelect") {
-        if (!draft.config.custom || draft.config.custom === "none") delete draft.config.custom;
+        if (!draft.config.custom || draft.config.custom === "any") delete draft.config.custom;
         if (!draft.config.refs) {
           delete draft.config.refs;
           delete draft.config.refShow;

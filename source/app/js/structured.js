@@ -11,6 +11,11 @@
 // the item separator, whether items may contain commas, how many items, unique items and what an item must be.
 // Headers read (and, with config.bold, write) as **Header**:. Pure: no DOM (Node tests import it).
 //
+// BLOCK LINES: a line may be a block of named fields, like "Issue: <X> | <Customer> | <Y>": config.fields is a column-wide library of
+// shared fields ({ id, name, item rule, required }) and a line lists the ones it uses (line.fields, in library order); items are
+// then matched to fields by position, with line.extend allowing further open items after them (shown as "(Extend)").
+// Such a line is stored as { line, fields: { <fieldId>: value }, extra: [...] }, so field renames and reordering never move data.
+//
 // Text escapes: a backslash makes the next separator part of an item. Terms in text are `{{term:<id>}}` tokens (js/terms.js);
 // a plain Term name is accepted too and turned into the id (CSV import, typing). Separators inside a token never split an item.
 import { readToken } from "./blocks/inline.js";
@@ -29,7 +34,7 @@ export const SEPARATORS = [
   { id: "/", label: "Slash  /" }
 ];
 export const HEADER_ENDS = [":", "=", "-", ">", "→"];
-export const LIMITS = { lines: 20, header: 40, items: 200, text: 20000, choices: 100 };
+export const LIMITS = { lines: 20, fields: 40, header: 40, items: 200, text: 20000, choices: 100 };
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -43,44 +48,76 @@ export function setTermProvider(p) {
 }
 
 // ---------- config ----------
-/** A clean config: every line has an id, header, header end, separator and item rule; unknown keys dropped. */
+const cleanItem = (raw) => {
+  const item = isObj(raw) ? raw : {};
+  const type = ITEM_TYPES.some((t) => t.id === item.type) ? item.type : "text";
+  const clean = { type };
+  if ((type === "number" || type === "int") && isNum(item.min)) clean.min = item.min;
+  if ((type === "number" || type === "int") && isNum(item.max)) clean.max = item.max;
+  if (type === "choice") clean.options = [...new Set((Array.isArray(item.options) ? item.options : []).filter((o) => typeof o === "string" && o.trim()).map((o) => o.trim()))].slice(0, LIMITS.choices);
+  if (type === "term" && typeof item.category === "string" && item.category.trim()) clean.category = item.category.trim().slice(0, 40);
+  return clean;
+};
+const uniqueId = (raw, seen, fallback) => {
+  let id = typeof raw === "string" && ID.test(raw) ? raw : fallback;
+  while (seen.has(id)) id += "x";
+  seen.add(id);
+  return id;
+};
+/** A clean config: every line has an id, header, header end, separator and item rule; unknown keys dropped. Shared fields in `fields`. */
 export function cleanConfig(cfg) {
+  const fields = [];
+  const fseen = new Set();
+  for (const f of Array.isArray(cfg?.fields) ? cfg.fields.slice(0, LIMITS.fields) : []) {
+    if (!isObj(f)) continue;
+    fields.push({
+      id: uniqueId(f.id, fseen, `f${fields.length + 1}`),
+      name: typeof f.name === "string" ? f.name.replace(/[\r\n]/g, " ").trim().slice(0, LIMITS.header) : "",
+      item: cleanItem(f.item),
+      required: f.required === true
+    });
+  }
   const lines = [];
   const seen = new Set();
   for (const l of Array.isArray(cfg?.lines) ? cfg.lines.slice(0, LIMITS.lines) : []) {
     if (!isObj(l)) continue;
     const header = typeof l.header === "string" ? l.header.replace(/[\r\n*]/g, " ").trim().slice(0, LIMITS.header) : "";
-    const item = isObj(l.item) ? l.item : {};
-    const type = ITEM_TYPES.some((t) => t.id === item.type) ? item.type : "text";
-    const clean = { type };
-    if ((type === "number" || type === "int") && isNum(item.min)) clean.min = item.min;
-    if ((type === "number" || type === "int") && isNum(item.max)) clean.max = item.max;
-    if (type === "choice") clean.options = [...new Set((Array.isArray(item.options) ? item.options : []).filter((o) => typeof o === "string" && o.trim()).map((o) => o.trim()))].slice(0, LIMITS.choices);
-    if (type === "term" && typeof item.category === "string" && item.category.trim()) clean.category = item.category.trim().slice(0, 40);
-    let id = typeof l.id === "string" && ID.test(l.id) ? l.id : `l${lines.length + 1}`;
-    while (seen.has(id)) id += "x";
-    seen.add(id);
     const out = {
-      id,
+      id: uniqueId(l.id, seen, `l${lines.length + 1}`),
       header,
       hsep: typeof l.hsep === "string" && l.hsep.length >= 1 && l.hsep.length <= 3 && !/[\s\\{}*]/.test(l.hsep) ? l.hsep : ":",
       required: l.required === true,
       repeat: l.repeat === true,
       sep: typeof l.sep === "string" && l.sep.length >= 1 && l.sep.length <= 3 && !/[\s\\{}]/.test(l.sep) ? l.sep : "|",
       commaInItem: l.commaInItem !== false,
-      item: clean,
+      item: cleanItem(l.item),
       unique: l.unique === true
     };
+    // the fields this line uses (shared library ids, library order); `extend` allows further open items after them
+    const want = new Set(Array.isArray(l.fields) ? l.fields : []);
+    const used = fields.filter((f) => want.has(f.id)).map((f) => f.id);
+    if (used.length) {
+      out.fields = used;
+      out.extend = l.extend === true;
+    }
     if (Number.isInteger(l.minItems) && l.minItems > 0) out.minItems = Math.min(l.minItems, LIMITS.items);
     if (Number.isInteger(l.maxItems) && l.maxItems > 0) out.maxItems = Math.min(l.maxItems, LIMITS.items);
     lines.push(out);
   }
-  return { lines, extra: cfg?.extra === true, bold: cfg?.bold !== false };
+  return { lines, fields, extra: cfg?.extra === true, bold: cfg?.bold !== false };
 }
 /** Why a config cannot be used (empty header, duplicate headers, range or limits that cannot be met), or null. */
 export function configProblem(cfg) {
   const c = cleanConfig(cfg);
   if (!c.lines.length && !c.extra) return "Set up at least one line";
+  const fnames = new Set();
+  for (const f of c.fields) {
+    if (!f.name) return "Every field needs a name";
+    if (fnames.has(f.name.toLowerCase())) return `The field "${f.name}" is used twice`;
+    fnames.add(f.name.toLowerCase());
+    if (f.item.type === "choice" && !f.item.options.length) return `Field "${f.name}": add the choices`;
+    if (isNum(f.item.min) && isNum(f.item.max) && f.item.min > f.item.max) return `Field "${f.name}": the minimum is above the maximum`;
+  }
   const names = new Set();
   for (const l of c.lines) {
     if (!l.header) return "Every line needs a header";
@@ -201,6 +238,36 @@ export function parseText(text, cfg, opts = {}) {
     if (counts.get(def.id) > 1 && !def.repeat) issues.push({ line: n, message: `"${def.header}" can only appear once` });
     const rest = hit.rest.trim();
     const items = rest === "" ? [] : splitItems(rest, def.sep);
+    if (def.fields) {
+      // a block line: items are matched to the line's fields by position, then open (Extend) items
+      const fdefs = def.fields.map((id) => c.fields.find((f) => f.id === id));
+      const pseudo = (f) => ({ item: f.item, sep: def.sep, commaInItem: def.commaInItem, header: def.header });
+      fdefs.forEach((f, i) => {
+        const seg = items[i] ?? "";
+        if (seg === "") {
+          if (f.required) issues.push({ line: n, message: `${def.header}: "${f.name}" is required` });
+          return;
+        }
+        const bad = itemProblem(pseudo(f), seg, opts);
+        if (bad) issues.push({ line: n, message: `${def.header}: ${f.name}: ${bad}` });
+      });
+      const extras = items.slice(fdefs.length);
+      if (extras.length && !def.extend) issues.push({ line: n, message: `${def.header}: only ${fdefs.length} field${fdefs.length === 1 ? "" : "s"}; turn on (Extend) to add more items` });
+      else {
+        const seen = new Set();
+        for (const it of extras) {
+          const bad = itemProblem(def, it, opts);
+          if (bad) issues.push({ line: n, message: `${def.header}: (Extend) ${bad}` });
+          else if (def.unique) {
+            const k = it.toLowerCase();
+            if (seen.has(k)) issues.push({ line: n, message: `${def.header}: "${it}" appears twice` });
+            seen.add(k);
+          }
+        }
+      }
+      lines.push({ line: n, header: def.header, def, items, block: { fields: fdefs } });
+      return;
+    }
     lines.push({ line: n, header: def.header, def, items });
     const seen = new Set();
     for (const it of items) {
@@ -218,23 +285,52 @@ export function parseText(text, cfg, opts = {}) {
   if (src.trim()) for (const l of c.lines) if (l.required && !counts.get(l.id)) issues.push({ line: 0, message: `the line "${l.header}:" is required` });
   return { lines, issues };
 }
+const typedItem = (rule, it, opts) => {
+  if (rule.item.type === "number" || rule.item.type === "int") return Number.isFinite(Number(it)) && it !== "" ? Number(it) : it;
+  if (rule.item.type === "term") return termIdOf(it, rule, opts) ?? it;
+  return it;
+};
 /** Text -> stored value ({ value, issues }): lines by id, numbers as numbers, Terms as ids (names looked up). Never throws. */
 export function fromText(text, cfg, opts = {}) {
   const { lines, issues } = parseText(text, cfg, opts);
   const value = lines.map((l) => {
     if (!l.def) return { line: null, header: l.header, items: l.items };
-    const t = l.def.item.type;
-    return {
-      line: l.def.id,
-      items: l.items.map((it) => (t === "number" || t === "int" ? (Number.isFinite(Number(it)) && it !== "" ? Number(it) : it) : t === "term" ? termIdOf(it, l.def, opts) ?? it : it))
-    };
+    if (l.block) {
+      const fields = {};
+      l.block.fields.forEach((f, i) => {
+        if (l.items[i]) fields[f.id] = typedItem({ item: f.item }, l.items[i], opts);
+      });
+      return { line: l.def.id, fields, extra: l.items.slice(l.block.fields.length).map((it) => typedItem(l.def, it, opts)) };
+    }
+    return { line: l.def.id, items: l.items.map((it) => typedItem(l.def, it, opts)) };
   });
   return { value, issues };
 }
 
 // ---------- value -> text ----------
 const joiner = (sep) => (sep === "|" || sep === "/" ? ` ${sep} ` : `${sep} `);
-const isEntry = (e) => isObj(e) && Array.isArray(e.items) && (e.line === null || typeof e.line === "string");
+const isEntry = (e) => isObj(e) && (Array.isArray(e.items) || isObj(e.fields)) && (e.line === null || typeof e.line === "string");
+/**
+ * An entry's items as text, in display order. A block line gives its fields in order (empty text for unset ones; trailing empty
+ * fields are dropped unless extra items follow), then the extra items. `tokens`: Terms as tokens and separators escaped.
+ */
+function entryTexts(e, def, c, { tokens, name }) {
+  const sep = def?.sep ?? "|";
+  const one = (rule, it) => (rule?.type === "term" && typeof it === "string" ? (tokens ? `{{term:${it}}}` : name(it)) : (tokens ? String(it ?? "").split(sep).join(`\\${sep}`) : String(it ?? "")));
+  if (def?.fields) {
+    const slots = def.fields.map((fid, i) => {
+      const f = c.fields.find((x) => x.id === fid);
+      const v = isObj(e.fields) ? e.fields[fid] : e.items?.[i];
+      return v == null || v === "" ? "" : one(f?.item, v);
+    });
+    const extras = (isObj(e.fields) ? e.extra ?? [] : (e.items ?? []).slice(def.fields.length)).map((it) => one(def.item, it));
+    if (!extras.length) while (slots.length && slots[slots.length - 1] === "") slots.pop();
+    return [...slots, ...extras];
+  }
+  if (isObj(e.fields)) return [...Object.values(e.fields), ...(e.extra ?? [])].map((it) => one(null, it));
+  return (e.items ?? []).map((it) => one(def?.item, it));
+}
+const headerOf = (e, def) => (def ? def.header : typeof e.header === "string" ? e.header : "?");
 /**
  * A stored value as text. `tokens`: Terms as {{term:id}} (for editing and round trips); otherwise as their names.
  * `bold`: headers as **Header**:. A string (a value that never matched the lines) is returned as it is.
@@ -248,16 +344,10 @@ export function textOf(value, cfg, { tokens = false, bold = null, termText = nul
   const name = (id) => termText?.(id) ?? provider.text(id) ?? "term";
   return value.filter(isEntry).map((e) => {
     const def = e.line ? c.lines.find((l) => l.id === e.line) : null;
-    const header = def ? def.header : typeof e.header === "string" ? e.header : "?";
-    const sep = def?.sep ?? "|";
-    const items = e.items.map((it) => {
-      if (def?.item.type === "term" && typeof it === "string") return tokens ? `{{term:${it}}}` : name(it);
-      const s = String(it ?? "");
-      return tokens && sep !== "" ? s.split(sep).join(`\\${sep}`) : s;
-    });
+    const header = headerOf(e, def);
+    const items = entryTexts(e, def, c, { tokens, name });
     if (!header) return items.join(" ");
-    const hs = def?.hsep ?? ":";
-    return `${b ? `**${header}**` : header}${hs}${items.length ? ` ${items.join(joiner(sep))}` : ""}`;
+    return `${b ? `**${header}**` : header}${def?.hsep ?? ":"}${items.length ? ` ${items.join(joiner(def?.sep ?? "|"))}` : ""}`;
   }).join("\n");
 }
 /** Pieces of a one-line summary: [{ bold, text }] (headers bold), trimmed to `max` characters, lines joined by "; ". */
@@ -267,7 +357,7 @@ export function segments(value, cfg, { max = 44, termText = null } = {}) {
   let used = 0;
   const push = (bold, text) => {
     if (used >= max || !text) return;
-    const t = used + text.length > max ? `${text.slice(0, Math.max(0, max - used - 1))}…` : text;
+    const t = used + text.length > max ? `${text.slice(0, Math.max(0, max - used - 1))}\u2026` : text;
     out.push({ bold, text: t });
     used += text.length;
   };
@@ -280,15 +370,36 @@ export function segments(value, cfg, { max = 44, termText = null } = {}) {
   value.filter(isEntry).forEach((e, i) => {
     if (i) push(false, "; ");
     const def = e.line ? c.lines.find((l) => l.id === e.line) : null;
-    const header = def ? def.header : typeof e.header === "string" ? e.header : "?";
-    const sep = def?.sep ?? "|";
-    const items = e.items.map((it) => (def?.item.type === "term" && typeof it === "string" ? name(it) : String(it ?? ""))).join(joiner(sep));
+    const header = headerOf(e, def);
+    const items = entryTexts(e, def, c, { tokens: false, name }).join(joiner(def?.sep ?? "|"));
     if (header) {
       push(c.bold, `${header}${def?.hsep ?? ":"}`);
       push(false, items ? ` ${items}` : "");
     } else push(false, items);
   });
   return out;
+}
+/**
+ * The value as blocks for a preview: [{ header, fields: [{ name, text }], extra: [text] }]. A plain line has its items in `extra`
+ * only when it is a block line; otherwise they are listed under `items`.
+ */
+export function blockView(value, cfg, { termText = null } = {}) {
+  if (!Array.isArray(value)) return [];
+  const c = cleanConfig(cfg);
+  const name = (id) => termText?.(id) ?? provider.text(id) ?? "term";
+  return value.filter(isEntry).map((e) => {
+    const def = e.line ? c.lines.find((l) => l.id === e.line) : null;
+    const texts = entryTexts(e, def, c, { tokens: false, name });
+    const header = headerOf(e, def);
+    if (!def?.fields) return { header, fields: [], items: texts, extra: [] };
+    const n = def.fields.length;
+    return {
+      header,
+      fields: def.fields.map((fid, i) => ({ name: c.fields.find((f) => f.id === fid)?.name ?? "?", text: texts[i] ?? "" })),
+      items: [],
+      extra: texts.slice(n)
+    };
+  });
 }
 /** One-line plain summary for a cell or tooltip. */
 export const summaryStructured = (value, cfg, max = 44, termText = null) => segments(value, cfg, { max, termText }).map((s) => s.text).join("");
@@ -327,26 +438,35 @@ export function addLine(text, cfg, lineId) {
   const t = String(text ?? "").replace(/\s+$/, "");
   return `${t}${t ? "\n" : ""}${c.bold ? `**${l.header}**` : l.header}${l.hsep} `;
 }
-/** The items (as text) of the line with header `header`, all its lines merged. */
+/** The items (as stored values) of the line with header `header`, all its lines merged (a block line gives its field values in order, then extras). */
 export function itemsOf(value, cfg, header) {
   const c = cleanConfig(cfg);
   const def = c.lines.find((l) => l.header.toLowerCase() === String(header).toLowerCase());
   if (!def || !Array.isArray(value)) return [];
-  return value.filter((e) => isEntry(e) && e.line === def.id).flatMap((e) => e.items);
+  return value.filter((e) => isEntry(e) && e.line === def.id).flatMap((e) => (isObj(e.fields) ? [...(def.fields ?? []).map((fid) => e.fields[fid]).filter((v) => v != null), ...(e.extra ?? [])] : e.items));
 }
-
 /**
- * The raw JSON text of a stored value for export. With `ids` it is the stored form (line ids and term ids, for backups and
- * re-import); without, it reads naturally: header names for lines, Term names for Terms. Strings (values that never matched
- * the lines) are exported as JSON strings. Empty values give "".
+ * The raw JSON text of a stored value for export. With `ids` it is the stored form (line, field and term ids, for backups and
+ * re-import); without, it reads naturally: header and field names, Term names. Strings (values that never matched the lines) are
+ * exported as JSON strings. Empty values give "".
  */
 export function rawOf(value, cfg, { ids = false, termText = null } = {}) {
   if (value == null || value === "" || (Array.isArray(value) && !value.length)) return "";
   if (ids || !Array.isArray(value)) return JSON.stringify(value);
   const c = cleanConfig(cfg);
   const name = (id) => termText?.(id) ?? provider.text(id) ?? id;
+  const val = (rule, it) => (rule?.type === "term" && typeof it === "string" ? name(it) : it);
   return JSON.stringify(value.filter(isEntry).map((e) => {
     const def = e.line ? c.lines.find((l) => l.id === e.line) : null;
-    return { line: def ? def.header : typeof e.header === "string" ? e.header : null, items: e.items.map((it) => (def?.item.type === "term" && typeof it === "string" ? name(it) : it)) };
+    const line = def ? def.header : typeof e.header === "string" ? e.header : null;
+    if (isObj(e.fields)) {
+      const fields = {};
+      for (const [fid, v] of Object.entries(e.fields)) {
+        const f = c.fields.find((x) => x.id === fid);
+        fields[f?.name ?? fid] = val(f?.item, v);
+      }
+      return { line, fields, extra: (e.extra ?? []).map((it) => val(def?.item, it)) };
+    }
+    return { line, items: e.items.map((it) => val(def?.item, it)) };
   }));
 }

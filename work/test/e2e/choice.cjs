@@ -20,7 +20,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.waitForSelector(".modal");
   await page.locator(".modal input[placeholder='Column name']").fill("Picks");
   await page.locator(".modal select").first().selectOption("multiSelect");
-  await page.locator(".modal textarea").first().fill("red\ngreen");
+  await page.locator(".modal label:has-text('Options (one per line)') textarea").fill("red\ngreen");
   await page.selectOption("select[aria-label='Custom values']", "any");
   await page.getByLabel(/Allow @ page references/).check();
   await page.locator(".modal-actions .primary").click();
@@ -49,6 +49,27 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.locator(".side-item", { hasText: "Column type demo" }).first().click();
   await page.waitForSelector(".db-table");
   if (!(await page.locator("a.is-ref", { hasText: "@Welcome" }).count())) fails.push("reference lost after reload");
+  // a Select column: "(Custom)" is always the last entry and takes any value
+  await page.locator(".db-table .add-col").click();
+  await page.waitForSelector(".modal");
+  await page.locator(".modal input[placeholder='Column name']").fill("Level");
+  await page.locator(".modal select").first().selectOption("select");
+  await page.locator(".modal label:has-text('Options (one per line)') textarea").fill("low\nhigh");
+  await page.locator(".modal-actions .primary").click();
+  await page.waitForSelector(".modal", { state: "detached" });
+  const sidx = await page.evaluate(() => [...document.querySelectorAll(".db-table th.col-head")].findIndex((th) => th.textContent.includes("Level")));
+  const sel = page.locator(".db-table tbody tr").first().locator("td").nth(sidx).locator("select");
+  const opts = await sel.locator("option").allTextContents();
+  if (opts.at(-1) !== "(Custom)" || !opts.includes("low")) fails.push(`select options: ${opts.join("|")}`);
+  await sel.selectOption({ label: "(Custom)" });
+  await page.waitForSelector("input[aria-label='Custom value']");
+  await page.fill("input[aria-label='Custom value']", "urgent");
+  await page.locator(".modal-actions .primary").click();
+  await page.waitForSelector(".modal", { state: "detached" });
+  const after = await page.locator(".db-table tbody tr").first().locator("td").nth(sidx).locator("select").inputValue();
+  if (after !== "urgent") fails.push(`custom select value: ${after}`);
+  const opts2 = await page.locator(".db-table tbody tr").first().locator("td").nth(sidx).locator("select option").allTextContents();
+  if (opts2.at(-1) !== "(Custom)") fails.push("(Custom) is not last after a custom value");
   console.log(fails.length ? `FAIL choice e2e\n  ${fails.join("\n  ")}` : "choice e2e OK");
   await browser.close();
   server.kill();

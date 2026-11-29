@@ -1,9 +1,9 @@
 // Choice (multi-select) columns beyond the listed options: custom text / number values and @ page references.
-// Config (on the column): custom "none" | "text" | "number" | "any", refs (true: @ / @@ pick a page), refShow (the page property
+// Config (on the column): custom "any" (the default) | "text" | "number" | "none", refs (true: @ / @@ pick a page), refShow (the page property
 // shown for a reference; empty = the page's Title). A value is an array of items: option strings, custom strings, custom
 // numbers, and references written "@<pageId>" (stored by id, so renaming a page never breaks them). Pure: no DOM.
-export const CUSTOM_MODES = ["none", "text", "number", "any"];
-export const CUSTOM_LABEL = { none: "Only the listed options", text: "Options or any text", number: "Options or any number", any: "Options, text or numbers" };
+export const CUSTOM_MODES = ["any", "text", "number", "none"];
+export const CUSTOM_LABEL = { any: "Options, text or numbers (default)", text: "Options or any text", number: "Options or any number", none: "Only the listed options" };
 export const CUSTOM_MAX = 80;
 const REF_RE = /^@([A-Za-z0-9-]{8,64})$/;
 
@@ -20,7 +20,8 @@ export function setRefProvider(p) {
   };
 }
 export const findPages = (query, limit = 8) => provider.find(query, limit);
-export const customMode = (cfg) => (CUSTOM_MODES.includes(cfg?.custom) ? cfg.custom : "none");
+/** Every dropdown accepts a custom value unless the column says "none". */
+export const customMode = (cfg) => (CUSTOM_MODES.includes(cfg?.custom) ? cfg.custom : "any");
 export const allowsText = (cfg) => customMode(cfg) === "text" || customMode(cfg) === "any";
 export const allowsNumber = (cfg) => customMode(cfg) === "number" || customMode(cfg) === "any";
 export const allowsRefs = (cfg) => cfg?.refs === true;

@@ -9,7 +9,7 @@ import { specOf, validate as validateJson, issueText, summary } from "../typespe
 import { OBFUSCATED } from "../columns.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
-import { scalarInput } from "./inputs.js";
+import { scalarInput, customSelect } from "./inputs.js";
 import { openValueEditor } from "./valueEditors.js";
 import { openModal } from "./modal.js";
 import { isPicker, chipNodes } from "./relationEditors.js";
@@ -216,12 +216,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
       return el;
     }
     case "select": {
-      const el = h(
-        "select",
-        { value: value ?? "", "aria-label": col.name, onChange: (e) => apply(e.target.value, el) },
-        h("option", { value: "" }, ""),
-        (col.config?.options || []).map((o) => h("option", { value: o }, o))
-      );
+      const el = customSelect({ value, options: col.config?.options || [], ariaLabel: col.name, onChange: (v) => apply(v, el) });
       return el;
     }
     case "structured": {

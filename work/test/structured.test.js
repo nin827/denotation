@@ -128,3 +128,62 @@ test("raw export: stored form with ids, or natural names; CSV option", () => {
   assert.match(databaseToCsv([col], rows, ",", { structuredRaw: true }), /"\[\{""line"":""Thing""/);
   assert.match(databaseToCsv([col], rows, ",", { structuredRaw: true, structuredIds: true }), /""line"":""thing""/);
 });
+
+import { blockView } from "../../source/app/js/structured.js";
+const bcfg = {
+  fields: [
+    { id: "x", name: "X", item: { type: "text" }, required: true },
+    { id: "cust", name: "Customer", item: { type: "term", category: "People" } },
+    { id: "y", name: "Y", item: { type: "int", min: 1, max: 9 } }
+  ],
+  lines: [
+    { id: "issue", header: "Issue", fields: ["x", "cust", "y"], extend: true, sep: "|" },
+    { id: "bug", header: "Bug", fields: ["y", "x"], sep: "|" } // shares X and Y with Issue; the line lists them in library order
+  ]
+};
+test("block lines: shared fields, positions, (Extend), required", () => {
+  setTermProvider({ text: (id) => ({ t1: "Ann" })[id] ?? null, find: (n) => (n.toLowerCase() === "ann" ? "t1" : null) });
+  const c = cleanConfig(bcfg);
+  assert.deepEqual(c.lines[1].fields, ["x", "y"]); // library order, shared with the first line
+  assert.equal(c.lines[1].extend, false);
+  const r = fromText("Issue: Login fails | Ann | 3 | note a | note b\nBug: Crash | 2", bcfg);
+  assert.deepEqual(r.issues, []);
+  assert.deepEqual(r.value, [
+    { line: "issue", fields: { x: "Login fails", cust: "t1", y: 3 }, extra: ["note a", "note b"] },
+    { line: "bug", fields: { x: "Crash", y: 2 }, extra: [] }
+  ]);
+  const msgs = (t) => parseText(t, bcfg).issues.map((i) => i.message);
+  assert.match(msgs("Issue: | Ann")[0], /"X" is required/);
+  assert.match(msgs("Issue: a | Nobody")[0], /Customer: .*not a Term/);
+  assert.match(msgs("Issue: a | | 12")[0], /Y: .*above 9/);
+  assert.match(msgs("Bug: a | 1 | extra")[0], /only 2 fields; turn on \(Extend\)/);
+  assert.deepEqual(msgs("Issue: a"), []);                    // later fields may be left out
+  assert.deepEqual(msgs("Issue: a | | 4"), []);              // an empty middle field is fine unless required
+  assert.match(msgs("Issue: a | | 4 | ")[0], /empty item/);  // an empty (Extend) item is not
+  // text out: fields in order, empty slots kept only when something follows
+  assert.equal(textOf(r.value, bcfg, { bold: false }), "Issue: Login fails | Ann | 3 | note a | note b\nBug: Crash | 2");
+  assert.equal(textOf([{ line: "issue", fields: { x: "a", y: 4 }, extra: [] }], bcfg, { bold: false }), "Issue: a |  | 4");
+  assert.equal(textOf([{ line: "issue", fields: { x: "a" }, extra: [] }], bcfg, { bold: false }), "Issue: a");
+  // field renames and reordering in the library keep the data (values are keyed by field id)
+  const renamed = { ...bcfg, fields: [bcfg.fields[2], bcfg.fields[0], { ...bcfg.fields[1], name: "Client" }] };
+  assert.deepEqual(cleanConfig(renamed).lines[0].fields, ["y", "x", "cust"].filter((id) => cleanConfig(renamed).fields.some((f) => f.id === id)).sort((a, b) => cleanConfig(renamed).fields.findIndex((f) => f.id === a) - cleanConfig(renamed).fields.findIndex((f) => f.id === b)));
+  assert.equal(textOf(r.value, renamed, { bold: false }).split("\n")[0], "Issue: 3 | Login fails | Ann | note a | note b");
+  // validate: stored form round-trips, text form is read into it
+  assert.deepEqual(validateStructured(r.value, bcfg), { ok: true, value: r.value });
+  assert.deepEqual(validateStructured("Issue: Crash | Ann", bcfg).value, [{ line: "issue", fields: { x: "Crash", cust: "t1" }, extra: [] }]);
+  // views and exports
+  assert.deepEqual(blockView(r.value, bcfg).map((b) => [b.header, b.fields.map((f) => `${f.name}=${f.text}`), b.extra]), [
+    ["Issue", ["X=Login fails", "Customer=Ann", "Y=3"], ["note a", "note b"]],
+    ["Bug", ["X=Crash", "Y=2"], []]
+  ]);
+  assert.equal(rawOf(r.value, bcfg, { ids: true }), JSON.stringify(r.value));
+  assert.deepEqual(JSON.parse(rawOf(r.value, bcfg))[0], { line: "Issue", fields: { X: "Login fails", Customer: "Ann", Y: 3 }, extra: ["note a", "note b"] });
+  assert.equal(summaryStructured(r.value, bcfg, 99), "Issue: Login fails | Ann | 3 | note a | note b; Bug: Crash | 2");
+  assert.deepEqual(itemsOf(r.value, bcfg, "Issue"), ["Login fails", "t1", 3, "note a", "note b"]);
+  // config checks
+  assert.match(configProblem({ ...bcfg, fields: [{ id: "x", name: "" }] }), /needs a name/);
+  assert.match(configProblem({ ...bcfg, fields: [{ id: "x", name: "A" }, { id: "y", name: "a" }] }), /used twice/);
+  // a line that stops using fields keeps its stored data readable (positional)
+  const plain = { lines: [{ id: "issue", header: "Issue", sep: "|" }] };
+  assert.equal(textOf(r.value.slice(0, 1), plain, { bold: false }), "Issue: Login fails | t1 | 3 | note a | note b");
+});

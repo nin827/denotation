@@ -74,7 +74,7 @@ export function cleanValue(type, v, options = []) {
       return isDate(v) ? String(v) : null;
     case "select": {
       const s = v == null ? "" : String(v).trim();
-      return s && options.includes(s) ? s : null;
+      return s && options.includes(s) ? s : null; // a custom value is added to the options first (cleanProp)
     }
     case "multi": {
       const list = Array.isArray(v) ? v : v == null || v === "" ? [] : [v];
