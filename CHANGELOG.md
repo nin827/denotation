@@ -2,6 +2,7 @@
 
 ## 0.2 (in progress)
 
+- The repository's constants / statuses / terms dialog is now titled **Reference**, with tabs **Constant**, **Status** and **Term**.
 - Import / Export menu regrouped: *Export · Denotation backup* (JSON file, ZIP file (Denotation), ZIP file with password…, Folder (Denotation)…), *Export · Markdown* (ZIP file (Markdown), Folder (Markdown)…), then *Import* (File…, Folder…).
 - Terms: any Term can be a group (nested and mixed members, loops refused) with a level 0–9; definitions can mention other Terms with `@`; Structured "Import Terms…" offers groups (as one choice, members, or all terms inside).
 - `!@@page[.alias]` embeds a page or block (`x!@@` without a graph edge); an embed that would show itself appears as raw text. `@#term.<Name>.description|name` shows a Term's current definition or name (`@#` is reserved for technical data).

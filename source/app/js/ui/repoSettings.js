@@ -253,7 +253,7 @@ export function openRepoSettings(env, repo, tab = "constants") {
     b.addEventListener("click", () => show(id));
     return b;
   };
-  const tbs = { constants: tabBtn("constants", "Constants", "variable"), statuses: tabBtn("statuses", "Statuses", "circle-dot"), terms: tabBtn("terms", "Terms", "book-a") };
+  const tbs = { constants: tabBtn("constants", "Constant", "variable"), statuses: tabBtn("statuses", "Status", "circle-dot"), terms: tabBtn("terms", "Term", "book-a") };
   const panels = { constants: constPanel, statuses: stPanel, terms: termsTab.el };
   tabs.append(tbs.constants, tbs.statuses, tbs.terms);
   function show(id) {
@@ -277,7 +277,7 @@ export function openRepoSettings(env, repo, tab = "constants") {
   });
   show(Object.hasOwn(tbs, tab) ? tab : "constants");
   return openModal({
-    title: `${current()?.title || repo.title || "Repository"}: constants, statuses and terms`,
+    title: "Reference",
     content: h("div", { class: "rs" }, tabs, body),
     actions: [{ label: "Done", class: "primary" }]
   });

@@ -25,7 +25,7 @@ async function openTerms(page) {
   if (await terms.count()) await terms.first().click();
   else {
     await page.locator(".menu-item", { hasText: "Constants" }).first().click();
-    await page.locator(".rs-tab", { hasText: "Terms" }).click();
+    await page.locator(".rs-tab", { hasText: "Term" }).click();
   }
   await page.waitForSelector(".tm");
 }
@@ -216,7 +216,7 @@ async function patchOwned(context) {
   await mp.evaluate(() => document.querySelector(".act-more").click());
   await mp.locator(".menu-item", { hasText: /^Repository/ }).click();
   await mp.locator(".menu-item", { hasText: /Constants/ }).first().click();
-  await mp.locator(".rs-tab", { hasText: "Terms" }).click();
+  await mp.locator(".rs-tab", { hasText: "Term" }).click();
   await mp.waitForSelector(".tm");
   await shot(mp, "dialog-phone");
   const o2 = await mp.evaluate(() => { const m = document.querySelector(".modal"); return m.scrollWidth > m.clientWidth; });
