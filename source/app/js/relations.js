@@ -34,16 +34,23 @@ export function indexRows(db, rows, id = db?.id) {
   const col = db ? titleColumn(db) : null;
   const titles = new Map();
   if (db) for (const r of rows ?? []) if (r && typeof r.id === "string") titles.set(r.id, titleText(col, r));
-  setTitles(id, col, titles);
+  setTitles(id, col, titles, db ? { columns: db.columns ?? [], rows: new Map((rows ?? []).filter((r) => r && typeof r.id === "string").map((r) => [r.id, r])) } : null);
 }
 /** Keep the title index current after a row was saved through the workspace. */
 export function noteRow(row) {
   const e = row && titleEntry(row.dbId);
-  if (e && typeof row.id === "string") e.titles.set(row.id, titleText(e.col, row));
+  if (e && typeof row.id === "string") {
+    e.titles.set(row.id, titleText(e.col, row));
+    e.data?.rows.set(row.id, row);
+  }
 }
 /** ... after a row was deleted. */
 export function noteRowRemoved(id) {
-  for (const dbId of indexedDbs()) titleEntry(dbId)?.titles.delete(id);
+  for (const dbId of indexedDbs()) {
+    const e = titleEntry(dbId);
+    e?.titles.delete(id);
+    e?.data?.rows.delete(id);
+  }
 }
 /** ... after a page was saved: a target whose title column changed, or that was trashed, is dropped (reloaded next time). */
 export function notePage(page) {

@@ -117,7 +117,7 @@ input:where([type="checkbox"], [type="radio"], [type="range"]) { accent-color: v
 /* sidebar: every row keeps at least a 16px gutter and clears a phone's side inset; long titles roll (see sidebar.js) */
 .side-footer { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: var(--gutter); }
 .brand { display: flex; align-items: center; gap: var(--sp-2); padding: 12px var(--sp-8) var(--sp-8) max(14px, env(safe-area-inset-left, 0px)); font-weight: 700; letter-spacing: .02em; }
-.brand-name { flex: 1; min-width: 0; margin-right: var(--sp-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand-spacer { flex: 1; min-width: 0; }
 .brand .icon, .brand .act-new { flex: none; }
 .brand .icon { padding: var(--sp-4); }
 .act-new { display: inline-flex; align-items: center; gap: var(--sp-4); padding: 3px var(--sp-8); font-size: var(--fs-md); }
@@ -482,6 +482,9 @@ button.icon.disabled { opacity: .35; cursor: not-allowed; }
 .vt-menu { padding: 2px; }
 .badge { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); text-align: center; }
 .db-tools button { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.db-tools .tool-filter, .db-tools .tool-sort, .db-tools .tool-group, .db-tools .tool-props { padding-inline: 8px; }
+.tool-val { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.db-tools .add-row-top { margin-left: var(--sp-4); }
 .group-head, .group-row th, .group-row td { padding: 6px 4px; color: var(--muted); }
 .group-row td, .group-row th { background: var(--bg-soft); font-weight: 600; }
 .tbl-scroll { overflow-x: auto; max-width: 100%; }
@@ -788,9 +791,6 @@ body { overscroll-behavior-y: none; }
   .col-resize { width: 16px; right: -4px; z-index: 1; }   /* wider, easier to grab */
 }
 @media (pointer: coarse) and (min-width: 701px) {
-  .brand { flex-wrap: wrap; }                      /* tablets: the name gets its own line above the buttons */
-  .brand-name { flex: 1 0 100%; margin: 0 0 2px; }
-  .brand .act-new { margin-right: auto; }
 }
 @media (max-width: 480px) { .modal-actions button { flex: 1 1 40%; } }
 .blk-row { -webkit-touch-callout: none; }

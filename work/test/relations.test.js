@@ -502,3 +502,20 @@ test("MCP: relation titles shown only for readable rows, rollups withheld from u
   const page = store.state.pages.find((p) => p.id === made.created.id);
   assert.deepEqual(page.columns[0].config.options, ["p", "q"]);
 });
+
+test("LOOKUP([Relation], \"Column\") lists the related rows' values", () => {
+  clearTitles();
+  indexRows(items, itemRows());
+  const cols = [{ id: "n", name: "N", type: "text", config: {} }, REL, { id: "f", name: "F", type: "formula", config: { expr: 'LOOKUP([Items], "Price")' } },
+    { id: "g", name: "G", type: "formula", config: { expr: 'SUM(LOOKUP([Items], "price"))' } }, { id: "h", name: "H", type: "formula", config: { expr: 'LOOKUP([Items], "Nope")' } },
+    { id: "k", name: "K", type: "formula", config: { expr: 'LOOKUP([N], "Price")' } }];
+  const rows = [{ id: "o1", dbId: "o", values: { rel: ["i1", "i2", "gone", "i3"] } }];
+  applyFormulas(cols, rows);
+  assert.equal(rows[0].values.f, "2, 3.5");
+  assert.equal(rows[0].values.g, 5.5);
+  assert.equal(rows[0].values.h, "#REF!");
+  assert.equal(rows[0].values.k, "#VALUE!");
+  noteRow({ ...itemRows()[0], values: { ...itemRows()[0].values, "i-price": 10 } });
+  applyFormulas(cols, rows);
+  assert.equal(rows[0].values.g, 13.5);
+});

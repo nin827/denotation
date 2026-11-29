@@ -429,16 +429,18 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       h(
         "div",
         { class: "db-tools" },
-        h("button", { class: "tool-filter", onClick: () => openDbOptions("filter", api(), { onDone: async () => {
+        h("button", { class: "tool-filter", title: "Filter", "aria-label": "Filter", onClick: () => openDbOptions("filter", api(), { onDone: async () => {
           await saveViews();
           draw();
-        }, redraw: drawBody }) }, ico("funnel"), " Filter", badge(filterN)),
-        h("button", { class: "tool-sort", onClick: () => openDbOptions("sort", api(), { onDone: async () => {
+        }, redraw: drawBody }) }, ico("funnel"), badge(filterN)),
+        h("button", { class: "tool-sort", title: "Sort", "aria-label": "Sort", onClick: () => openDbOptions("sort", api(), { onDone: async () => {
           await saveViews();
           draw();
-        }, redraw: drawBody }) }, ico("arrow-up-down"), " Sort", badge(view.sorts.length)),
+        }, redraw: drawBody }) }, ico("arrow-up-down"), badge(view.sorts.length)),
         !["calendar", "sheet", "chart", "dashboard"].includes(view.type) ? h("button", {
           class: "tool-group",
+          title: group ? `Grouped by ${group.name}` : "Group",
+          "aria-label": "Group",
           onClick: (e) => openMenu(e.currentTarget, [
             { label: "No grouping", icon: ico(view.groupBy ? "x" : "check"), onSelect: async () => {
               view.groupBy = null;
@@ -451,8 +453,8 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
               draw();
             } }))
           ], { width: 200 })
-        }, ico("group"), ` Group${group ? `: ${group.name}` : ""}`) : null,
-        view.type === "chart" ? h("button", { class: "tool-chart", onClick: (e) => openMenu(e.currentTarget, chartMenu(view)) }, ico("chart-column"), " Chart") : null,
+        }, ico("group"), group ? h("span", { class: "tool-val" }, group.name) : null) : null,
+        view.type === "chart" ? h("button", { class: "tool-chart", onClick: (e) => openMenu(e.currentTarget, chartMenu(view)) }, ico("chart-column"), h("span", { class: "tool-val" }, "Chart")) : null,
         view.type === "calendar" ? h("button", {
           class: "tool-datecol",
           onClick: (e) => openMenu(e.currentTarget, db.columns.filter((c) => c.type === "date").map((c) => ({
@@ -464,18 +466,21 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
               draw();
             }
           })), { width: 200, empty: "Add a date column first" })
-        }, ico("calendar"), ` Date: ${db.columns.find((c) => c.id === view.dateCol)?.name ?? "none"}`) : null,
-        ["table", "sheet"].includes(view.type) ? h("button", { class: "tool-layout", onClick: (e) => openLayoutMenu(e.currentTarget, api()) }, ico("move-horizontal"), " Layout") : null,
-        ["table", "sheet"].includes(view.type) ? h("button", { class: "tool-rowh", title: "Row height of this view", onClick: () => openRowHeight() }, ico("rows-3"), " Row height") : null,
-        h("button", { class: "tool-props", onClick: () => openDbOptions("props", api(), { onDone: async () => {
+        }, ico("calendar"), h("span", { class: "tool-val" }, db.columns.find((c) => c.id === view.dateCol)?.name ?? "none")) : null,
+        h("button", { class: "tool-props", title: "Properties", "aria-label": "Properties", onClick: () => openDbOptions("props", api(), { onDone: async () => {
           await saveViews();
           draw();
-        }, redraw: drawBody }) }, ico("sliders-horizontal"), " Properties", badge(view.hidden.length)),
-        h("button", { class: "tool-csv", onClick: (e) => openMenu(e.currentTarget, csvMenu(), { width: 230 }) }, ico("file-spreadsheet"), " CSV"),
+        }, redraw: drawBody }) }, ico("sliders-horizontal"), badge(view.hidden.length)),
+        h("button", { class: "icon tool-more", title: "More: layout, row height, CSV", "aria-label": "More", "aria-haspopup": "menu", onClick: (e) => openMenu(e.currentTarget, [
+          ["table", "sheet"].includes(view.type) ? { label: "Layout\u2026", icon: ico("move-horizontal"), onSelect: () => openLayoutMenu(e.currentTarget, api()) } : null,
+          ["table", "sheet"].includes(view.type) ? { label: "Row height\u2026", icon: ico("rows-3"), onSelect: () => openRowHeight() } : null,
+          ["table", "sheet"].includes(view.type) ? { separator: true } : null,
+          { label: "CSV", icon: ico("file-spreadsheet"), items: csvMenu() }
+        ].filter(Boolean), { width: 210 }) }, ico("ellipsis")),
         readOnly ? null : h("button", { class: "primary add-row-top", onClick: async () => {
           await api().addRow();
           draw();
-        } }, ico("plus"), " New row"),
+        } }, ico("plus"), h("span", { class: "new-label" }, "New")),
         readOnly || !rowTemplates.length ? null : h("button", {
           class: "add-row-tpl",
           title: "New row from template",
@@ -488,7 +493,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
             draw();
             toast(`Row added from "${t.title || "Untitled"}"`);
           } })), { width: 220 })
-        }, ico("layout-template"), h("span", { class: "tpl-label" }, " From template"))
+        }, ico("layout-template"))
       )
     ].filter(Boolean));
   }

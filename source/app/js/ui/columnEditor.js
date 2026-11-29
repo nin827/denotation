@@ -14,7 +14,7 @@ const FUNCTION_GROUPS = {
   Logic: "IF IFS AND OR NOT XOR IFERROR IFNA SWITCH ISBLANK ISNUMBER ISTEXT ISERROR",
   Text: "CONCAT CONCATENATE TEXTJOIN LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM SUBSTITUTE REPLACE FIND SEARCH REPT EXACT VALUE TEXT",
   Date: "TODAY NOW DATE YEAR MONTH DAY WEEKDAY DAYS DATEDIF EDATE EOMONTH",
-  Rows: "ALL INDEX SUMIF COUNTIF AVERAGEIF ROW ROWS"
+  Rows: "ALL LOOKUP INDEX SUMIF COUNTIF AVERAGEIF ROW ROWS"
 };
 const defaultConfig = (type) => structuredClone({
   select: { options: [] },
@@ -290,7 +290,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           { class: "formula-help" },
           h("summary", {}, "Functions"),
           h("p", { class: "hint" }, 'Use [Column name] for this row, ALL([Column]) for every row, & to join text, dates as "YYYY-MM-DD". Errors look like #DIV/0!.'),
-          Object.entries(FUNCTION_GROUPS).map(([g, names]) => h("p", {}, h("strong", {}, `${g}: `), names.split(" ").filter((n) => n in FUNCTIONS || ["IF", "IFS", "AND", "OR", "IFERROR", "IFNA", "SWITCH", "ALL", "ROW", "ROWS"].includes(n)).join(", ")))
+          Object.entries(FUNCTION_GROUPS).map(([g, names]) => h("p", {}, h("strong", {}, `${g}: `), names.split(" ").filter((n) => n in FUNCTIONS || ["IF", "IFS", "AND", "OR", "IFERROR", "IFNA", "SWITCH", "ALL", "LOOKUP", "ROW", "ROWS"].includes(n)).join(", ")))
         )
       );
       refresh();

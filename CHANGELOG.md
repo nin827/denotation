@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Formulas: `LOOKUP([Relation], "Column")` lists a column's values from the related rows.
+- Sidebar: the "Denotation" name is gone; the workspace menu is regrouped (Settings, Graph/Archive/Trash, storage, AI/Feedback/Install/Lock).
+- Database toolbar: Filter, Sort, Group and Properties are icon buttons with count badges; Layout, Row height and CSV moved into a "…" menu.
+
 ## 0.1 (2026-11-27)
 
 - Locking (Lock now, idle lock, setting or changing the PIN) locks every open tab; removing the PIN opens them again.

@@ -1,4 +1,4 @@
-import { relationTitles } from "./relationIndex.js";
+import { relationTitles, relatedValues } from "./relationIndex.js";
 
 const FormulaError = class extends Error {
   constructor(code, detail) {
@@ -647,6 +647,13 @@ function call(n, ctx) {
     if (args[0].k !== "ref") throw err("#VALUE!", "ALL needs a [column]");
     return ctx.all(args[0].name);
   }
+  if (name === "LOOKUP") {
+    // lookup([Relation], "Column"): that column's values in the related rows (a list)
+    need(args, 2);
+    if (args[0].k !== "ref") throw err("#VALUE!", "LOOKUP needs a [relation column]");
+    if (!ctx.lookupRel) throw err("#NAME?", "LOOKUP needs a database column");
+    return ctx.lookupRel(args[0].name, toStr(ev(args[1])));
+  }
   if (name === "ROW") return ctx.row ?? 1;
   if (name === "ROWS") return ctx.rows ?? 1;
   if (name === "PROP") {
@@ -723,6 +730,13 @@ function contextFor(columns, rows, index, cache = new Map(), memo = null, consta
         return v === "" ? null : v;
       }));
       return cache.get(c.id);
+    },
+    lookupRel: (name, target) => {
+      const c = col(name);
+      if (c.type !== "relation") throw err("#VALUE!", `[${name}] is not a relation`);
+      const v = relatedValues(c, row.values?.[c.id], target);
+      if (v === null) throw err("#REF!", target);
+      return v;
     },
     row: index + 1,
     rows: rows.length,

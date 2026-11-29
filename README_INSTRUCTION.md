@@ -355,7 +355,7 @@ Click a column's header to edit it, or click the **+** at the end of the header 
 
 The type is shown in small print on each header. Changing the type or deleting the column is done from the same editor (deleting asks first, and removes that column's data).
 
-Typed values are checked: a number column will not accept "abc", and a select column only accepts its listed options. Formulas can use rollups, and `[Relation]` gives the related titles as a list. In CSV export, relations become titles and importing matches titles; rollups are never imported.
+Typed values are checked: a number column will not accept "abc", and a select column only accepts its listed options. Formulas can use rollups, `[Relation]` gives the related titles as a list, and `LOOKUP([Relation], "Column")` gives that column's values from the related rows (e.g. `SUM(LOOKUP([Items], "Price"))`; `#REF!` if the column does not exist). In CSV export, relations become titles and importing matches titles; rollups are never imported.
 
 ### Views
 

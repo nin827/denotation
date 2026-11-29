@@ -211,19 +211,21 @@ export function renderSidebar(el, props) {
       ? "To install on iPhone or iPad: tap Share, then Add to Home Screen."
       : "To install: open your browser menu and choose Install app (Chrome, Edge) or Add to Dock (Safari on Mac), or Add to Home screen on Android. Firefox on desktop can't install web apps; the app works fine in a tab.", "info", { sticky: true });
   };
+  // Grouped: look (Settings), views of the workspace (Graph, Archive, Trash), data (vault items), tools, then app/session.
   const workspaceMenu = (e) => openMenu(e.currentTarget, stepAside([
     { label: "Settings", icon: ico("settings-2"), onSelect: onSettings },
-    { label: "Feedback", icon: ico("message-square-text"), onSelect: onFeedback },
-    { label: "Trash", icon: ico("trash"), onSelect: onOpenTrash },
-    { label: "Archive", icon: ico("archive"), onSelect: onOpenArchive },
+    { separator: true },
     { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(null) },
-    // Locking open only exists on wide screens (see ui/layout.js).
-    matchMedia("(max-width: 700px)").matches ? null : { label: locked ? "Unlock sidebar" : "Lock sidebar open", icon: ico(locked ? "lock-open" : "lock"), onSelect: onToggleLock },
+    { label: "Archive", icon: ico("archive"), onSelect: onOpenArchive },
+    { label: "Trash", icon: ico("trash"), onSelect: onOpenTrash },
     { separator: true },
     ...P.vaultItems(),
     { separator: true },
-    { label: "AI access…", icon: ico("bot"), onSelect: onAiAccess },
+    { label: "AI access\u2026", icon: ico("bot"), onSelect: onAiAccess },
+    { label: "Feedback", icon: ico("message-square-text"), onSelect: onFeedback },
     currentInstallMode() !== "installed" ? { label: "Install app", icon: ico("download"), onSelect: installApp } : null,
+    // Locking open only exists on wide screens (see ui/layout.js).
+    matchMedia("(max-width: 700px)").matches ? null : { label: locked ? "Unlock sidebar" : "Lock sidebar open", icon: ico(locked ? "lock-open" : "lock"), onSelect: onToggleLock },
     P.onLockNow ? { separator: true } : null,
     P.onLockNow ? { label: "Lock now", icon: ico("lock-keyhole"), onSelect: () => P.onLockNow() } : null
   ].filter(Boolean)), { width: 240 });
@@ -231,8 +233,8 @@ export function renderSidebar(el, props) {
     h(
       "div",
       { class: "brand" },
-      h("span", { class: "brand-name" }, "Denotation"),
       h("button", { class: "act-new primary", title: "New page or database", "aria-haspopup": "menu", onClick: newMenu }, ico("plus"), h("span", {}, "New"), ico("chevron-down")),
+      h("span", { class: "brand-spacer" }),
       iconBtn("search", "Search (Ctrl/Cmd+K)", () => {
         onClose();
         onSearch();
