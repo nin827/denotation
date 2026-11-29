@@ -67,7 +67,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     await page.waitForFunction(() => [...document.querySelectorAll(".db-body input")].some((i) => i.value === "Smoke feedback"), null, { timeout: 5000 }).catch(() => errs.push("filed feedback is not shown in the Feedback database"));
     // Export as ZIP (Markdown and JSON) and re-import both
     const zips = {};
-    for (const [kind, label] of [["md", "ZIP \u2014 Markdown"], ["json", "ZIP \u2014 Denotation JSON"]]) {
+    for (const [kind, label] of [["md", "ZIP file (Markdown)"], ["json", "ZIP file (Denotation)"]]) {
       await page.locator(".act-more").click();
       await page.locator(".menu-item", { hasText: /^Import \/ Export/ }).click();
       const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".menu-item", { hasText: label }).click()]);
@@ -278,7 +278,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     await page.waitForSelector(".side-item", { hasText: "Welcome" }, { timeout: 8000 }).catch(() => errs.push("enc: not readable after a PIN change"));
     // passworded ZIP export (AES entries) and import with the password
     await openMenuItem(/^Import \/ Export/);
-    await page.locator(".menu-item", { hasText: "ZIP with options" }).click();
+    await page.locator(".menu-item", { hasText: "ZIP file with password" }).click();
     await page.locator(".zip-protect").check();
     await page.fill(".zip-pw-new", "correct horse");
     await page.fill(".zip-pw-again", "correct horse");

@@ -538,13 +538,17 @@ Browsers usually allow around **5 MB** of localStorage per site. Text takes very
 
 ### Export and import (backups)
 
-Open the **⋯** menu at the top of the sidebar and choose **Export** or **Import**.
+Open the **⋯** menu at the top of the sidebar and choose **Import / Export**. It is grouped by what you get.
 
-**Export** offers:
+**Export · Denotation backup**, which restores exactly:
 - **JSON file:** one file with everything, named like `denotion-2025-01-31.json`.
-- **ZIP — Denotation JSON:** everything, one file per page and row. Use this for backups, because it restores exactly.
-- **ZIP — Markdown:** plain `.md` files and `.csv` tables that any editor (Obsidian, VS Code, Notion's importer…) can read. Views, column types and colours aren't kept. Page properties go in front matter at the top of each file, and Markdown import reads simple ones back. Archived pages are left out, like the trash.
-- **To folder — Markdown / Denotation JSON** (Chrome or Edge on a computer): the same, written straight into a folder you pick. Files with the same names are overwritten.
+- **ZIP file (Denotation):** everything, one file per page and row. Use this for backups.
+- **ZIP file with password…:** the same with options, including AES-256 password protection.
+- **Folder (Denotation)…** (Chrome or Edge on a computer): written straight into a folder you pick.
+
+**Export · Markdown**, for other apps:
+- **ZIP file (Markdown):** plain `.md` files and `.csv` tables that any editor (Obsidian, VS Code, Notion's importer…) can read. Views, column types and colours aren't kept. Page properties go in front matter at the top of each file, and Markdown import reads simple ones back. Archived pages are left out, like the trash.
+- **Folder (Markdown)…** (Chrome or Edge on a computer): the same, written straight into a folder you pick. Files with the same names are overwritten (also for Folder (Denotation)).
 
 The Markdown layout looks like this:
 
@@ -563,7 +567,7 @@ Names are tidied so they work on every computer, and links between pages become 
 
 **Import** offers:
 - **File…:** pick one or more `.zip`, `.json`, `.md` or `.csv` files.
-- **From folder…** (Chrome or Edge on a computer): read a whole folder, for example an Obsidian vault.
+- **Folder…** (Chrome or Edge on a computer): read a whole folder, for example an Obsidian vault.
 
 What happens depends on the format:
 - **Denotation JSON** (a ZIP or JSON export) **restores**: pages and rows with the same identity are overwritten, new ones are added, nothing is deleted.
@@ -653,7 +657,7 @@ Open **⋯ → Settings → Security** to set a 4- or 6-digit PIN for this brows
 - **Changing the PIN** re-protects the key everywhere. **Removing the PIN** needs encryption turned off first. Turning encryption off decrypts every file safely, resuming if interrupted.
 - A 4–6 digit PIN can be guessed by someone who has a copy of the files, so keep the files private. If you forget the PIN and lose the recovery key, encrypted data can't be recovered. The AI access (MCP) server can't read encrypted folders.
 
-**Password-protected exports:** **Export → ZIP with options… → Protect with a password** makes a standard AES-256 ZIP (made for 7-Zip, WinRAR, Keka and macOS Archive Utility, though not yet tried in those apps; Windows Explorer may not open it). JSON exports are always plain. Importing a protected ZIP asks for the password.
+**Password-protected exports:** **Import / Export → ZIP file with password… → Protect with a password** makes a standard AES-256 ZIP (made for 7-Zip, WinRAR, Keka and macOS Archive Utility, though not yet tried in those apps; Windows Explorer may not open it). JSON exports are always plain. Importing a protected ZIP asks for the password.
 
 ## 8. Appearance
 

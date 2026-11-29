@@ -901,24 +901,24 @@ export function createVaultUi(ctx) {
   }
 
   // ---------- menus ----------
+  // Grouped by what you get: a Denotation backup (restores exactly) or plain Markdown; then the same three places
+  // (one file, a ZIP, a folder). Import reads any of them.
+  const folderItem = (label, run) => folderSupported() ? { label, icon: ico("folder-output"), onSelect: run } : { label, icon: ico("folder-output"), hint: "Chrome or Edge", title: NO_FOLDERS, disabled: true };
   const exportItems = () => [
-    { header: true, label: "Download" },
+    { header: true, label: "Export \u00b7 Denotation backup" },
     { label: "JSON file", icon: ico("file-braces"), onSelect: exportJsonFile },
-    { label: "ZIP — Markdown", icon: ico("file-archive"), onSelect: () => exportZip("markdown") },
-    { label: "ZIP — Denotation JSON", icon: ico("file-archive"), onSelect: () => exportZip("json") },
-    { label: "ZIP with options… (password)", icon: ico("file-lock"), onSelect: openZipExport },
-    { header: true, label: "Folder" },
-    ...(folderSupported()
-      ? [
-        { label: "To folder — Markdown…", icon: ico("folder-output"), onSelect: () => exportFolder("markdown") },
-        { label: "To folder — Denotation JSON…", icon: ico("folder-output"), onSelect: () => exportFolder("json") }
-      ]
-      : [{ label: NO_FOLDERS, disabled: true }])
+    { label: "ZIP file (Denotation)", icon: ico("file-archive"), onSelect: () => exportZip("json") },
+    { label: "ZIP file with password\u2026", icon: ico("file-lock"), onSelect: openZipExport },
+    folderItem("Folder (Denotation)\u2026", () => exportFolder("json")),
+    { header: true, label: "Export \u00b7 Markdown" },
+    { label: "ZIP file (Markdown)", icon: ico("file-archive"), onSelect: () => exportZip("markdown") },
+    folderItem("Folder (Markdown)\u2026", () => exportFolder("markdown"))
   ];
   const importItems = () => [
-    { label: "File… (.zip, .json, .md, .csv)", icon: ico("file-input"), onSelect: () => fileInput.click() },
+    { header: true, label: "Import" },
+    { label: "File\u2026 (.zip, .json, .md, .csv)", icon: ico("file-input"), onSelect: () => fileInput.click() },
     folderSupported()
-      ? { label: "From folder… (Markdown or JSON)", icon: ico("folder-input"), onSelect: importFolder }
+      ? { label: "Folder\u2026", icon: ico("folder-input"), onSelect: importFolder }
       : { label: NO_FOLDERS, disabled: true }
   ];
   /** Entries for the sidebar's workspace (⋯) menu. */
