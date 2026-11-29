@@ -366,6 +366,8 @@ Click a column's header to edit it, or click the **+** at the end of the header 
 
 The type is shown in small print on each header. Changing the type or deleting the column is done from the same editor (deleting asks first, and removes that column's data).
 
+Every column can have a **Description** (in the column editor, up to 500 characters) that explains what goes in it. It supports basic Markdown: `**bold**`, `*italic*`, `` `code` `` and `[links](https://…)`. A column with a description shows an info button in its header (click it to read the full text, links included), and the text appears under the property name on row pages. In **Edit columns as JSON** it is the `description` field.
+
 Typed values are checked: a number column will not accept "abc", and a select column only accepts its listed options. Formulas can use rollups, `[Relation]` gives the related titles as a list, and `LOOKUP([Relation], "Column")` gives that column's values from the related rows (e.g. `SUM(LOOKUP([Items], "Price"))`; `#REF!` if the column does not exist). In CSV export, relations become titles and importing matches titles; rollups are never imported.
 
 ### Views

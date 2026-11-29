@@ -10,6 +10,7 @@ import { specOf } from "../typespec.js";
 import { orderColumns, sectionColumns } from "../columns.js";
 import { toast, confirmDialog } from "./dialogs.js";
 import { openExportDialog } from "./exportUi.js";
+import { descBlock } from "./colDesc.js";
 import { pickEmoji } from "./emoji.js";
 import { createBlockEditor } from "./blockEditor.js";
 import { inlineResolver, blockTexts } from "./inlineChips.js";
@@ -698,7 +699,7 @@ export function renderRowPage(root, env, db, row) {
   const propRow = (col) => h(
     "div",
     { class: `row-prop${col.type === "json" && !locked ? " row-prop-json" : ""}` },
-    h("div", { class: "row-prop-name" }, col.name),
+    h("div", { class: "row-prop-name" }, col.name, descBlock(col)),
     h("div", { class: "row-prop-val" }, valueOf(col))
   );
   const groups = db.columnGroups || [];

@@ -14,6 +14,7 @@ import {
   colWidth
 } from "../dbviews.js";
 import { databaseToCsv } from "../csv.js";
+import { descButton } from "./colDesc.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openMenu } from "./popover.js";
@@ -551,6 +552,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
           if (e.key === "Enter" && e.target === e.currentTarget) editColumn(col);
         } },
         h("span", { class: "th-name" }, col.name),
+        descButton(col),
         h("small", { class: "type-tag" }, typeLabel(col)),
         resizeHandle(a, col, { colEl: cg[i], tableEl: table, extra: ACTIONS })
       ), () => columnMenu(col))),

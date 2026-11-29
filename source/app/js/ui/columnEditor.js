@@ -435,6 +435,8 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     class: "primary",
     run: async () => {
       draft.name = draft.name.trim();
+      draft.description = (draft.description ?? "").trim();
+      if (!draft.description) delete draft.description;
       if (draft.type === "dictionary" && draft.config.mode === "strict") {
         for (const f of draft.config.fields || []) f.key = f.key.trim();
       }
@@ -449,6 +451,12 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       "div",
       {},
       h("label", {}, "Name", nameInput),
+      h("label", {}, "Description (optional)", h("textarea", {
+        rows: 2, maxlength: 500, value: draft.description ?? "", placeholder: "What goes in this column. **Bold**, *italic*, `code` and [links](https://example.com) work.",
+        onInput: (e) => {
+          draft.description = e.target.value;
+        }
+      })),
       h("label", {}, "Type", typeSelect),
       configBox,
       h(

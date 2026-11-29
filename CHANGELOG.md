@@ -2,6 +2,7 @@
 
 ## 0.2 (in progress)
 
+- Columns can have a description (basic Markdown, links included): an info button in the header and text under the property on row pages.
 - Export… on any page, row or database: PDF (paper size, orientation, paper colour, margins), regular Markdown and CSV, with a saved file name template and export presets. The sidebar redraw skips rebuilding its tree when nothing changed.
 - Workspace menu is shorter: Export and Import share one "Import / Export" entry; Storage and AI access moved into Settings (Storage and access).
 - Sidebar: it shows one repository, picked from ⋯ → Repository (new repositories are made there too). The lock setting is gone: a hidden sidebar slides in when you point at the left edge, and the pin icon (or the top-left button) keeps it open.

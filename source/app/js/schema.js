@@ -303,6 +303,7 @@ export function reconcile(col, value) {
  */
 export function validateColumn(col, ctx = null) {
   if (!col.name || !col.name.trim()) return "Column name is required";
+  if (col.description != null && (typeof col.description !== "string" || col.description.length > 500)) return "The description must be text of at most 500 characters";
   if (!COLUMN_TYPES.includes(col.type)) return `Unknown type "${col.type}"`;
   const cfg = col.config || {};
   if (col.type === "relation") {

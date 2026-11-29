@@ -537,3 +537,20 @@ test("Choice column: maximum and pair rules", () => {
   assert.equal(validateColumn(mk({ max: 3 })), null);
   assert.equal(typeLabel(mk({})), "choice");
 });
+
+import { columnsToJson, parseColumnsJson } from "../../source/app/js/columns.js";
+test("column description: validated, kept by the columns JSON, trimmed, optional", () => {
+  const col = { id: "c1", name: "Status", type: "text", config: {}, description: "Use **short** words, see [guide](https://example.com)" };
+  assert.equal(validateColumn(col), null);
+  assert.match(validateColumn({ ...col, description: "x".repeat(501) }), /description/i);
+  assert.match(validateColumn({ ...col, description: 5 }), /description/i);
+  const json = columnsToJson([col, { id: "c2", name: "Other", type: "text", config: {} }], []);
+  assert.equal(JSON.parse(json).columns[0].description, col.description);
+  assert.equal("description" in JSON.parse(json).columns[1], false);
+  const back = parseColumnsJson(json);
+  assert.equal(back.ok, true);
+  assert.equal(back.columns[0].description, col.description);
+  assert.equal("description" in back.columns[1], false);
+  assert.equal(parseColumnsJson(JSON.stringify({ columns: [{ name: "A", type: "text", description: 3 }] })).ok, false);
+  assert.equal("description" in parseColumnsJson(JSON.stringify({ columns: [{ name: "A", type: "text", description: "  " }] })).columns[0], false);
+});

@@ -1110,3 +1110,10 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 .ex-margin input { width: 100%; }
 .export-dialog input[type=color] { width: 100%; height: 34px; padding: 2px; }
 .ex-file { word-break: break-all; }
+
+/* column descriptions */
+.col-desc-btn { padding: 0 2px; vertical-align: middle; color: var(--muted); }
+.col-desc-btn .icon-svg { width: var(--ico-xs); height: var(--ico-xs); }
+.col-desc { color: var(--muted); font-size: var(--fs-sm); margin-top: 2px; }
+.col-desc a, .col-desc-full a { color: var(--accent-ink); }
+.col-desc-full { white-space: pre-wrap; overflow-wrap: anywhere; }
