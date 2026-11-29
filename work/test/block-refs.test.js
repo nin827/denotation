@@ -47,10 +47,24 @@ test("@@page.alias, x@@page.alias.child and @@.alias become bref / xbref tokens 
 
 import { brefTrigger } from "../../source/app/js/links.js";
 test("brefTrigger: @@name searches until a dot; x@@ hidden; not in code", () => {
-  assert.deepEqual(brefTrigger("see @@My Not"), { start: 4, hidden: false, query: "My Not" });
-  assert.deepEqual(brefTrigger("see x@@abc"), { start: 4, hidden: true, query: "abc" });
-  assert.deepEqual(brefTrigger("box@@abc"), { start: 3, hidden: false, query: "abc" });
+  assert.deepEqual(brefTrigger("see @@My Not"), { start: 4, hidden: false, embed: false, query: "My Not" });
+  assert.deepEqual(brefTrigger("see x@@abc"), { start: 4, hidden: true, embed: false, query: "abc" });
+  assert.deepEqual(brefTrigger("box@@abc"), { start: 3, hidden: false, embed: false, query: "abc" });
   assert.equal(brefTrigger("@@abc.d"), null);
   assert.equal(brefTrigger("`@@abc"), null);
-  assert.deepEqual(brefTrigger("@@"), { start: 0, hidden: false, query: "" });
+  assert.deepEqual(brefTrigger("@@"), { start: 0, hidden: false, embed: false, query: "" });
+});
+
+test("brefTrigger: !@@ and x!@@ open the same picker and keep the ! (the result is an embed)", () => {
+  assert.deepEqual(brefTrigger("see !@@My"), { start: 4, hidden: false, embed: true, query: "My" });
+  assert.deepEqual(brefTrigger("x!@@"), { start: 0, hidden: true, embed: true, query: "" });
+  assert.deepEqual(brefTrigger("box!@@a"), { start: 3, hidden: false, embed: true, query: "a" });
+  assert.equal(brefTrigger("`!@@a"), null);
+  assert.equal(brefTrigger("!@@a.b"), null);
+});
+
+test("extractLinks: one entry per @pageId.block reference, none in code spans, none for an unresolved @@name.alias", () => {
+  const text = "@pg-2.intro and [x](#page-pg-3) `@pg-4.intro` @@pg-5.intro";
+  const links = extractLinks({ id: "pg-1", blocks: [{ id: "x", type: "p", text }] });
+  assert.deepEqual(links.map((l) => [l.to, l.via]), [["pg-2", "ref"], ["pg-3", "md"]]);
 });

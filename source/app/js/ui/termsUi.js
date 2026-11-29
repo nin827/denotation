@@ -10,7 +10,7 @@ import { termsOf, categoriesOf, resolveTerm, treeOrder, filterTerms } from "../t
 
 // ---------- change event ----------
 /** Fired after terms or category defaults change, so every chip repaints. */
-export const TERMS_EVENT = "denotion:chip-terms";
+const TERMS_EVENT = "denotion:chip-terms";
 export const termsChanged = () => document.dispatchEvent(new CustomEvent(TERMS_EVENT));
 /** Run `fn` now and again on every terms / constants event for as long as `el` stays in the page. */
 export function repaintOnTerms(el, fn) {
@@ -62,6 +62,33 @@ export function termChipNode(res, { tag = "button" } = {}) {
   return el;
 }
 
+/**
+ * A definition as DOM: text, with each {{term:id}} as that term's chip (name only; a referenced definition is never
+ * expanded). `parts` is resolveTerm(...).definitionParts. `max` truncates the plain text to about that many characters.
+ */
+export function definitionNodes(parts, { max = 0 } = {}) {
+  const out = [];
+  let used = 0;
+  for (const p of parts ?? []) {
+    if (max && used >= max) {
+      out.push("…");
+      break;
+    }
+    if (typeof p === "string") {
+      const text = max ? p.replace(/\s+/g, " ").slice(0, max - used) : p;
+      used += text.length;
+      out.push(text);
+    } else if (p.missing || p.text === undefined) {
+      used += 12;
+      out.push(h("span", { class: "ichip ichip-miss" }, ico("info"), h("span", {}, "Not found")));
+    } else {
+      used += p.text.length;
+      out.push(termChipNode(p, { tag: "span" }));
+    }
+  }
+  return out;
+}
+
 // ---------- definition card ----------
 const CARD_ID = "term-card";
 let card = null;
@@ -69,6 +96,9 @@ let shownFor = null;
 let pinned = false;
 let timer = 0;
 let wired = false;
+
+/** "Group · L2", "Group", or "Level 2" for a plain term with a level. */
+export const groupBadgeText = (res) => res.isGroup ? `Group${res.level ? ` · L${res.level}` : ""}` : res.level ? `Level ${res.level}` : "";
 
 function cardBody(res) {
   const path = [res.category, res.subcategory].filter(Boolean).join(" › ");
@@ -78,12 +108,13 @@ function cardBody(res) {
     h("div", { class: "term-card-head" }, h("strong", {}, res.text), res.icon ? termIcon(res.icon) : null),
     path ? h("div", { class: "term-card-cat" }, path) : null,
     res.parent ? h("div", { class: "term-card-branch" }, "Branch of ", h("strong", {}, res.parent.text)) : null,
-    own ? h("p", { class: "term-card-def" }, own) : null,
-    parentDef ? h("p", { class: "term-card-def term-card-parent" }, h("span", { class: "term-card-from" }, `${res.parent.text}: `), parentDef) : null
+    res.isGroup || res.level ? h("div", { class: "term-card-cat" }, groupBadgeText(res)) : null,
+    own ? h("p", { class: "term-card-def" }, ...definitionNodes(res.definitionParts ?? [own])) : null,
+    parentDef ? h("p", { class: "term-card-def term-card-parent" }, h("span", { class: "term-card-from" }, `${res.parent.text}: `), ...definitionNodes(res.parent.definitionParts ?? [parentDef])) : null
   ].filter(Boolean);
 }
 /** True when a card would show something beyond the chip itself. */
-export const hasCard = (res) => !!(res.definition || res.parent || res.category);
+const hasCard = (res) => !!(res.definition || res.parent || res.category || res.isGroup || res.level);
 
 function place(chip) {
   const r = chip.getBoundingClientRect();
@@ -123,7 +154,7 @@ function wire() {
   document.addEventListener("denotation:close-popovers", () => hideCard());
   window.addEventListener("hashchange", () => hideCard());
 }
-export function showCard(chip, res, { pin = false } = {}) {
+function showCard(chip, res, { pin = false } = {}) {
   if (!hasCard(res)) return;
   wire();
   clearTimeout(timer);

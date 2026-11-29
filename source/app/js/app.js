@@ -33,6 +33,7 @@ import { renderGraphPage, followLocalGraph, closeLocalGraph } from "./ui/graphVi
 import "./ui/plugins/links.js";
 import "./ui/plugins/images.js";
 import "./ui/plugins/terms.js";
+import "./ui/plugins/techRefs.js";
 import { setStructuredEnv } from "./ui/structuredEditor.js";
 import { setTermProvider } from "./structured.js";
 import { setRefProvider } from "./choice.js";

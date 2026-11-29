@@ -1,6 +1,6 @@
 import { normalizeBlocks, hasChildren, newBlock, find as findBlock } from "../blocks/model.js";
 import { blocksToMarkdown } from "../blocks/markdown.js";
-import { isTrashed, isArchived, isHidden, inTemplate, ancestors, descendantIds, valueText, hasWrittenBlocks } from "../workspace.js";
+import { isTrashed, isArchived, isHidden, inTemplate, ancestors, descendantIds, valueText } from "../workspace.js";
 import { debounce, h } from "./dom.js";
 import { iconNode, ico, pageIcon } from "../icons/index.js";
 import { openMenu } from "./popover.js";

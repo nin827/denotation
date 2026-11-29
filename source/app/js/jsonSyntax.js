@@ -62,11 +62,3 @@ export function formatJson(text) {
     return null;
   }
 }
-/** 1-based { line, column } of an error position in `text` (from a JSON.parse message "at position N"), or null. */
-export function errorPosition(text, message) {
-  const m = /position (\d+)/.exec(String(message ?? ""));
-  if (!m) return null;
-  const pos = Math.min(Number(m[1]), String(text).length);
-  const before = String(text).slice(0, pos);
-  return { line: before.split("\n").length, column: pos - before.lastIndexOf("\n") };
-}

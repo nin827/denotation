@@ -7,7 +7,7 @@ import { renderInline } from "./inlineView.js";
 import { waitsForClick, imagePlaceholder } from "./remoteImage.js";
 import { isTokenId, stripInline } from "../blocks/inline.js";
 import { find } from "../blocks/model.js";
-import { parseEmbed, embedKey, resolveEmbed, embedCycleFrom, embedPlainText, EMBED_MAX_BLOCKS, EMBED_MAX_DEPTH, EMBED_MAX_EXPANSIONS } from "../links.js";
+import { parseEmbed, embedKey, embedTyped, pageGetter, resolveEmbed, embedCycleFrom, embedPlainText, EMBED_MAX_BLOCKS, EMBED_MAX_DEPTH, EMBED_MAX_EXPANSIONS } from "../links.js";
 
 const miss = (label, title) => h("span", { class: "ichip ichip-miss", title }, ico("info"), h("span", {}, label));
 /** Every page with blocks the chip may read (live pages only: trashed or archived targets read as missing). */
@@ -87,8 +87,9 @@ const openLink = (page) => h("a", { class: "embed-open", href: `#page-${page.id}
 /** What an embed token shows, as plain text (search, copy, plain export). */
 export const embedText = (n, ctx) => embedPlainText(pagesOf(ctx), n) || "(embedded content unavailable)";
 
+const PAGE_EMBED_MAX_BLOCKS = 40; // a whole-page embed (!@@page) draws at most this many top-level blocks
 /**
- * {{embed:page|h|heading}} / {{embed:page|b|ids}}: the section or blocks, read-only, with a header naming the source.
+ * {{embed:page|p|}} / {{embed:page|h|heading}} / {{embed:page|b|ids}}: the page, section or blocks, read-only, with a header naming the source.
  * Nested embeds render through the same chip; `ctx.embedStack` (embed keys being drawn) stops any loop, and a loop
  * found up front (embedCycleFrom) shows a warning box naming it instead of the content.
  */
@@ -103,7 +104,17 @@ export function embedChip(n, ctx) {
   }
   const key = embedKey(e);
   const stack = Array.isArray(ctx?.embedStack) ? ctx.embedStack : [];
-  const loop = stack.includes(key) ? { pageIds: [...stack.slice(stack.indexOf(key)).map((k) => k.split("|")[0]), e.pageId] } : embedCycleFrom(pages, n);
+  // whole-page and single-block embeds (typed !@@): a unit already on the render chain is shown as its raw text, not drawn.
+  // A whole page also counts as on the chain when the page being shown (or any embed above) is that page.
+  const single = e.mode === "p" || (e.mode === "b" && e.ids.length === 1);
+  if (single) {
+    const onChain = stack.includes(key) || (e.mode === "p" && (ctx?.pageId === e.pageId || stack.some((k) => k.startsWith(`${e.pageId}|`))));
+    if (onChain) {
+      const raw = embedTyped(pageGetter(pages), n) ?? `${n.kind === "xembed" ? "x" : ""}!@@${e.pageId}`;
+      return h("span", { class: "embed-raw", title: "Not shown: this embed would show itself" }, raw);
+    }
+  }
+  const loop = single ? null : stack.includes(key) ? { pageIds: [...stack.slice(stack.indexOf(key)).map((k) => k.split("|")[0]), e.pageId] } : embedCycleFrom(pages, n);
   if (loop) {
     const names = loop.pageIds.map((id) => titleOf(pages.find((p) => p.id === id)));
     return warnBox(`Recursive embed not shown: ${names.join(" › ")}`, page);
@@ -114,7 +125,8 @@ export function embedChip(n, ctx) {
   const r = resolveEmbed(pages, n);
   if (!r.ok && !r.blocks.length) return warnBox(r.error?.message || "Embedded content unavailable", page);
   const sub = { ...ctx, embedStack: [...stack, key], embedBudget: budget, locked: true };
-  const shown = r.blocks.slice(0, EMBED_MAX_BLOCKS);
+  const cap = e.mode === "p" ? PAGE_EMBED_MAX_BLOCKS : EMBED_MAX_BLOCKS;
+  const shown = r.blocks.slice(0, cap);
   const more = r.blocks.length - shown.length;
   const label = e.mode === "h" ? `${titleOf(page)} › ${String(r.blocks[0]?.text ?? "").replace(/[*_`~]/g, "").trim() || "Heading"}` : titleOf(page);
   return h(
@@ -131,7 +143,7 @@ export function embedChip(n, ctx) {
 const safeImg = (s) => /^(data:image\/(png|jpe?g|gif|webp);|https?:\/\/)/i.test(String(s || ""));
 const MAX_DEPTH = 6;
 /** Blocks drawn read-only as spans with display:block (they sit inside inline text, where a div is not allowed). */
-export function staticBlocks(blocks, ctx, depth = 0) {
+function staticBlocks(blocks, ctx, depth = 0) {
   const out = [];
   let num = 0;
   for (const b of Array.isArray(blocks) ? blocks : []) {

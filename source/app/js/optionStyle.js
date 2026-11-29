@@ -4,11 +4,11 @@
 import { normBg } from "./blocks/model.js";
 import { cleanIcon } from "./terms.js";
 
-export const RENDER_MODES = ["formatted", "plain"];
+const RENDER_MODES = ["formatted", "plain"];
 /** Is the column shown formatted (coloured, with icons)? Default yes; "plain" turns it off. */
 export const isFormatted = (cfg) => cfg?.render !== "plain";
 /** A clean { color, icon } for one option (null when neither is set). */
-export function cleanOptionStyle(s) {
+function cleanOptionStyle(s) {
   if (!s || typeof s !== "object") return null;
   const color = normBg(s.color);
   const icon = cleanIcon(s.icon);

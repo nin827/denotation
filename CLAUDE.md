@@ -101,7 +101,7 @@ Full details in `README_TECHNICAL.md`. In short:
 - **Default is Random:** a random hue from the 24 on each load, never grey. Stored as `prefs.accent` =
   `"random" | "grey" | <hue>`; invalid or legacy hex values become `"random"`.
 - **One theme, four value modes** (`prefs.mode`, applied as `<html data-mode>`): **neutral** (default, soft grey, counts
-  as light for the accent), **light**, **dark**, **variable** (light 07:00–19:00 local time, dark otherwise). No colour
+  as light for the accent), **light**, **dark**, **adapt** (follows the device light/dark setting). No colour
   presets and no custom background/text colours.
 - **Fonts:** a short *Recommended* list (system sans (default), serif and mono, plus vendored Noto Sans / Noto Serif /
   Noto Sans Mono) and an *On this device* list from `queryLocalFonts()` where supported (otherwise a font-name field).

@@ -2,8 +2,9 @@ import { check } from "./formula.js";
 import { parseType, specOf, summary as jsonSummary } from "./typespec.js";
 import { relationTitles } from "./relationIndex.js";
 import { cleanIcon } from "./terms.js";
+import { normBg } from "./blocks/model.js";
 import { optionStyleProblem } from "./optionStyle.js";
-import { allowsNumber, refId, itemOk, choiceLabel, choiceLabels, choiceConfigProblem } from "./choice.js";
+import { allowsNumber, numberFromText, refId, itemOk, choiceLabel, choiceLabels, choiceConfigProblem } from "./choice.js";
 import { validateStructured, configProblem as structuredProblem, summaryStructured } from "./structured.js";
 
 export const SCALAR_TYPES = ["text", "number", "checkbox", "date"];
@@ -192,8 +193,10 @@ function normalizeMulti(cfg, value, strict = true) {
   for (const raw of list) {
     let v = raw;
     // typed numbers arrive as text from inputs and CSV: a number where numbers are allowed
-    if (typeof v === "string" && !options.includes(v) && refId(cfg, v) === null && allowsNumber(cfg) && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(v.trim()) && Number.isFinite(Number(v))) v = Number(v);
-    if (typeof v === "string" && !options.includes(v) && refId(cfg, v) === null) v = v.trim();
+    if (typeof v === "string" && !options.includes(v) && refId(cfg, v) === null) {
+      v = v.trim();
+      if (allowsNumber(cfg) && numberFromText(v) !== null) v = numberFromText(v);
+    }
     if (!itemOk(cfg, v)) {
       if (strict) throw new Error(`"${typeof v === "string" ? v : JSON.stringify(v)}" is not an option`);
       continue;
@@ -336,6 +339,7 @@ export function reconcile(col, value) {
 export function validateColumn(col, ctx = null) {
   if (!col.name || !col.name.trim()) return "Column name is required";
   if (col.icon != null && !(typeof col.icon === "string" && cleanIcon(col.icon) === col.icon)) return "The icon is not valid";
+  if (col.iconColor != null && normBg(col.iconColor) !== col.iconColor) return "The icon colour must be one of the block colours or grey";
   if (col.description != null && (typeof col.description !== "string" || col.description.length > 500)) return "The description must be text of at most 500 characters";
   if (!COLUMN_TYPES.includes(col.type)) return `Unknown type "${col.type}"`;
   const cfg = col.config || {};

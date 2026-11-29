@@ -13,6 +13,7 @@ registerChipKind("xlink", { render: linkChip, text: linkText, pick: (ctx, cb) =>
 registerChipKind("bref", { render: brefChip, text: brefText });
 registerChipKind("xbref", { render: brefChip, text: brefText });
 registerChipKind("embed", { render: embedChip, text: embedText, pick: (ctx, cb) => pickEmbed(ctx, cb) });
+registerChipKind("xembed", { render: embedChip, text: embedText });
 
 const entry = (e) => {
   if (!CATALOG.some((x) => x.id === e.id)) CATALOG.push(e);

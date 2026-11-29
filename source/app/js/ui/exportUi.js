@@ -8,7 +8,7 @@ import { ico } from "../icons/index.js";
 import { databaseToCsv, toCsv, csvSafeCell } from "../csv.js";
 import { toText } from "../dbviews.js";
 import {
-  FORMATS, FORMAT_LABEL, PAPER, DEFAULTS, sanitizeOptions, fileName, printCss, loadStore, saveStore, withPreset, withoutPreset
+  FORMATS, FORMAT_LABEL, PAPER, sanitizeOptions, fileName, printCss, loadStore, saveStore, withPreset, withoutPreset
 } from "../exportOpts.js";
 
 /**

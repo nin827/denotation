@@ -15,7 +15,7 @@ Clean and minimal. The source of truth is `source/app/css/style.css`; `work/desi
 ## Theme: one theme, four value modes
 
 `prefs.mode` is applied as `<html data-mode>`: **neutral** (default, soft grey, counts as light for the accent), **light**, **dark**,
-**variable** (resolves to light 07:00-19:00 local time, dark otherwise; rechecked every minute and on tab show).
+**adapt** (follows `prefers-color-scheme`; switches live; the old value "variable" maps to it).
 No presets, no custom background/text colours.
 
 | Token | Neutral | Light | Dark |

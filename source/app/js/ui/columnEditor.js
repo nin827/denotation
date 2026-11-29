@@ -7,8 +7,10 @@ import { pickEmoji } from "./emoji.js";
 import { CUSTOM_MODES, CUSTOM_LABEL } from "../choice.js";
 import { cleanStyles } from "../optionStyle.js";
 import { HUES } from "../blocks/model.js";
-import { structuredConfigUi, finalConfig } from "./structuredEditor.js";
+import { structuredConfigUi } from "./structuredEditor.js";
+import { cleanConfig } from "../structured.js";
 import { ico, iconNode } from "../icons/index.js";
+import { colIcon as colIconNode, DESC_MAX } from "./colDesc.js";
 import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
 import { parseType, formatType, leafPaths } from "../typespec.js";
@@ -91,7 +93,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       draft.name = e.target.value;
     }
   });
-  const typeSelect = h("select", {
+  const typeSelect = h("select", { class: "col-type",
     value: draft.type,
     onChange: (e) => {
       if (e.target.value !== draft.type) {
@@ -260,7 +262,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       refreshStyleRows = null;
       if (draft.type === "select") parts.push(...optionStylesUi(c, drawConfig));
     }
-    if (draft.type === "structured") parts.push(...structuredConfigUi(c, drawConfig));
+    if (draft.type === "structured") parts.push(...structuredConfigUi(c, drawConfig, dbId));
     if (draft.type === "multiSelect") {
       parts.push(h(
         "label",
@@ -470,7 +472,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     run: async () => {
       draft.name = draft.name.trim();
       draft.description = (draft.description ?? "").trim();
-      if (draft.type === "structured") draft.config = finalConfig(draft.config);
+      if (draft.type === "structured") draft.config = cleanConfig(draft.config);
       if (draft.type === "select") {
         draft.config.styles = cleanStyles(draft.config.styles, draft.config.options);
         if (!Object.keys(draft.config.styles).length) delete draft.config.styles;
@@ -541,7 +543,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       listBox
     ];
   }
-  /** The icon row: the current icon (or none) with Choose and Remove; the value is draft.icon. */
+  /** The icon row: the current icon (or none) with Choose, a colour and Remove; the values are draft.icon and draft.iconColor. */
   function iconRow() {
     const face = h("span", { class: "col-icon-face" });
     const pickBtn = h("button", { type: "button", onClick: () => pickEmoji(pickBtn, (v) => {
@@ -549,13 +551,24 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       else delete draft.icon;
       paint();
     }) });
+    const colorSel = h("select", { class: "col-icon-color", "aria-label": "Icon colour", title: "Icon colour (for icons, not emoji)", onChange: (e) => {
+      const v = e.target.value;
+      if (v === "") delete draft.iconColor;
+      else draft.iconColor = v === "grey" ? "grey" : Number(v);
+      paint();
+    } },
+    h("option", { value: "" }, "Default colour"),
+    HUES.map(([hue, name]) => h("option", { value: String(hue), selected: draft.iconColor === hue }, name)),
+    h("option", { value: "grey", selected: draft.iconColor === "grey" }, "Grey (black or white)"));
     const paint = () => {
-      face.replaceChildren(draft.icon ? iconNode(draft.icon) : "");
+      face.replaceChildren(draft.icon ? colIconNode(draft) : "");
       pickBtn.replaceChildren(ico("shapes"), draft.icon ? " Change" : " Choose an icon");
+      colorSel.hidden = !draft.icon;
     };
     paint();
-    return h("div", { class: "col-icon-row" }, h("span", { class: "hint" }, "Icon"), face, pickBtn, h("button", { type: "button", class: "icon", title: "Remove the icon", "aria-label": "Remove the icon", onClick: () => {
+    return h("div", { class: "col-icon-row" }, h("span", { class: "col-icon-label" }, "Icon"), face, pickBtn, colorSel, h("button", { type: "button", class: "icon", title: "Remove the icon", "aria-label": "Remove the icon", onClick: () => {
       delete draft.icon;
+      delete draft.iconColor;
       paint();
     } }, ico("x")));
   }
@@ -567,7 +580,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       h("label", {}, "Name", nameInput),
       iconRow(),
       h("label", {}, "Description (optional)", h("textarea", {
-        rows: 2, maxlength: 500, value: draft.description ?? "", placeholder: "What goes in this column. **Bold**, *italic*, `code` and [links](https://example.com) work.",
+        rows: 2, maxlength: DESC_MAX, value: draft.description ?? "", placeholder: "What goes in this column. **Bold**, *italic*, `code` and [links](https://example.com) work.",
         onInput: (e) => {
           draft.description = e.target.value;
         }
@@ -577,11 +590,12 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       h(
         "label",
         {},
-        "Display (every view, unless a view overrides it)",
+        "Display",
         h("select", { class: "col-display", value: draft.display ?? "clip", onChange: (e) => {
           if (e.target.value === "clip") delete draft.display;
           else draft.display = e.target.value;
-        } }, DISPLAY_MODES.map((m) => h("option", { value: m, title: DISPLAY_HINT[m] }, `${DISPLAY_LABEL[m]}: ${DISPLAY_HINT[m]}`)))
+        } }, DISPLAY_MODES.map((m) => h("option", { value: m, title: DISPLAY_HINT[m] }, `${DISPLAY_LABEL[m]}: ${DISPLAY_HINT[m]}`))),
+        h("span", { class: "field-note" }, "Applies to every view, unless a view overrides it.")
       )
     ),
     actions

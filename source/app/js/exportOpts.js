@@ -5,10 +5,10 @@ export const FORMATS = ["pdf", "md", "csv"];
 export const FORMAT_LABEL = { pdf: "PDF", md: "Markdown", csv: "CSV" };
 /** Paper sizes in millimetres, portrait (width, height). */
 export const PAPER = { A3: [297, 420], A4: [210, 297], A5: [148, 210], Letter: [216, 279], Legal: [216, 356] };
-export const MARGIN_MAX = 60;
+const MARGIN_MAX = 60;
 export const NAME_MAX = 120;
-export const PRESET_MAX = 30;
-export const STORE_KEY = "denotion:export";
+const PRESET_MAX = 30;
+const STORE_KEY = "denotion:export";
 export const DEFAULTS = Object.freeze({
   format: "pdf",
   name: "{title}",
@@ -45,7 +45,7 @@ export function sanitizeOptions(o) {
 }
 const pad = (n) => String(n).padStart(2, "0");
 /** The file name for `title`: the saved name template ({title}, {date}, {time}) cleaned for any file system, plus the extension. */
-export function fileName(opts, title, now = new Date(), ext = opts.format === "md" ? "md" : opts.format) {
+export function fileName(opts, title, now = new Date(), ext = opts.format) {
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const time = `${pad(now.getHours())}${pad(now.getMinutes())}`;
   let s = String(opts.name || "{title}").replace(/\{title\}/gi, title || "Untitled").replace(/\{date\}/gi, date).replace(/\{time\}/gi, time);
@@ -53,11 +53,6 @@ export function fileName(opts, title, now = new Date(), ext = opts.format === "m
   s = [...s].slice(0, 100).join("").replace(/^[.\s]+|[.\s]+$/g, "");
   if (!s || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(s.split(".")[0])) s = `_${s || "Untitled"}`;
   return `${s}.${ext}`;
-}
-/** Printed page size in millimetres after the orientation: [width, height]. */
-export function pageSize(opts) {
-  const [w, h] = PAPER[opts.paper] ?? PAPER.A4;
-  return opts.orientation === "landscape" ? [h, w] : [w, h];
 }
 /** Readable text colour for a paper colour (dark ink on light paper, light ink on dark). */
 export function inkFor(hex) {
@@ -97,10 +92,9 @@ export function sanitizeStore(v) {
 export function withPreset(store, name, options) {
   const n = String(name ?? "").trim().slice(0, 40);
   if (!n) return store;
-  const entry = { id: newPresetId(), name: n, options: sanitizeOptions(options) };
-  const rest = store.presets.filter((p) => p.name.toLowerCase() !== n.toLowerCase());
-  const old = store.presets.find((p) => p.name.toLowerCase() === n.toLowerCase());
-  if (old) entry.id = old.id;
+  const same = (p) => p.name.toLowerCase() === n.toLowerCase();
+  const entry = { id: store.presets.find(same)?.id ?? newPresetId(), name: n, options: sanitizeOptions(options) };
+  const rest = store.presets.filter((p) => !same(p));
   return { ...store, presets: [...rest, entry].slice(-PRESET_MAX) };
 }
 export const withoutPreset = (store, id) => ({ ...store, presets: store.presets.filter((p) => p.id !== id) });

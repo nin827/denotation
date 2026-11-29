@@ -1,5 +1,8 @@
-export const MODES = Object.freeze(["neutral", "light", "dark", "variable"]);
-export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, accent: "random", sidebarLocked: true, remoteImages: "auto" });
+export const MODES = Object.freeze(["neutral", "light", "dark", "adapt"]);
+export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2 });
+// Sidebar titles too long for one line: roll as a marquee, or wrap onto up to `titleLines` (1-4) lines and cut off after.
+export const LONG_TITLES = Object.freeze(["marquee", "wrap"]);
+export const TITLE_LINES = Object.freeze({ min: 1, max: 4 });
 // Linked (http/https) pictures in pages: "auto" loads them, "click" shows a placeholder until each one is clicked.
 export const REMOTE_IMAGES = Object.freeze(["auto", "click"]);
 export const sanitizeRemoteImages = (v) => REMOTE_IMAGES.includes(v) ? v : DEFAULTS.remoteImages;
@@ -61,15 +64,13 @@ export function accentTokens(accent, dark) {
   }
   return t;
 }
-// Variable mode: light from 07:00 to 19:00 local time, dark otherwise. `now` is injectable for tests.
-export const VARIABLE_DAY = Object.freeze({ from: 7, to: 19 });
-export function resolveMode(mode, now = new Date()) {
+// Adapt mode: follows the device's light/dark setting. `systemDark` is passed in so this stays pure (and testable).
+export function resolveMode(mode, systemDark = false) {
   const m = sanitizeMode(mode);
-  if (m !== "variable") return m;
-  const hr = now.getHours();
-  return hr >= VARIABLE_DAY.from && hr < VARIABLE_DAY.to ? "light" : "dark";
+  if (m !== "adapt") return m;
+  return systemDark ? "dark" : "light";
 }
-export const sanitizeMode = (v) => MODES.includes(v) ? v : DEFAULTS.mode;
+export const sanitizeMode = (v) => v === "variable" ? "adapt" : MODES.includes(v) ? v : DEFAULTS.mode; // "variable" was the old name
 // Neutral and light are light values (accent L 0.50); only dark uses the dark accent variant.
 export const isDarkMode = (resolved) => resolved === "dark";
 const FAMILY = /^[A-Za-z0-9][A-Za-z0-9 \-]{0,39}$/;
@@ -88,7 +89,9 @@ export function sanitizePrefs(raw) {
     headingIntercept: clampInt(r.headingIntercept, HEADING_INTERCEPT, DEFAULTS.headingIntercept),
     accent: sanitizeAccent(r.accent),
     sidebarLocked: r.sidebarLocked === void 0 ? DEFAULTS.sidebarLocked : !!r.sidebarLocked,
-    remoteImages: sanitizeRemoteImages(r.remoteImages)
+    remoteImages: sanitizeRemoteImages(r.remoteImages),
+    longTitles: LONG_TITLES.includes(r.longTitles) ? r.longTitles : DEFAULTS.longTitles,
+    titleLines: clampInt(r.titleLines, TITLE_LINES, DEFAULTS.titleLines)
   };
 }
 // Inline tokens set on <html>: only the accent hue/chroma; the CSS blocks keyed on data-mode derive everything else.

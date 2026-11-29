@@ -388,7 +388,7 @@ export function createBlockEditor(container, ctx) {
     return h("div", { class: "code-box" }, badge, main);
   }
   function onInput(e, b, ta) {
-    if (b.type !== "code" && !e.isComposing && (ta.value.includes("[[") && e.data?.includes("]") || ta.value.includes("@@") && /^\s$/.test(e.data ?? "") || /^insertFrom(Paste|Drop)/.test(e.inputType ?? ""))) convertTyped(b, ta);
+    if (b.type !== "code" && !e.isComposing && (ta.value.includes("[[") && e.data?.includes("]") || (ta.value.includes("@@") || ta.value.includes("@#")) && /^\s$/.test(e.data ?? "") || /^insertFrom(Paste|Drop)/.test(e.inputType ?? ""))) convertTyped(b, ta);
     b.text = ta.value;
     fit(ta);
     if (b.type === "p" && !e.isComposing) {
@@ -425,14 +425,21 @@ export function createBlockEditor(container, ctx) {
     slash = null;
     s?.menu.close();
   }
-  // Typed or pasted [[Title]], x[[Title]], ![[Title][Heading]], ![[Title](ids)] become id tokens (js/links.js). Text before
+  // Typed or pasted [[Title]], x[[Title]], ![[Title][Heading]], ![[Title](ids)], @@page.alias, !@@page and @#term.Name.description
+  // become id tokens (js/links.js). Text before
   // and after the caret convert separately, so the caret stays where it was relative to the text around it.
+  const typedConverter = () => {
+    const pages = ctx.livePages();
+    const resolve = makeTitleResolver(pages);
+    const opts = { self: { id: ctx.pageId, blocks: container.blocks }, pages };
+    return (text) => parseWikiSyntax(text, resolve, opts);
+  };
+  const hasTyped = (t) => t.includes("[[") || t.includes("@@") || t.includes("@#");
   function convertTyped(b, ta) {
     const caret = ta.selectionStart;
-    const resolve = makeTitleResolver(ctx.livePages());
-    const opts = { self: { id: ctx.pageId, blocks: container.blocks }, pages: ctx.livePages() };
-    const a = parseWikiSyntax(ta.value.slice(0, caret), resolve, opts);
-    const c = parseWikiSyntax(ta.value.slice(caret), resolve, opts);
+    const convert = typedConverter();
+    const a = convert(ta.value.slice(0, caret));
+    const c = convert(ta.value.slice(caret));
     const amb = [...a.ambiguous, ...c.ambiguous];
     if (amb.length && amb[0].what === "page") toast(`More than one page is called "${amb[0].title}". Type [[ and pick one from the list.`, "info");
     if (!a.replaced && !c.replaced) return;
@@ -440,29 +447,22 @@ export function createBlockEditor(container, ctx) {
     b.text = ta.value;
     ta.setSelectionRange(a.text.length, a.text.length);
   }
-  // [[, x[[ and ![[ open a page list; picking a page puts the link (or, for ![[, an embed or link) in place of the typed text.
-  function openWikiMenu(b, ta, w, caret) {
-    const after = ta.value.slice(caret);
-    const end = caret + (after.startsWith("]]") ? 2 : 0);
-    const id = b.id;
-    const put = (token) => {
-      const cur = b.text ?? "";
-      b.text = cur.slice(0, w.start) + token + cur.slice(end);
-      const el = root.querySelector(`textarea[data-id="${id}"]`);
-      if (el) {
-        el.value = b.text;
-        el.closest(".blk-content")?.classList.add("editing");
-        el.focus();
-        el.setSelectionRange(w.start + token.length, w.start + token.length);
-        fit(el);
-      }
-      save();
-    };
-    const back = () => root.querySelector(`textarea[data-id="${id}"]`)?.focus();
-    const items = pageMenuItems(ctx, w.query, (page) => {
-      if (w.form !== "embed") return put(buildToken(w.form, [page.id]));
-      embedTargetMenu(ta.isConnected ? ta : root, page, { onPick: put, onCancel: back });
-    });
+  // Replace b.text[start, end) with `text` (a token or typed syntax), put the caret after it and save.
+  function putText(b, start, end, text) {
+    const cur = b.text ?? "";
+    b.text = cur.slice(0, start) + text + cur.slice(end);
+    const el = root.querySelector(`textarea[data-id="${b.id}"]`);
+    if (el) {
+      el.value = b.text;
+      el.closest(".blk-content")?.classList.add("editing");
+      el.focus();
+      el.setSelectionRange(start + text.length, start + text.length);
+      fit(el);
+    }
+    save();
+  }
+  // The page list shared by [[ and @@: updates the open one for this block, else opens a new menu under the textarea.
+  function showPageMenu(b, ta, items) {
     if (slash && slash.kind === "wiki" && slash.blockId === b.id) {
       slash.menu.update(items);
       return;
@@ -473,34 +473,22 @@ export function createBlockEditor(container, ctx) {
     } });
     slash = { menu, kind: "wiki", blockId: b.id };
   }
-  // @@name / x@@name: a page search; picking a page writes @@<pageId> (type .alias after it to name a block)
+  // [[, x[[ and ![[ open a page list; picking a page puts the link (or, for ![[, an embed or link) in place of the typed text.
+  function openWikiMenu(b, ta, w, caret) {
+    const end = caret + (ta.value.slice(caret).startsWith("]]") ? 2 : 0);
+    const put = (token) => putText(b, w.start, end, token);
+    const back = () => root.querySelector(`textarea[data-id="${b.id}"]`)?.focus();
+    showPageMenu(b, ta, pageMenuItems(ctx, w.query, (page) => {
+      if (w.form !== "embed") return put(buildToken(w.form, [page.id]));
+      embedTargetMenu(ta.isConnected ? ta : root, page, { onPick: put, onCancel: back });
+    }));
+  }
+  // @@name, x@@name and !@@name: a page search; picking a page writes @@<pageId> and keeps the x / ! (so !@@ stays an embed).
+  // Type .alias after it to name a block.
   function openBrefMenu(b, ta, w, caret) {
-    const id = b.id;
-    const put = (page) => {
-      const text = `${w.hidden ? "x" : ""}@@${page.id}`;
-      const cur = b.text ?? "";
-      b.text = cur.slice(0, w.start) + text + cur.slice(caret);
-      const el = root.querySelector(`textarea[data-id="${id}"]`);
-      if (el) {
-        el.value = b.text;
-        el.closest(".blk-content")?.classList.add("editing");
-        el.focus();
-        el.setSelectionRange(w.start + text.length, w.start + text.length);
-        fit(el);
-      }
-      save();
-    };
-    const items = pageMenuItems(ctx, w.query, put);
+    const items = pageMenuItems(ctx, w.query, (page) => putText(b, w.start, caret, `${w.hidden ? "x" : ""}${w.embed ? "!" : ""}@@${page.id}`));
     if (!items.length) return closeSlash();
-    if (slash && slash.kind === "wiki" && slash.blockId === b.id) {
-      slash.menu.update(items);
-      return;
-    }
-    closeSlash();
-    const menu = openMenu(ta, items, { width: 280, empty: "No page with that title", onClose: () => {
-      if (slash?.menu === menu) slash = null;
-    } });
-    slash = { menu, kind: "wiki", blockId: b.id };
+    showPageMenu(b, ta, items);
   }
   function updateTrigger(b, ta) {
     const caret = ta.selectionStart;
@@ -840,10 +828,10 @@ export function createBlockEditor(container, ctx) {
     if (!t.trim().includes("\n")) return;
     e.preventDefault();
     const blocks = markdownToBlocks(t);
-    if (t.includes("[[")) {
-      const resolve = makeTitleResolver(ctx.livePages());
+    if (hasTyped(t)) {
+      const convert = typedConverter();
       walk(blocks, (x) => {
-        if (isTexty(x) && typeof x.text === "string" && x.text.includes("[[")) x.text = parseWikiSyntax(x.text, resolve).text;
+        if (isTexty(x) && typeof x.text === "string" && hasTyped(x.text)) x.text = convert(x.text).text;
       });
     }
     const text = ta.value.slice(0, ta.selectionStart) + ta.value.slice(ta.selectionEnd);

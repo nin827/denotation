@@ -12,7 +12,7 @@ import { summarize, isComposite } from "./schema.js";
 import { formatResult } from "./formula.js";
 import { toText } from "./dbviews.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
-import { termsOf } from "./terms.js";
+import { termsOf, definitionText } from "./terms.js";
 import { constantById, formatConstant, statusById } from "./constants.js";
 import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
 
@@ -565,8 +565,9 @@ export function createWorkspace(store) {
     // chips are searched as the text they show: terms (text + definition), constant values, status labels, page titles
     const termResolver = (repo) => (n) => {
       if (n.kind === "term") {
-        const t = termsOf(repo).find((x) => x.id === n.args[0]);
-        return t ? `${t.text} ${t.definition ?? ""}` : undefined;
+        const list = termsOf(repo);
+        const t = list.find((x) => x.id === n.args[0]);
+        return t ? `${t.text} ${definitionText(t.definition, list)}` : undefined;
       }
       if (n.kind === "const") {
         const c = constantById(repo, n.args[0]);

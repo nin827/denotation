@@ -49,7 +49,7 @@ test("accent tokens follow light and dark", () => {
 
 test("mode sanitize and default", () => {
   assert.equal(DEFAULTS.mode, "neutral");
-  assert.deepEqual(MODES, ["neutral", "light", "dark", "variable"]);
+  assert.deepEqual(MODES, ["neutral", "light", "dark", "adapt"]);
   assert.equal(sanitizePrefs(null).mode, "neutral");
   for (const m of MODES) assert.equal(sanitizePrefs({ mode: m }).mode, m);
   for (const bad of ["Dark", "sepia", "", 3, null, {}]) assert.equal(sanitizePrefs({ mode: bad }).mode, "neutral");
@@ -61,16 +61,12 @@ test("old bg, text and preset prefs are dropped", () => {
   assert.equal(p.mode, "dark");
 });
 
-test("variable mode resolves by local time", () => {
-  const at = (h, m = 0) => new Date(2026, 0, 15, h, m);
-  assert.equal(resolveMode("variable", at(6, 59)), "dark");
-  assert.equal(resolveMode("variable", at(7, 0)), "light");
-  assert.equal(resolveMode("variable", at(12)), "light");
-  assert.equal(resolveMode("variable", at(18, 59)), "light");
-  assert.equal(resolveMode("variable", at(19, 0)), "dark");
-  assert.equal(resolveMode("variable", at(0)), "dark");
-  for (const m of ["neutral", "light", "dark"]) assert.equal(resolveMode(m, at(3)), m);
-  assert.equal(resolveMode("junk", at(3)), "neutral");
+test("adapt mode follows the device setting", () => {
+  assert.equal(resolveMode("adapt", true), "dark");
+  assert.equal(resolveMode("adapt", false), "light");
+  assert.equal(resolveMode("variable", true), "dark"); // old name still works
+  for (const m of ["neutral", "light", "dark"]) assert.equal(resolveMode(m, true), m);
+  assert.equal(resolveMode("junk"), "neutral");
 });
 
 test("only dark uses the dark accent", () => {
@@ -108,4 +104,13 @@ test("tokens carry only the accent hue and chroma", () => {
   }
   assert.deepEqual(tokens(sanitizePrefs({}), "grey"), { "--accent-h": "0", "--accent-c": "0" });
   assert.deepEqual(tokens(sanitizePrefs({}), "random"), {});
+});
+
+test("long titles: marquee (default) or wrap with 1-4 lines", () => {
+  assert.equal(sanitizePrefs({}).longTitles, "marquee");
+  assert.equal(sanitizePrefs({}).titleLines, 2);
+  assert.equal(sanitizePrefs({ longTitles: "wrap", titleLines: "3" }).titleLines, 3);
+  assert.equal(sanitizePrefs({ longTitles: "junk" }).longTitles, "marquee");
+  assert.equal(sanitizePrefs({ titleLines: 9 }).titleLines, 4);
+  assert.equal(sanitizePrefs({ titleLines: 0 }).titleLines, 1);
 });

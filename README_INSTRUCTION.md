@@ -67,7 +67,7 @@ The sidebar is on the left. From top to bottom:
 | **New** button | Opens a menu to create a page, database, sheet, or a database from a CSV file |
 | Search icon | Opens quick find |
 | Pin icon | Keep the sidebar open (on a wide screen). When it is already pinned the icon hides the sidebar instead. On a phone it just closes the sidebar |
-| **⋯** (workspace menu) | Everything that applies to the whole workspace: **Settings** ([Appearance](#8-appearance)), **[Feedback](#6-feedback)**, **Trash**, **Archive**, **Repository ▸** (pick which repository the sidebar shows, or create one), **Install app**, **Import / Export ▸** and, when a main storage location is connected, **Pull** / **Push**. **Storage…** and **AI access…** now live in **Settings → Storage and access** |
+| **⋯** (workspace menu) | Everything that applies to the whole workspace: **Settings** ([Appearance](#8-appearance)), **[Feedback](#6-feedback)**, **Trash**, **Archive**, **Repository ▸** (pick which repository the sidebar shows, or create one; it also holds the current repository's **Open**, **Rename…**, **Constants…**, **Statuses…**, **Terms…**, **Repository graph** and **AI access…**. The repository itself is not a row in the sidebar: its pages and databases sit at the top level), **Install app**, **Import / Export ▸** and, when a main storage location is connected, **Pull** / **Push**. **Storage…** and **AI access…** now live in **Settings → Storage and access** |
 | **Favorites** | Pages you starred (only shown when you have some) |
 | The repository | The repository you picked (**⋯ → Repository**), with its pages nested underneath. Opening a page in another repository switches to it |
 | Footer | Where your data is stored (this browser, or the connected folder) |
@@ -180,6 +180,7 @@ The block menu has:
 - **Move to page** (sends the block to another page).
 - **Copy link**, **ID: …** (shows the block's alias or ID; click it to view the ID, copy it or set an alias), **Turn into synced block**, **Delete**.
 - **Block references.** Every block has an id and can also have a short **alias** (a letter, then letters, digits, `-` or `_`, up to 32; unique on its page). Type `@<pageId>.<blockId or alias>` in any text (or paste what **Copy reference** gives you) and it becomes a link that opens the page, scrolls to the block and highlights it. Or type `@@page.alias` (or `x@@page.alias` for a hidden link, like `x[[`) with no spaces, then a space (typing `@@` and a page name first opens a page search; picking a page writes `@@<pageId>` and you add `.alias`): the page is an id or its title with `_` for spaces (`@@My_Notes.intro`), and a bare `@@.alias` means the page you are on. More dots step into a block inside the previous one (`@@page.section.item`). It it turns into a chip that reads `@` plus the alias (or the start of the block's text), highlighted blue, and counts as a link to that page in backlinks and the graph. Plain `@pageId.alias` text is highlighted blue too. The alias is stored with the block in the page JSON; duplicating a block does not copy its alias.
+- **Embeds with `!@@`.** `@@` is a link, `x@@` a link hidden from the graph, `!@@` shows the contents instead, and `x!@@` shows them without a graph edge. `!@@Page_Title` embeds a whole page (read-only, first 40 blocks), `!@@Page_Title.alias` one block with its children, `!@@.alias` a block on the same page (write spaces in titles as `_`). An embed that would show itself, directly or through another embed, is not drawn and appears as its typed text (`!@@Page.alias`).
 
 At the very end of a page there is an empty strip: click it to add one more block at the end.
 
@@ -302,7 +303,7 @@ In any text block, type `/` and choose **Database value** or **Date**, or type `
 
 ### Constants
 
-Right-click a repository in the sidebar and choose **Constants…** to name values you reuse, such as `foundedyear = 2029`. Each constant has a name (letters, digits, `_` and `-`, unique in the repository), a type (text, number or date), a value and an optional format (decimals and thousands separator for numbers, short or long dates).
+Open **⋯ → Repository → Constants…** to name values you reuse, such as `foundedyear = 2029`. Each constant has a name (letters, digits, `_` and `-`, unique in the repository), a type (text, number or date), a value and an optional format (decimals and thousands separator for numbers, short or long dates).
 
 - In any text block, type `@` and a few letters of the name, then press Enter (or click) to insert it as a chip. Press Escape or keep typing to keep plain text.
 - Change the value in the dialog and every chip updates. Renaming keeps existing chips (but formulas that use the old name show `#NAME?`). Deleting asks first and tells you how many chips use it.
@@ -314,7 +315,7 @@ Type `/` for:
 
 - **Page chip:** icon and live title; click to open. Also `@` then "… as chip".
 - **Checkbox:** click to tick; saved in the text.
-- **Status tag:** click to switch status. Edit the list with right-click on the repository → **Statuses…** (default Todo, Doing, Done).
+- **Status tag:** click to switch status. Edit the list with **⋯ → Repository → Statuses…** (default Todo, Doing, Done).
 - **Constant.**
 - **Inline formula**, for example `{{= 2030 - foundedyear}}`. It can use constants, `value("Database","Key","Column")` and `preset("Preset name","Key")`. Mistakes show a red dashed chip; hover it for the message.
 
@@ -324,11 +325,17 @@ Markdown export writes the resulting text (a checkbox becomes `[x]` or `[ ]`).
 
 Type `[[` to link a page and pick it from the list. The link always shows the page's current title. Start with `x[[` for a **hidden link**, which works the same but draws no line in the graph. `![[` **embeds**: pick a page, then a heading (its section shows inline, read-only) or **Choose blocks…** (up to 12). An embed that would include itself shows a warning instead. Typing `[[Exact title]]` also works. The bottom of every page lists **Linked from**.
 
-Open the **Graph** from the workspace **⋯** menu, or a repository's right-click menu → **Graph**: drag to move, scroll or pinch to zoom, click to open; filter by repository or title, hide unlinked pages, or show every row of chosen databases. The **List** view is a keyboard-friendly alternative. Page **⋯ → Local graph** shows the pages around the current one (1–3 steps). `/graph` adds a graph block. Page **⋯ → Graph appearance** sets a node's icon, colour and size. **Graph → Rules…** (for one repository) styles nodes by property, for example "Status is Done → green". Markdown export writes `[[Title]]`, `x[[Title]]` and `![[Title#Heading]]`.
+Open the **Graph** from the workspace **⋯** menu, or **⋯ → Repository → Repository graph**: drag to move, scroll or pinch to zoom, click to open; filter by repository or title, hide unlinked pages, or show every row of chosen databases. The **List** view is a keyboard-friendly alternative. Page **⋯ → Local graph** shows the pages around the current one (1–3 steps). `/graph` adds a graph block. Page **⋯ → Graph appearance** sets a node's icon, colour and size. **Graph → Rules…** (for one repository) styles nodes by property, for example "Status is Done → green". Markdown export writes `[[Title]]`, `x[[Title]]` and `![[Title#Heading]]`.
 
 ### Terms
 
-A term is a named word or phrase you define once and reuse as a bold chip. Right-click your repository, choose **Terms…** and press **Add term**. Give it text and, if you like, a short definition, a category and subcategory, a colour and an icon (a Lucide icon or an emoji, shown to the right of the text). In any text, type `@` and start the term's name, or type `/Term`, to insert it. Edit the term once and every chip updates. Hover, focus or tap a chip to read its definition (Esc closes it).
+A term is a named word or phrase you define once and reuse as a bold chip. Open **⋯ → Repository → Terms…** and press **Add term**. Give it text and, if you like, a short definition, a category and subcategory, a colour and an icon (a Lucide icon or an emoji, shown to the right of the text). In any text, type `@` and start the term's name, or type `/Term`, to insert it. Edit the term once and every chip updates. Hover, focus or tap a chip to read its definition (Esc closes it).
+
+**Groups and levels.** Any Term can become a group: open it in Terms, choose **Make this a group** and add members with **Add member…**. Members can be Terms or other groups, so groups can nest (@All holds @Group1 and @Group2) and mix (@Group3 holds @Group2 and @Term1A); a Term can sit in several groups, but a group can never contain itself, directly or through another group (such a choice is greyed out as "would loop"). The list shows a **Group · L2** badge and a folded list of each group's contents, and the **Show** menu filters by groups or by level. Every Term has a **Level** from 0 (default) to 9; for now it is only a label. In a Structured column's **Import Terms…** menu a group offers *Add it as one choice*, *Add its members* and *Add all terms inside*.
+
+**Mentions in definitions.** In a definition, type `@` and a few letters to pick another Term; it shows as a chip wherever the definition is shown. A mentioned Term's own definition is never expanded.
+
+**Technical references (`@#`).** `@#` is reserved for technical data. `@#term.<Term name>.description` shows a Term's current definition and `@#term.<Term name>.name` its current name; both are stored by the Term's id, so they follow renames. The Term must be in the page's repository; the name is not case-sensitive. Unknown names and other `@#` kinds stay as typed.
 
 **Categories** group terms in the dialog (category, then subcategory). Under *Category colour and icon* you can give a category a default colour and icon; its terms use them unless they set their own.
 
@@ -361,13 +368,13 @@ Click a column's header to edit it, or click the **+** at the end of the header 
 | **dictionary** | Named values. **Strict:** you define the keys and their types. **Loose:** any keys, with text, number or checkbox values |
 | **formula** | A calculated value, see [section 5](#5-formulas) |
 | **Choice** | Several choices from a list (options one per line). Click the cell to tick options; they always show in the column's option order. Optional **maximum choices**, and a **pair rule**: *restricted* pairs (`A \| B`) can't be chosen together, or with *allowed* pairs two options can only be chosen together when listed. Blocked options are greyed out with the reason. **Values besides the options** lets people also add their own **text**, **numbers** or both (type in the picker and press Enter). **Allow @ page references**: type `@` or `@@` and a page title in the picker to link a page; it is stored by the page's id and shown as **@Title** (a blue link to the page). Pick another **property** to show instead of the Title (a page property with that name; the Title when the page has none). Maximum and pair rules count custom values and references, and pairs only concern the listed options |
-| **Structured** | Text made of lines with fixed headers, like `**Thing**: Apple. \| Bee. \| Cow.`. It is **stored as data** (each line by its own internal id, each Term by its term id) and **shown as text**, so renaming a header, a Term or a choice never breaks a stored value; removing a line from the set-up flags the values instead of dropping them. In the column editor you set up each **line**: its header, the character that ends it (`:` by default; `=`, `-`, `>` or your own, up to 3 characters), whether it is **required**, whether it **may appear on several lines**, the **separator** between items (bar, comma, semicolon or slash), whether **items may contain commas**, the **fewest / most items**, **no repeated items**, and what each item must be: text, a number, a whole number (smallest and largest), one of a list, or a **Term**. **Highlight headers in bold** shows them as **Header**: (you can type them with or without the stars). **Show Terms as** *Coloured chips* (the Term's own colour and icon, default) or *Plain text*. You can also allow other lines. Clicking a cell opens an editor that **reads like the text** but enforces it: each line is written `**Header**: blank | blank | …`, where a blank is something to type into (it grows as you type; an empty one shows the field's name), a **list to pick from** (choices and short whole-number ranges), or a **Term** shown as its coloured chip. **+** adds an item (stopping at the most allowed; emptying a blank removes it), **+ Header** adds a line (greyed out when a once-only line is already there; required lines start filled in), **x** removes a line, and problems show under the line they belong to. **Edit as text** switches to the plain text form (use `\\` before a separator to keep it inside an item) and back. Filters, sorts, CSV and formulas see the plain text (Terms by name; CSV import turns names back into Terms). **Block lines:** define **Shared fields** once (name, what the value is, required) and tick which fields each line uses, so a line reads like a block: `**Issue**: Login fails \| Ann \| 3`. Values are matched to the fields by position, later fields can be left out, and **(Extend)** lets a line take further open items after its fields. The same field can be used by several lines, and values are kept per field, so renaming or reordering fields never moves data. The editor's preview shows each block with its field names and the (Extend) items. The fields live in the column's `config.fields`, visible in **Edit columns as JSON** |
+| **Structured** | Text made of lines with fixed headers, like `**Thing**: Apple. \| Bee. \| Cow.`. It is **stored as data** (each line by its own internal id, each Term by its term id) and **shown as text**, so renaming a header, a Term or a choice never breaks a stored value; removing a line from the set-up flags the values instead of dropping them. In the column editor you set up each **line**: its header, the character that ends it (`:` by default; `=`, `-`, `>` or your own, up to 3 characters), the **Separator** between items (bar, comma, semicolon or slash), the **Contents** of each item (text, a number, a whole number with smallest and largest, one of a list, or a **Term**), the **fewest / most items**, and the ticks **Required**, **Several lines** (may appear more than once), **No repeats** and **Commas in items**. For *One of a list*, **Import Terms…** adds the repository's Terms as choices: all of them, a whole group (category or subcategory) as one choice by its name, a group's terms, or single terms. **Highlight headers in bold** shows them as **Header**: (you can type them with or without the stars). **Show Terms as** *Coloured chips* (the Term's own colour and icon, default) or *Plain text*. You can also allow other lines. Clicking a cell opens an editor that **reads like the text** but enforces it: each line is written `**Header**: blank | blank | …`, where a blank is something to type into (it grows as you type; an empty one shows the field's name), a **list to pick from** (choices and short whole-number ranges), or a **Term** shown as its coloured chip. **+** adds an item (stopping at the most allowed; emptying a blank removes it), **+ Header** adds a line (greyed out when a once-only line is already there; required lines start filled in), **x** removes a line, and problems show under the line they belong to. **Edit as text** switches to the plain text form (use `\\` before a separator to keep it inside an item) and back. Filters, sorts, CSV and formulas see the plain text (Terms by name; CSV import turns names back into Terms). **Block lines:** define **Shared fields** once (name, what the value is, required) and tick which fields each line uses, so a line reads like a block: `**Issue**: Login fails \| Ann \| 3`. Values are matched to the fields by position, later fields can be left out, and **(Extend)** lets a line take further open items after its fields. The same field can be used by several lines, and values are kept per field, so renaming or reordering fields never moves data. The editor's preview shows each block with its field names and the (Extend) items. The fields live in the column's `config.fields`, visible in **Edit columns as JSON** |
 | **Relation** | Links to rows of another database (or this one). Pick the database and *One row* or *Any number of rows*. Linked rows show as chips with their title (the primary key column, else the first text column); click a chip to open the row, click the pencil to change links. Links to deleted rows are hidden |
 | **Rollup** | Calculated from related rows: pick a relation column, a column of the related rows and what to calculate (show values, count rows / values / unique values / empty / not empty, sum, average, min, max, range, earliest, latest, checked, unchecked, percent checked). Updates when you open the database and shortly after related rows change. `#REF!` means the relation or rolled-up column was deleted |
 
 The type is shown in small print on each header. Changing the type or deleting the column is done from the same editor (deleting asks first, and removes that column's data).
 
-Every column can have an **Icon** (in the column editor: **Choose an icon**), shown before its name in the table and sheet headers and on row pages; in **Edit columns as JSON** it is the `icon` field. Every column can have a **Description** (in the column editor, up to 500 characters) that explains what goes in it. It supports basic Markdown: `**bold**`, `*italic*`, `` `code` `` and `[links](https://…)`. A column with a description shows an info button in its header (click it to read the full text, links included), and the text appears under the property name on row pages. In **Edit columns as JSON** it is the `description` field.
+Every column can have an **Icon** (in the column editor: **Choose an icon**), shown before its name in the table and sheet headers and on row pages, with an optional **colour** (the 12 block colours, or Grey, which is black or white to match the theme; emoji keep their own colours); in **Edit columns as JSON** these are the `icon` and `iconColor` fields. Every column can have a **Description** (in the column editor, up to 500 characters) that explains what goes in it. It supports basic Markdown: `**bold**`, `*italic*`, `` `code` `` and `[links](https://…)`. A column with a description shows an info button in its header (click it to read the full text, links included), and the text appears under the property name on row pages. In **Edit columns as JSON** it is the `description` field.
 
 JSON text is edited in a code-style editor: keys, strings, numbers and `true`/`false`/`null` are coloured, **Tab** indents (Shift+Tab un-indents; press Escape then Tab to leave the field) and **Format** pretty-prints. The same editor is used for the raw tab of a Custom (JSON) cell.
 
@@ -531,13 +538,17 @@ Browsers usually allow around **5 MB** of localStorage per site. Text takes very
 
 ### Export and import (backups)
 
-Open the **⋯** menu at the top of the sidebar and choose **Export** or **Import**.
+Open the **⋯** menu at the top of the sidebar and choose **Import / Export**. It is grouped by what you get.
 
-**Export** offers:
+**Export · Denotation backup**, which restores exactly:
 - **JSON file:** one file with everything, named like `denotion-2025-01-31.json`.
-- **ZIP — Denotation JSON:** everything, one file per page and row. Use this for backups, because it restores exactly.
-- **ZIP — Markdown:** plain `.md` files and `.csv` tables that any editor (Obsidian, VS Code, Notion's importer…) can read. Views, column types and colours aren't kept. Page properties go in front matter at the top of each file, and Markdown import reads simple ones back. Archived pages are left out, like the trash.
-- **To folder — Markdown / Denotation JSON** (Chrome or Edge on a computer): the same, written straight into a folder you pick. Files with the same names are overwritten.
+- **ZIP file (Denotation):** everything, one file per page and row. Use this for backups.
+- **ZIP file with password…:** the same with options, including AES-256 password protection.
+- **Folder (Denotation)…** (Chrome or Edge on a computer): written straight into a folder you pick.
+
+**Export · Markdown**, for other apps:
+- **ZIP file (Markdown):** plain `.md` files and `.csv` tables that any editor (Obsidian, VS Code, Notion's importer…) can read. Views, column types and colours aren't kept. Page properties go in front matter at the top of each file, and Markdown import reads simple ones back. Archived pages are left out, like the trash.
+- **Folder (Markdown)…** (Chrome or Edge on a computer): the same, written straight into a folder you pick. Files with the same names are overwritten (also for Folder (Denotation)).
 
 The Markdown layout looks like this:
 
@@ -556,7 +567,7 @@ Names are tidied so they work on every computer, and links between pages become 
 
 **Import** offers:
 - **File…:** pick one or more `.zip`, `.json`, `.md` or `.csv` files.
-- **From folder…** (Chrome or Edge on a computer): read a whole folder, for example an Obsidian vault.
+- **Folder…** (Chrome or Edge on a computer): read a whole folder, for example an Obsidian vault.
 
 What happens depends on the format:
 - **Denotation JSON** (a ZIP or JSON export) **restores**: pages and rows with the same identity are overwritten, new ones are added, nothing is deleted.
@@ -606,7 +617,7 @@ Assistants such as Claude Code can read and change your workspace through a smal
 - ✓ **Yes:** allowed.
 - – **Ignore:** not set here, so the level above decides.
 
-That's the **workspace** setting. To set one repository, page or database differently, right-click it in the sidebar (or long-press, or Shift+F10) and choose **AI access…**. The closest setting wins: a page's own choice, then its parent's, and so on up to its repository, then the workspace. Rows follow their database. If nothing says Yes, the answer is **No**, so by default assistants can do nothing. The page dialog shows the effective result and where it comes from.
+That's the **workspace** setting. To set one page or database differently, right-click it in the sidebar (or long-press, or Shift+F10) and choose **AI access…**; for the repository, use **⋯ → Repository → AI access…**. The closest setting wins: a page's own choice, then its parent's, and so on up to its repository, then the workspace. Rows follow their database. If nothing says Yes, the answer is **No**, so by default assistants can do nothing. The page dialog shows the effective result and where it comes from.
 
 **2. Connect.** The connector works on a [connected folder](#storage-main-and-backups), so connect one first (Chrome or Edge). Then add the connector to your assistant. For Claude Code:
 
@@ -646,7 +657,7 @@ Open **⋯ → Settings → Security** to set a 4- or 6-digit PIN for this brows
 - **Changing the PIN** re-protects the key everywhere. **Removing the PIN** needs encryption turned off first. Turning encryption off decrypts every file safely, resuming if interrupted.
 - A 4–6 digit PIN can be guessed by someone who has a copy of the files, so keep the files private. If you forget the PIN and lose the recovery key, encrypted data can't be recovered. The AI access (MCP) server can't read encrypted folders.
 
-**Password-protected exports:** **Export → ZIP with options… → Protect with a password** makes a standard AES-256 ZIP (made for 7-Zip, WinRAR, Keka and macOS Archive Utility, though not yet tried in those apps; Windows Explorer may not open it). JSON exports are always plain. Importing a protected ZIP asks for the password.
+**Password-protected exports:** **Import / Export → ZIP file with password… → Protect with a password** makes a standard AES-256 ZIP (made for 7-Zip, WinRAR, Keka and macOS Archive Utility, though not yet tried in those apps; Windows Explorer may not open it). JSON exports are always plain. Importing a protected ZIP asks for the password.
 
 ## 8. Appearance
 
@@ -656,7 +667,7 @@ Click **Settings** in the sidebar to open **Appearance**. Changes apply immediat
   - **Neutral** (the default): a soft, low-glare grey.
   - **Light:** white pages.
   - **Dark:** dark pages for night use.
-  - **Variable:** Light from 07:00 to 19:00 your local time, Dark the rest of the day. It switches by itself.
+  - **Adapt:** follows your device's light or dark setting, and switches when it does.
 - **Font:**
   - **Recommended:** System sans (the default), System serif, System monospace, Noto Sans, Noto Serif and Noto Sans Mono. The Noto fonts come with the app, so they work offline and look the same everywhere.
   - **On this device:** in Chrome or Edge, **Show fonts installed on this device** lists the fonts on your computer (your browser asks for permission first). In other browsers, type a font name instead. These fonts only work on the device that has them, so they aren't recommended.
@@ -666,7 +677,7 @@ Click **Settings** in the sidebar to open **Appearance**. Changes apply immediat
   - **Font size intercept** is added to every heading.
   - A preview line shows the resulting H4 to H1 sizes.
 - **Accent colour:** pick one of 24 hues or grey. Grey shows as dark grey in Neutral and Light, and light grey in Dark. By default the accent is **Random**: a different hue each time you open the app, never grey. Choose Random again to go back to it.
-- **Sidebar:** **Keep the sidebar locked open** (see [section 2](#2-finding-your-way-around)).
+- **Sidebar → Long titles:** **Marquee** (the default: a title too long for one line scrolls sideways, still with reduced motion) or **Wrap** onto up to 1–4 lines (pick the number); text beyond the last line is cut off with `…`.
 - **Reset all** puts every appearance setting back to the defaults (except the sidebar lock).
 
 ---

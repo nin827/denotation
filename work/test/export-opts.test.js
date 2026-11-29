@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizeOptions, fileName, pageSize, inkFor, printCss, sanitizeStore, withPreset, withoutPreset, loadStore, saveStore, DEFAULTS, PAPER } from "../../source/app/js/exportOpts.js";
+import { sanitizeOptions, fileName, inkFor, printCss, sanitizeStore, withPreset, withoutPreset, loadStore, saveStore, DEFAULTS, PAPER } from "../../source/app/js/exportOpts.js";
 
 test("sanitizeOptions: defaults for junk, clamps margins, keeps valid values", () => {
   assert.deepEqual(sanitizeOptions(null), { ...DEFAULTS, margin: { ...DEFAULTS.margin }, md: { ...DEFAULTS.md }, csv: { ...DEFAULTS.csv } });
@@ -18,9 +18,7 @@ test("fileName: template tokens, unsafe characters, reserved names, extension", 
   assert.equal(fileName({ format: "pdf", name: "{title}" }, "", d), "Untitled.pdf");
   assert.equal(fileName({ format: "pdf", name: "..." }, "x", d), "_Untitled.pdf");
 });
-test("pageSize and printCss", () => {
-  assert.deepEqual(pageSize({ paper: "A4", orientation: "landscape" }), [297, 210]);
-  assert.deepEqual(pageSize({ paper: "Legal", orientation: "portrait" }), PAPER.Legal);
+test("printCss and inkFor", () => {
   assert.equal(inkFor("#ffffff"), "#1f2530");
   assert.equal(inkFor("#101418"), "#e6e9ee");
   const css = printCss({ paper: "A5", orientation: "landscape", paperColor: "#101418", margin: { top: 5, right: 6, bottom: 7, left: 8 } });

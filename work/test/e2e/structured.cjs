@@ -19,7 +19,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.locator(".db-table .add-col").click();
   await page.waitForSelector(".modal");
   await page.locator(".modal input[placeholder='Column name']").fill("Inventory");
-  await page.locator(".modal select").first().selectOption("structured");
+  await page.locator(".modal select.col-type").first().selectOption("structured");
   await page.waitForSelector(".st-line");
   await page.locator(".st-line input[placeholder='Thing']").fill("Thing");
   await page.locator(".st-line label:has-text('Required') input").check();
@@ -111,7 +111,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.locator(".db-table .add-col").click();
   await page.waitForSelector(".modal");
   await page.locator(".modal input[placeholder='Column name']").fill("Issues");
-  await page.locator(".modal select").first().selectOption("structured");
+  await page.locator(".modal select.col-type").first().selectOption("structured");
   await page.waitForSelector(".st-line");
   const modal = page.locator(".modal");
   await modal.getByRole("button", { name: "Add a field" }).click();

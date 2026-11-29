@@ -338,6 +338,8 @@ function entryParts(e, def, c, { tokens, name }) {
   if (isObj(e.fields)) return [...Object.values(e.fields), ...(e.extra ?? [])].map((it) => one(null, it));
   return (e.items ?? []).map((it) => one(def?.item, it));
 }
+/** The text of a Term id: the caller's `termText`, else the Term provider; `fallback` when unknown (default "term"; null = the id itself). */
+const termName = (termText, fallback = "term") => (id) => termText?.(id) ?? provider.text(id) ?? fallback ?? id;
 const entryTexts = (e, def, c, o) => entryParts(e, def, c, o).map((p) => p.text);
 const headerOf = (e, def) => (def ? def.header : typeof e.header === "string" ? e.header : "?");
 /**
@@ -351,7 +353,7 @@ export function textOf(value, cfg, { tokens = false, bold = null, termText = nul
   if (!Array.isArray(value)) return String(value);
   const c = cleanConfig(cfg);
   const b = bold ?? c.bold;
-  const name = (id) => termText?.(id) ?? provider.text(id) ?? "term";
+  const name = termName(termText);
   return value.filter(isEntry).map((e) => {
     const def = e.line ? c.lines.find((l) => l.id === e.line) : null;
     const header = headerOf(e, def);
@@ -376,7 +378,7 @@ export function segments(value, cfg, { max = 44, termText = null } = {}) {
     return out;
   }
   const c = cleanConfig(cfg);
-  const name = (id) => termText?.(id) ?? provider.text(id) ?? "term";
+  const name = termName(termText);
   value.filter(isEntry).forEach((e, i) => {
     if (i) push(false, "; ");
     const def = e.line ? c.lines.find((l) => l.id === e.line) : null;
@@ -392,13 +394,13 @@ export function segments(value, cfg, { max = 44, termText = null } = {}) {
   return out;
 }
 /**
- * The value as blocks for a preview: [{ header, fields: [{ name, text }], extra: [text] }]. A plain line has its items in `extra`
- * only when it is a block line; otherwise they are listed under `items`.
+ * The value as blocks for a preview: [{ header, fields: [{ name, text, term }], items: [text], extra: [text] }]. A block line fills
+ * `fields` (then `extra` for open items); any other line lists its texts under `items`.
  */
 export function blockView(value, cfg, { termText = null } = {}) {
   if (!Array.isArray(value)) return [];
   const c = cleanConfig(cfg);
-  const name = (id) => termText?.(id) ?? provider.text(id) ?? "term";
+  const name = termName(termText);
   return value.filter(isEntry).map((e) => {
     const def = e.line ? c.lines.find((l) => l.id === e.line) : null;
     const texts = entryParts(e, def, c, { tokens: false, name });
@@ -450,13 +452,6 @@ export function addLine(text, cfg, lineId) {
   const t = String(text ?? "").replace(/\s+$/, "");
   return `${t}${t ? "\n" : ""}${c.bold ? `**${l.header}**` : l.header}${l.hsep} `;
 }
-/** The items (as stored values) of the line with header `header`, all its lines merged (a block line gives its field values in order, then extras). */
-export function itemsOf(value, cfg, header) {
-  const c = cleanConfig(cfg);
-  const def = c.lines.find((l) => l.header.toLowerCase() === String(header).toLowerCase());
-  if (!def || !Array.isArray(value)) return [];
-  return value.filter((e) => isEntry(e) && e.line === def.id).flatMap((e) => (isObj(e.fields) ? [...(def.fields ?? []).map((fid) => e.fields[fid]).filter((v) => v != null), ...(e.extra ?? [])] : e.items));
-}
 /**
  * The raw JSON text of a stored value for export. With `ids` it is the stored form (line, field and term ids, for backups and
  * re-import); without, it reads naturally: header and field names, Term names. Strings (values that never matched the lines) are
@@ -466,7 +461,7 @@ export function rawOf(value, cfg, { ids = false, termText = null } = {}) {
   if (value == null || value === "" || (Array.isArray(value) && !value.length)) return "";
   if (ids || !Array.isArray(value)) return JSON.stringify(value);
   const c = cleanConfig(cfg);
-  const name = (id) => termText?.(id) ?? provider.text(id) ?? id;
+  const name = termName(termText, null);
   const val = (rule, it) => (rule?.type === "term" && typeof it === "string" ? name(it) : it);
   return JSON.stringify(value.filter(isEntry).map((e) => {
     const def = e.line ? c.lines.find((l) => l.id === e.line) : null;

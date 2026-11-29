@@ -237,8 +237,16 @@ export function renderSidebar(el, props) {
         onOpen(r.id);
       } })),
       { separator: true },
+      here ? { label: `Open "${here.title || "Untitled"}"`, icon: ico("arrow-up-right"), onSelect: () => onOpen(here.id) } : null,
+      here ? { label: "Rename\u2026", icon: ico("pencil"), onSelect: () => onRename(here) } : null,
+      here ? { label: "Constants\u2026", icon: ico("variable"), onSelect: () => onRepoSettings(here, "constants") } : null,
+      here ? { label: "Statuses\u2026", icon: ico("circle-dot"), onSelect: () => onRepoSettings(here, "statuses") } : null,
+      here ? { label: "Terms\u2026", icon: ico("book-a"), onSelect: () => onRepoSettings(here, "terms") } : null,
+      here ? { label: "Repository graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(here.id) } : null,
+      here ? { label: "AI access\u2026", icon: ico("bot"), onSelect: () => onPageAiAccess(here) } : null,
+      here ? { separator: true } : null,
       { label: "New repository\u2026", icon: ico("plus"), onSelect: () => onCreate("repo", null) }
-    ] },
+    ].filter(Boolean) },
     { separator: true },
     { label: "Settings", icon: ico("settings-2"), onSelect: onSettings },
     { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(null) },
@@ -273,7 +281,8 @@ export function renderSidebar(el, props) {
       { class: "side-list" },
       favorites.length ? h("div", { class: "side-section" }, "Favorites") : null,
       ...favorites.flatMap((p) => item(p, 0, { tree: false })),
-      ...here ? item(here, 0, { tree: true }) : [h("p", { class: "hint side-empty" }, "No repository yet. Use \u22ef \u203a Repository \u203a New repository.")],
+      // the repository itself is not a row: its pages sit at the root (its settings are in \u22ef \u203a Repository)
+      ...here ? [...(collapsed.has(here.id) ? [] : (children.get(here.id) || []).flatMap((c) => item(c, 0, { tree: true }))), ...templateGroup(here.id, 0)] : [h("p", { class: "hint side-empty" }, "No repository yet. Use \u22ef \u203a Repository \u203a New repository.")],
       ...(children.get(null) || []).flatMap((p) => item(p, 0, { tree: true }))
     ),
     footer
@@ -313,6 +322,11 @@ function startMarquees(root) {
   });
 }
 const fresh = new WeakSet();
+// the long-title setting changed: re-measure every sidebar title (roll or stop rolling)
+document.addEventListener("denotion:titles", () => {
+  const side = document.querySelector(".side-list");
+  if (side) rollTitles([...side.querySelectorAll(".side-title")]);
+});
 let marqueeFrame = 0;
 function rollTitles(titles) {
   for (const title of titles) {
@@ -320,6 +334,7 @@ function rollTitles(titles) {
     title.firstElementChild.getAnimations?.().forEach((a) => a.cancel());
     title.classList.remove("roll");
   }
+  if (document.documentElement.dataset.titles === "wrap") return; // wrapped titles never roll
   const over = titles.filter((title) => title.scrollWidth - title.clientWidth > 1);
   if (!over.length || calm()) return;
   const animated = over.filter((title) => title.firstElementChild.animate);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tokenizeJson, formatJson, errorPosition } from "../../source/app/js/jsonSyntax.js";
+import { tokenizeJson, formatJson } from "../../source/app/js/jsonSyntax.js";
 
 const kinds = (s) => tokenizeJson(s).filter((t) => t.t !== "ws").map((t) => `${t.t}:${t.v}`);
 test("tokenizeJson: keys, strings, numbers, literals, punctuation", () => {
@@ -24,9 +24,7 @@ test("tokenizeJson: random text is always covered exactly", () => {
     assert.equal(tokenizeJson(s).map((x) => x.v).join(""), s);
   }
 });
-test("formatJson and errorPosition", () => {
+test("formatJson", () => {
   assert.equal(formatJson('{"a":[1,2]}'), '{\n  "a": [\n    1,\n    2\n  ]\n}');
   assert.equal(formatJson("{nope"), null);
-  assert.deepEqual(errorPosition("a\nbc", "Unexpected token at position 3"), { line: 2, column: 2 });
-  assert.equal(errorPosition("x", "no position"), null);
 });

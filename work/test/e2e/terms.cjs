@@ -18,12 +18,14 @@ const check = (ok, msg) => { if (!ok) errs.push(msg); };
 const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); } };
 
 async function openTerms(page) {
-  await page.locator(".side-item.repo").first().click({ button: "right" });
+  // the repository's actions live in the workspace menu: ⋯ › Repository › Terms…
+  await page.evaluate(() => document.querySelector(".act-more").click());
+  await page.locator(".menu-item", { hasText: /^Repository/ }).click();
   const terms = page.locator(".menu-item", { hasText: "Terms" });
   if (await terms.count()) await terms.first().click();
   else {
     await page.locator(".menu-item", { hasText: "Constants" }).first().click();
-    await page.locator(".rs-tab", { hasText: "Terms" }).click();
+    await page.locator(".rs-tab", { hasText: "Term" }).click();
   }
   await page.waitForSelector(".tm");
 }
@@ -211,9 +213,10 @@ async function patchOwned(context) {
   check(await mp.locator(".term-card:not([hidden])").count() === 0, "tap elsewhere hides the card");
   const overflow = await mp.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   check(!overflow, "no horizontal scroll on phone");
-  await mp.evaluate(() => [...document.querySelectorAll(".side-item.repo")][0]?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 20, clientY: 20 })));
-  await mp.locator(".menu-item", { hasText: /Constants|Terms/ }).first().click();
-  await mp.locator(".rs-tab", { hasText: "Terms" }).click();
+  await mp.evaluate(() => document.querySelector(".act-more").click());
+  await mp.locator(".menu-item", { hasText: /^Repository/ }).click();
+  await mp.locator(".menu-item", { hasText: /Constants/ }).first().click();
+  await mp.locator(".rs-tab", { hasText: "Term" }).click();
   await mp.waitForSelector(".tm");
   await shot(mp, "dialog-phone");
   const o2 = await mp.evaluate(() => { const m = document.querySelector(".modal"); return m.scrollWidth > m.clientWidth; });

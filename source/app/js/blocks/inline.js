@@ -18,8 +18,11 @@ export function detectShortcut(text) {
 // Kinds: value, date, preset, const ({{const:<id>}}), page ({{page:<id>}}), check ({{check:0}} or {{check:1}}),
 // status ({{status:<id>}}) and formula ({{= expression}}: the text up to }} is one argument; only \\ and \} need escaping).
 // Page links and embeds (stored by id, see js/links.js): {{link:<pageId>}}, {{xlink:<pageId>}} (hidden link: no graph edge),
-// {{embed:<pageId>|h|<headingBlockId>}} (a heading section) and {{embed:<pageId>|b|<blockId>,<blockId>,...}} (chosen blocks).
-export const TOKEN_KINDS = ["value", "date", "preset", "const", "page", "check", "status", "formula", "link", "xlink", "bref", "xbref", "embed", "img", "term", "math", "plot", "chart"];
+// {{embed:<pageId>|h|<headingBlockId>}} (a heading section), {{embed:<pageId>|b|<blockId>,<blockId>,...}} (chosen blocks) and
+// {{embed:<pageId>|p|}} (the whole page); {{xembed:...}} is the same, hidden from the graph. {{bref:<pageId>|<blockId>}} and
+// {{xbref:...}}: a reference to one block (typed @@page.alias). {{tref:<termId>|description}} or {{tref:<termId>|name}}:
+// technical reference to a Term field (typed @#term.<Name>.description).
+export const TOKEN_KINDS = ["value", "date", "preset", "const", "page", "check", "status", "formula", "link", "xlink", "bref", "xbref", "embed", "xembed", "tref", "img", "term", "math", "plot", "chart"];
 export const EMBED_MAX_BLOCKS = 12;
 export const FORMULA_MAX = 500;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -79,8 +82,14 @@ function checkToken(kind, args) {
   if (kind === "check") {
     return args.length === 1 && (args[0] === "0" || args[0] === "1") ? { t: "inline", kind, args: [args[0]] } : null;
   }
-  if (kind === "embed") {
+  if (kind === "tref") {
+    // {{tref:<termId>|description}} or {{tref:<termId>|name}}: technical reference to a field of a Term (@#term.<name>.<field>)
+    return args.length === 2 && isTokenId(args[0]) && (args[1] === "description" || args[1] === "name") ? { t: "inline", kind, args: [args[0], args[1]] } : null;
+  }
+  if (kind === "embed" || kind === "xembed") {
+    // {{embed:<pageId>|p|}} the whole page, |h|<headingId> a section, |b|<ids> chosen blocks; xembed = hidden (no graph edge)
     if (args.length !== 3 || !isTokenId(args[0])) return null;
+    if (args[1] === "p") return args[2] === "" ? { t: "inline", kind, args: [args[0], "p", ""] } : null;
     if (args[1] === "h") return isTokenId(args[2]) ? { t: "inline", kind, args: [args[0], "h", args[2]] } : null;
     if (args[1] !== "b") return null;
     const ids = args[2].split(",");
@@ -219,7 +228,8 @@ export function tokenFallback(n) {
     case "status": return "Status";
     case "link": case "xlink": return "Page";
     case "bref": case "xbref": return "@block";
-    case "embed": return "Embed";
+    case "embed": case "xembed": return "Embed";
+    case "tref": return n.args[1] === "name" ? "Term" : "Term description";
     case "term": return "Term";
     case "math": return `$${n.args[0]}$`;
     case "img": return n.args[3] || "Image";
@@ -313,7 +323,7 @@ export function parseInline(s) {
         continue;
       }
     }
-    if (ch === "@" && !isWord(s[i - 1]) && s[i - 1] !== ".") {
+    if (ch === "@" && !isWord(s[i - 1]) && s[i - 1] !== "." && s[i - 1] !== "@") {
       BLOCK_REF_AT.lastIndex = i;
       const m = BLOCK_REF_AT.exec(s);
       if (m) {

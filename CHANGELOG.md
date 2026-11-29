@@ -1,7 +1,15 @@
 # Changelog
 
-## 0.2 (in progress)
+## 0.2 (2026-11-29)
 
+- The repository's constants / statuses / terms dialog is now titled **Reference**, with tabs **Constant**, **Status** and **Term**.
+- Import / Export menu regrouped: *Export · Denotation backup* (JSON file, ZIP file (Denotation), ZIP file with password…, Folder (Denotation)…), *Export · Markdown* (ZIP file (Markdown), Folder (Markdown)…), then *Import* (File…, Folder…).
+- Terms: any Term can be a group (nested and mixed members, loops refused) with a level 0–9; definitions can mention other Terms with `@`; Structured "Import Terms…" offers groups (as one choice, members, or all terms inside).
+- `!@@page[.alias]` embeds a page or block (`x!@@` without a graph edge); an embed that would show itself appears as raw text. `@#term.<Name>.description|name` shows a Term's current definition or name (`@#` is reserved for technical data).
+- Sidebar: the repository is no longer a row; its pages sit at the top level, and its actions (Open, Rename, Constants, Statuses, Terms, graph) are in ⋯ → Repository. New setting **Long titles**: Marquee (default) or Wrap onto 1–4 lines, cut off after.
+- Structured column set-up is more compact (header and its end on one row, Separator / Contents and Fewest / Most side by side, ticks in one row). List choices can be imported from Terms: all, a group by name, a group's terms, or single terms.
+- Column icons can have a colour (12 block colours, or Grey = black or white with the theme). The column dialog no longer overflows sideways; the Display note is a small grey line under the dropdown.
+- Theme value **Variable** is renamed **Adapt** and now follows the device's light/dark setting instead of the time of day.
 - Structured cells are edited as text with blanks: each line reads `Header: blank | blank`, with pick lists, a Term picker (coloured chip), + to add items and lines (once-only lines greyed out); "Edit as text" is still there.
 - Select options can have a colour and an icon, with a Formatted / Plain switch; Terms in Structured columns show as coloured chips (or plain text, per column). Fix: saving a new Select column right after typing its options could miss the click.
 - Every dropdown takes a custom value: **(Custom)** is always the last entry. Choice columns accept custom text and numbers by default (can be set to only the listed options).

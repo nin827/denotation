@@ -4,7 +4,7 @@
 // numbers, and references written "@<pageId>" (stored by id, so renaming a page never breaks them). Pure: no DOM.
 export const CUSTOM_MODES = ["any", "text", "number", "none"];
 export const CUSTOM_LABEL = { any: "Options, text or numbers (default)", text: "Options or any text", number: "Options or any number", none: "Only the listed options" };
-export const CUSTOM_MAX = 80;
+const CUSTOM_MAX = 80;
 const REF_RE = /^@([A-Za-z0-9-]{8,64})$/;
 
 let provider = { label: () => null, find: () => [], exact: () => null };
@@ -21,12 +21,18 @@ export function setRefProvider(p) {
 }
 export const findPages = (query, limit = 8) => provider.find(query, limit);
 /** Every dropdown accepts a custom value unless the column says "none". */
-export const customMode = (cfg) => (CUSTOM_MODES.includes(cfg?.custom) ? cfg.custom : "any");
+const customMode = (cfg) => (CUSTOM_MODES.includes(cfg?.custom) ? cfg.custom : "any");
 export const allowsText = (cfg) => customMode(cfg) === "text" || customMode(cfg) === "any";
 export const allowsNumber = (cfg) => customMode(cfg) === "number" || customMode(cfg) === "any";
 export const allowsRefs = (cfg) => cfg?.refs === true;
 /** The page id of a reference item ("@<pageId>") when references are on, else null. */
 export const refId = (cfg, v) => (allowsRefs(cfg) && typeof v === "string" ? REF_RE.exec(v)?.[1] ?? null : null);
+const NUM_RE = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i;
+/** Typed text as a finite number, or null. */
+export const numberFromText = (t) => {
+  const s = String(t).trim();
+  return NUM_RE.test(s) && Number.isFinite(Number(s)) ? Number(s) : null;
+};
 export const makeRef = (pageId) => `@${pageId}`;
 /** Text for one item: options and custom values as they are, a reference as "@" + the page's chosen property (default Title). */
 export function choiceLabel(cfg, v) {
@@ -47,7 +53,7 @@ export function itemFromText(cfg, text) {
     const id = q ? provider.exact(q) : null;
     return id ? makeRef(id) : null;
   }
-  if (allowsNumber(cfg) && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(t) && Number.isFinite(Number(t))) return Number(t);
+  if (allowsNumber(cfg) && numberFromText(t) !== null) return numberFromText(t);
   if (allowsText(cfg) && t.length <= CUSTOM_MAX) return t;
   return null;
 }

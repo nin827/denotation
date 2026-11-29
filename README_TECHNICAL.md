@@ -333,7 +333,7 @@ and search also matches page property values. Details: `source/mcp/README.md`.
   `ui/tableBlock.js`, `ui/imageBlock.js`, `ui/sizing.js`, `ui/imageUtil.js`. Inline image `{{img:<src>|<w>|<h>|<alt>}}`
   (`ui/plugins/images.js`; tokens up to `IMG_TOKEN_MAX`). Database views: `view.rowHeight` (`compact` | `tall` | size),
   applied as `rh-*` class / `--db-rh` (CSS in `css/sizing.css`).
-- **Terms:** `repo.terms: [{ id, text, definition?, category?, subcategory?, hue?, icon?, parentId? }]` and
+- **Terms:** `repo.terms: [{ id, text, definition?, category?, subcategory?, hue?, icon?, parentId?, members?: [termId], level?: 1..9 }]` (a Term with `members` is a group; membership is acyclic, `cleanTerms` drops the edge that closes a loop) and
   `repo.termCategories: [{ name, hue?, icon? }]` on the repository page (limits: 500 terms, text 80, definition 500,
   category 40). Token `{{term:<id>}}`. Pure logic (clean/validate, one-level branches, inheritance own → parent →
   category default, tree order, filtering, usage counting, delete keeping or deleting branches) in `js/terms.js`. UI:
