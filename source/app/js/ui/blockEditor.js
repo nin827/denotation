@@ -388,7 +388,7 @@ export function createBlockEditor(container, ctx) {
     return h("div", { class: "code-box" }, badge, main);
   }
   function onInput(e, b, ta) {
-    if (b.type !== "code" && !e.isComposing && ta.value.includes("[[") && (e.data?.includes("]") || /^insertFrom(Paste|Drop)/.test(e.inputType ?? ""))) convertTyped(b, ta);
+    if (b.type !== "code" && !e.isComposing && (ta.value.includes("[[") && e.data?.includes("]") || ta.value.includes("@@") && /^\s$/.test(e.data ?? "") || /^insertFrom(Paste|Drop)/.test(e.inputType ?? ""))) convertTyped(b, ta);
     b.text = ta.value;
     fit(ta);
     if (b.type === "p" && !e.isComposing) {
@@ -430,8 +430,9 @@ export function createBlockEditor(container, ctx) {
   function convertTyped(b, ta) {
     const caret = ta.selectionStart;
     const resolve = makeTitleResolver(ctx.livePages());
-    const a = parseWikiSyntax(ta.value.slice(0, caret), resolve);
-    const c = parseWikiSyntax(ta.value.slice(caret), resolve);
+    const opts = { self: { id: ctx.pageId, blocks: container.blocks }, pages: ctx.livePages() };
+    const a = parseWikiSyntax(ta.value.slice(0, caret), resolve, opts);
+    const c = parseWikiSyntax(ta.value.slice(caret), resolve, opts);
     const amb = [...a.ambiguous, ...c.ambiguous];
     if (amb.length && amb[0].what === "page") toast(`More than one page is called "${amb[0].title}". Type [[ and pick one from the list.`, "info");
     if (!a.replaced && !c.replaced) return;

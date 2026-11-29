@@ -32,13 +32,15 @@ test("aliases: valid, unique per page, dropped on duplicate and clone", () => {
 });
 
 import { parseWikiSyntax, extractLinks, makeTitleResolver } from "../../source/app/js/links.js";
-test("@@Title#alias@@ and x@@...@@ become bref / xbref tokens that count as links", () => {
-  const target = { id: "pg-2", title: "Target", blocks: [{ id: "b-1", type: "p", text: "hi", alias: "intro" }] };
-  const resolve = makeTitleResolver([target]);
-  const r = parseWikiSyntax("see @@Target#intro@@ and x@@Target#b-1@@ and @@Target#nope@@", resolve);
-  assert.match(r.text, /\{\{bref:pg-2\|b-1\}\} and \{\{xbref:pg-2\|b-1\}\} and @@Target#nope@@/);
-  assert.equal(r.replaced, 2);
-  assert.equal(r.unresolved.length, 1);
-  const links = extractLinks({ id: "pg-1", blocks: [{ id: "x", type: "p", text: r.text + ` and @pg-3.intro` }] });
-  assert.deepEqual(links.map((l) => [l.to, l.hidden, l.via]), [["pg-2", false, "bref"], ["pg-2", true, "xbref"], ["pg-3", false, "ref"]]);
+test("@@page.alias, x@@page.alias.child and @@.alias become bref / xbref tokens that count as links", () => {
+  const target = { id: "pg-2", title: "My Target", blocks: [{ id: "b-1", type: "p", text: "hi", alias: "intro", children: [{ id: "b-2", type: "p", text: "kid", alias: "kid" }] }, { id: "b-3", type: "p", text: "x", alias: "other" }] };
+  const self = { id: "pg-1", blocks: [{ id: "s-1", type: "p", text: "me", alias: "top" }] };
+  const resolve = makeTitleResolver([target, self]);
+  const opts = { self, pages: [target, self] };
+  const r = parseWikiSyntax("see @@My_Target.intro, x@@pg-2.b-1.kid and @@.top. @@My_Target.nope @@My_Target.other.kid @@Nowhere.intro", resolve, opts);
+  assert.match(r.text, /^see \{\{bref:pg-2\|b-1\}\}, \{\{xbref:pg-2\|b-2\}\} and \{\{bref:pg-1\|s-1\}\}\. @@My_Target\.nope @@My_Target\.other\.kid @@Nowhere\.intro$/);
+  assert.equal(r.replaced, 3);
+  assert.equal(r.unresolved.length, 3);
+  const links = extractLinks({ id: "pg-1", blocks: [{ id: "x", type: "p", text: r.text + " and @pg-3.intro" }] });
+  assert.deepEqual(links.map((l) => [l.to, l.hidden, l.via]), [["pg-2", false, "bref"], ["pg-2", true, "xbref"], ["pg-1", false, "bref"], ["pg-3", false, "ref"]]);
 });

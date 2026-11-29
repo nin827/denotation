@@ -64,8 +64,10 @@ const T = "[^\\[\\]\\n\\r{}`\\\\]+"; // a title / heading text
 const LINK_RE = new RegExp(`\\[\\[(${T})\\]\\]`, "y");
 const EMBED_H_RE = new RegExp(`!\\[\\[(${T})\\]\\[(${T})\\]\\]`, "y");
 const EMBED_B_RE = new RegExp(`!\\[\\[(${T})\\]\\(([A-Za-z0-9_-]+(?: *, *[A-Za-z0-9_-]+)*)\\)\\]`, "y");
-// typed block references: @@Page title#alias-or-id@@ (x@@...@@ = hidden, no graph edge)
-const BREF_RE = /@@([^[\]\n\r{}`\\@]+)#([A-Za-z0-9_-]{1,64})@@/y;
+// typed block references: @@page.alias or @@page.alias.child (x@@... = hidden, no graph edge), no spaces. The page is an id or
+// a title (spaces written as _ or -); a bare @@.alias means the page being edited. Each further .name steps into a block
+// inside the previous one (a block id or alias).
+const BREF_RE = /@@([^\s@[\]{}`\\.]*)((?:\.[\p{L}\p{N}_-]{1,64})+)(?![\p{L}\p{N}_-])/uy;
 const TITLE_OK = new RegExp(`^${T}$`);
 const WORD = /[\p{L}\p{N}_]/u;
 const prevChar = (s, i) => {
@@ -123,8 +125,8 @@ function scanWiki(s) {
     } else if ((ch === "@" && s[i + 1] === "@") || (ch === "x" && s[i + 1] === "@" && s[i + 2] === "@" && !wordBefore(s, i))) {
       const hidden = ch === "x";
       BREF_RE.lastIndex = hidden ? i + 1 : i;
-      if ((m = BREF_RE.exec(s)) && !blank(m[1])) {
-        out.push({ start: i, end: i + (hidden ? 1 : 0) + m[0].length, form: hidden ? "xbref" : "bref", title: m[1].trim(), ref: m[2] });
+      if ((m = BREF_RE.exec(s))) {
+        out.push({ start: i, end: i + (hidden ? 1 : 0) + m[0].length, form: hidden ? "xbref" : "bref", title: m[1], path: m[2].slice(1).split(".") });
         i += (hidden ? 1 : 0) + m[0].length;
         continue;
       }
@@ -175,6 +177,36 @@ export function makeTitleResolver(pages) {
  * `[[Page title#box-id]]` (no page has that whole title): a markdown link `[Title › id](#page-<pageId>~<id>)` to a flowchart
  * box, when exactly one page has that title and one of its flow blocks has a node with that id. Else null.
  */
+/** [pageId, blockId] for a typed block reference, or null (page unknown or ambiguous, a name that matches no block). */
+function resolveBref(w, resolveTitle, opts) {
+  let page = null;
+  if (w.title === "") page = opts.self ?? null;
+  else {
+    const byId = opts.pageGet?.(w.title);
+    if (isObj(byId)) page = byId;
+    else {
+      for (const t of [w.title, w.title.replace(/[_-]+/g, " ")]) {
+        const c = asList(resolveTitle?.(t)).filter((x) => isObj(x) && isTokenId(x.id));
+        if (c.length === 1) {
+          page = c[0];
+          break;
+        }
+      }
+    }
+  }
+  if (!isObj(page) || !isTokenId(page.id) || !Array.isArray(page.blocks)) return null;
+  let scope = page.blocks;
+  let hit = null;
+  for (const name of w.path) {
+    hit = null;
+    eachBlock(scope, (b) => {
+      if (!hit && isTokenId(b.id) && (b.id === name || b.alias === name)) hit = b;
+    });
+    if (!hit) return null;
+    scope = hit.children ?? [];
+  }
+  return [page.id, hit.id];
+}
 function boxLink(title, resolveTitle) {
   const at = title.lastIndexOf("#");
   const anchor = title.slice(at + 1).trim();
@@ -201,6 +233,7 @@ function boxLink(title, resolveTitle) {
 export function parseWikiSyntax(text, resolveTitle, opts = {}) {
   const s = String(text ?? "");
   const res = { text: s, replaced: 0, ambiguous: [], unresolved: [] };
+  if (opts.pages && !opts.pageGet) opts = { ...opts, pageGet: pageGetter(opts.pages) };
   if (!s.includes("[[") && !s.includes("@@")) return res;
   let out = "";
   let last = 0;
@@ -210,6 +243,17 @@ export function parseWikiSyntax(text, resolveTitle, opts = {}) {
     const raw = s.slice(w.start, w.end);
     const at = out.length;
     const entry = { start: at, end: at + raw.length, raw, form: w.form };
+    if (w.form === "bref" || w.form === "xbref") {
+      const id = resolveBref(w, resolveTitle, opts);
+      if (id) {
+        out += buildToken(w.form, id);
+        res.replaced++;
+      } else {
+        res.unresolved.push({ ...entry, what: "block" });
+        out += raw;
+      }
+      continue;
+    }
     let cands = asList(resolveTitle?.(w.title)).filter((c) => isObj(c) && isTokenId(c.id));
     let token = null;
     const ambiguous = (what, options, extra = {}) => {
@@ -236,14 +280,7 @@ export function parseWikiSyntax(text, resolveTitle, opts = {}) {
       res.unresolved.push({ ...entry, what: "page" });
     } else {
       const page = cands[0];
-      if (w.form === "bref" || w.form === "xbref") {
-        let hit = null;
-        eachBlock(page.blocks, (b) => {
-          if (!hit && isTokenId(b.id) && (b.id === w.ref || b.alias === w.ref)) hit = b;
-        });
-        if (hit) token = buildToken(w.form, [page.id, hit.id]);
-        else res.unresolved.push({ ...entry, what: "block" });
-      } else if (w.form === "link" || w.form === "xlink" || w.form === "plain") {
+      if (w.form === "link" || w.form === "xlink" || w.form === "plain") {
         token = buildToken(w.form === "xlink" ? "xlink" : "link", [page.id]);
       } else if (w.form === "embed-h") {
         const hits = Array.isArray(page.blocks) ? headingsOf(page.blocks, w.heading) : [];
