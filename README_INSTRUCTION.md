@@ -367,7 +367,7 @@ Click a column's header to edit it, or click the **+** at the end of the header 
 
 The type is shown in small print on each header. Changing the type or deleting the column is done from the same editor (deleting asks first, and removes that column's data).
 
-Every column can have an **Icon** (in the column editor: **Choose an icon**), shown before its name in the table and sheet headers and on row pages; in **Edit columns as JSON** it is the `icon` field. Every column can have a **Description** (in the column editor, up to 500 characters) that explains what goes in it. It supports basic Markdown: `**bold**`, `*italic*`, `` `code` `` and `[links](https://…)`. A column with a description shows an info button in its header (click it to read the full text, links included), and the text appears under the property name on row pages. In **Edit columns as JSON** it is the `description` field.
+Every column can have an **Icon** (in the column editor: **Choose an icon**), shown before its name in the table and sheet headers and on row pages, with an optional **colour** (the 12 block colours, or Grey, which is black or white to match the theme; emoji keep their own colours); in **Edit columns as JSON** these are the `icon` and `iconColor` fields. Every column can have a **Description** (in the column editor, up to 500 characters) that explains what goes in it. It supports basic Markdown: `**bold**`, `*italic*`, `` `code` `` and `[links](https://…)`. A column with a description shows an info button in its header (click it to read the full text, links included), and the text appears under the property name on row pages. In **Edit columns as JSON** it is the `description` field.
 
 JSON text is edited in a code-style editor: keys, strings, numbers and `true`/`false`/`null` are coloured, **Tab** indents (Shift+Tab un-indents; press Escape then Tab to leave the field) and **Format** pretty-prints. The same editor is used for the raw tab of a Custom (JSON) cell.
 
@@ -656,7 +656,7 @@ Click **Settings** in the sidebar to open **Appearance**. Changes apply immediat
   - **Neutral** (the default): a soft, low-glare grey.
   - **Light:** white pages.
   - **Dark:** dark pages for night use.
-  - **Variable:** Light from 07:00 to 19:00 your local time, Dark the rest of the day. It switches by itself.
+  - **Adapt:** follows your device's light or dark setting, and switches when it does.
 - **Font:**
   - **Recommended:** System sans (the default), System serif, System monospace, Noto Sans, Noto Serif and Noto Sans Mono. The Noto fonts come with the app, so they work offline and look the same everywhere.
   - **On this device:** in Chrome or Edge, **Show fonts installed on this device** lists the fonts on your computer (your browser asks for permission first). In other browsers, type a font name instead. These fonts only work on the device that has them, so they aren't recommended.

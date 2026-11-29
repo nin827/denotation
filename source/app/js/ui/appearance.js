@@ -46,27 +46,22 @@ export function currentAccent(p) {
   if (randomHue === null) randomHue = resolveAccent("random");
   return randomHue;
 }
-// Sets <html data-mode> to the resolved value (neutral | light | dark). "variable" is re-checked every minute and when the tab shows.
+// Sets <html data-mode> to the resolved value (neutral | light | dark). "adapt" follows the device's light/dark setting.
 let modePref = DEFAULTS.mode;
-let modeTimer = 0;
+const darkQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
 let modeHooked = false;
 export const currentMode = () => document.documentElement.dataset.mode || "neutral";
 function applyMode() {
   const root = document.documentElement;
-  const m = resolveMode(modePref);
+  const m = resolveMode(modePref, !!darkQuery?.matches);
   if (root.dataset.mode !== m) root.dataset.mode = m;
   return m;
 }
 function watchMode(p) {
   modePref = p.mode;
-  clearInterval(modeTimer);
-  modeTimer = 0;
-  if (p.mode === "variable") modeTimer = setInterval(applyMode, 60000);
   if (!modeHooked) {
     modeHooked = true;
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) applyMode();
-    });
+    darkQuery?.addEventListener?.("change", applyMode);
   }
 }
 export function applyPrefs(p) {
@@ -101,7 +96,7 @@ async function loadLocalFonts() {
   localFonts = [...new Set(all.map((f) => f.family))].map(sanitizeFamily).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).sort((x, y) => x.localeCompare(y));
   return localFonts;
 }
-const MODE_ICONS = { neutral: ["Neutral", "contrast"], light: ["Light", "sun"], dark: ["Dark", "moon"], variable: ["Variable", "sun-moon"] };
+const MODE_ICONS = { neutral: ["Neutral", "contrast"], light: ["Light", "sun"], dark: ["Dark", "moon"], adapt: ["Adapt", "sun-moon"] };
 /** `links` = [{ label, hint?, icon, onClick }]: buttons for things that open their own dialog (Storage, AI access). */
 export function openSettings({ prefs: prefs, onChange, extra = null, links = [] }) {
   let cur = { ...prefs };
@@ -119,7 +114,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
     { class: "seg", role: "group", "aria-label": "Theme value" },
     MODES.map((m) => h("button", {
       type: "button",
-      title: m === "variable" ? "Variable: light 07:00-19:00, dark otherwise" : MODE_ICONS[m][0],
+      title: m === "adapt" ? "Adapt: follows your device's light or dark setting" : MODE_ICONS[m][0],
       "aria-pressed": String(cur.mode === m),
       onClick: () => set({ mode: m })
     }, ico(MODE_ICONS[m][1]), MODE_ICONS[m][0]))

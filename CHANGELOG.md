@@ -2,6 +2,8 @@
 
 ## 0.2 (in progress)
 
+- Column icons can have a colour (12 block colours, or Grey = black or white with the theme). The column dialog no longer overflows sideways; the Display note is a small grey line under the dropdown.
+- Theme value **Variable** is renamed **Adapt** and now follows the device's light/dark setting instead of the time of day.
 - Structured cells are edited as text with blanks: each line reads `Header: blank | blank`, with pick lists, a Term picker (coloured chip), + to add items and lines (once-only lines greyed out); "Edit as text" is still there.
 - Select options can have a colour and an icon, with a Formatted / Plain switch; Terms in Structured columns show as coloured chips (or plain text, per column). Fix: saving a new Select column right after typing its options could miss the click.
 - Every dropdown takes a custom value: **(Custom)** is always the last entry. Choice columns accept custom text and numbers by default (can be set to only the listed options).

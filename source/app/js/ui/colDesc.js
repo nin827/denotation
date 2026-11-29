@@ -30,4 +30,6 @@ export function descButton(col) {
 /** The description under a property name on a row page (null when none). */
 export const descBlock = (col) => (col?.description ? h("div", { class: "col-desc" }, descNodes(col.description)) : null);
 /** The column's icon as a small inline node (null when it has none). */
-export const colIcon = (col) => (col?.icon ? h("span", { class: "col-icon", "aria-hidden": "true" }, iconNode(col.icon)) : null);
+export const colIcon = (col) => (col?.icon ? h("span", { class: "col-icon", style: iconColorStyle(col.iconColor), "aria-hidden": "true" }, iconNode(col.icon)) : null);
+/** Inline style for an icon colour: a block hue, or "grey" (the text colour, so black or white with the theme). */
+export const iconColorStyle = (c) => (c === "grey" ? "color:var(--text)" : Number.isInteger(c) ? `color:oklch(var(--blk-fg) ${c})` : null);

@@ -2,6 +2,7 @@ import { check } from "./formula.js";
 import { parseType, specOf, summary as jsonSummary } from "./typespec.js";
 import { relationTitles } from "./relationIndex.js";
 import { cleanIcon } from "./terms.js";
+import { normBg } from "./blocks/model.js";
 import { optionStyleProblem } from "./optionStyle.js";
 import { allowsNumber, refId, itemOk, choiceLabel, choiceLabels, choiceConfigProblem } from "./choice.js";
 import { validateStructured, configProblem as structuredProblem, summaryStructured } from "./structured.js";
@@ -336,6 +337,7 @@ export function reconcile(col, value) {
 export function validateColumn(col, ctx = null) {
   if (!col.name || !col.name.trim()) return "Column name is required";
   if (col.icon != null && !(typeof col.icon === "string" && cleanIcon(col.icon) === col.icon)) return "The icon is not valid";
+  if (col.iconColor != null && normBg(col.iconColor) !== col.iconColor) return "The icon colour must be one of the block colours or grey";
   if (col.description != null && (typeof col.description !== "string" || col.description.length > 500)) return "The description must be text of at most 500 characters";
   if (!COLUMN_TYPES.includes(col.type)) return `Unknown type "${col.type}"`;
   const cfg = col.config || {};
