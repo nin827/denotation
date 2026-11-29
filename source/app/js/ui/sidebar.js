@@ -62,7 +62,19 @@ export function renderSidebar(el, props) {
   const onToggleLock = call("onToggleLock");
   const onClose = call("onClose");
   const live = pages.filter((p) => p.type !== "sync" && !isHidden(pages, p));
-  // templates (and anything inside one) are listed in each repository's Templates group, not in the tree
+  const repos = live.filter((p) => p.type === "repo");
+  const here = activeRepo(pages, currentId);
+  props.live = live; // read at click time by the menus
+  props.here = here;
+  if (here && ancestors(pages, currentId).some((p) => p.id === here.id)) pickRepo(here.id); // remember it for views without a page (graph, trash)
+  const sig = sigOf(live, locked, here?.id);
+  if (built && built.el === el && built.sig === sig && el.contains(built.list)) {
+    // same tree as the last build: only the highlighted row and the footer change (before any tree maps are built)
+    for (const row of el.querySelectorAll(".side-item.active")) row.classList.remove("active");
+    if (currentId && !view) for (const row of el.querySelectorAll(`.side-item[data-id="${CSS.escape(currentId)}"]`)) row.classList.add("active");
+    if (footer && el.lastElementChild !== footer) el.lastElementChild.replaceWith(footer);
+    return;
+  }
   const templated = new Set(live.filter((p) => inTemplate(pages, p)).map((p) => p.id));
   const templatesOf = new Map();
   for (const p of live) {
@@ -79,18 +91,6 @@ export function renderSidebar(el, props) {
     const key = p.parentId && known.has(p.parentId) ? p.parentId : null;
     if (!children.has(key)) children.set(key, []);
     children.get(key).push(p);
-  }
-  const repos = live.filter((p) => p.type === "repo");
-  const here = activeRepo(pages, currentId);
-  props.live = live; // read at click time by the menus
-  props.here = here;
-  if (here && ancestors(pages, currentId).some((p) => p.id === here.id)) pickRepo(here.id); // remember it for views without a page (graph, trash)
-  const sig = sigOf(live, locked, here?.id);
-  if (built && built.el === el && built.sig === sig && el.contains(built.list)) {
-    // same tree as the last build: only the highlighted row and the footer change
-    for (const row of el.querySelectorAll(".side-item")) row.classList.toggle("active", row.dataset.id === currentId && !view);
-    if (footer && el.lastElementChild !== footer) el.lastElementChild.replaceWith(footer);
-    return;
   }
   const narrowNow = matchMedia("(max-width: 700px)").matches;
   const iconBtn = (name, title, onClick, extra = "") => h("button", { class: `icon ${extra}`, title, "aria-label": title, onClick }, ico(name));
