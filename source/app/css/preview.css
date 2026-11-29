@@ -171,3 +171,7 @@ button.ichip.ichip-btn { padding: 0 6px; }
 }
 .ichip-btn, .ichip-check { min-height: 0; min-width: 0; }
 .rendered:has(.ichip-btn) { overflow: visible; } /* let the 40px touch hit areas reach past the block's own padding */
+/* block references (@@Page#alias@@, @pageId.alias): a regular @ with a built-in blue highlight */
+a.ichip.ichip-bref, a.mention.bref { color: oklch(var(--blk-fg) 240); background: oklch(var(--blk-tint) 240); border-color: oklch(var(--blk-fg) 240 / .35); border-radius: var(--r-xs); }
+a.mention.bref { padding: 0 3px; text-decoration: none; }
+a.ichip.ichip-bref:hover, a.mention.bref:hover { filter: brightness(.96); }

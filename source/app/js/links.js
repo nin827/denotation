@@ -64,6 +64,8 @@ const T = "[^\\[\\]\\n\\r{}`\\\\]+"; // a title / heading text
 const LINK_RE = new RegExp(`\\[\\[(${T})\\]\\]`, "y");
 const EMBED_H_RE = new RegExp(`!\\[\\[(${T})\\]\\[(${T})\\]\\]`, "y");
 const EMBED_B_RE = new RegExp(`!\\[\\[(${T})\\]\\(([A-Za-z0-9_-]+(?: *, *[A-Za-z0-9_-]+)*)\\)\\]`, "y");
+// typed block references: @@Page title#alias-or-id@@ (x@@...@@ = hidden, no graph edge)
+const BREF_RE = /@@([^[\]\n\r{}`\\@]+)#([A-Za-z0-9_-]{1,64})@@/y;
 const TITLE_OK = new RegExp(`^${T}$`);
 const WORD = /[\p{L}\p{N}_]/u;
 const prevChar = (s, i) => {
@@ -116,6 +118,14 @@ function scanWiki(s) {
       if ((m = LINK_RE.exec(s)) && !blank(m[1])) {
         out.push({ start: i, end: i + 1 + m[0].length, form: "plain", title: m[1].trim() });
         i += 1 + m[0].length;
+        continue;
+      }
+    } else if ((ch === "@" && s[i + 1] === "@") || (ch === "x" && s[i + 1] === "@" && s[i + 2] === "@" && !wordBefore(s, i))) {
+      const hidden = ch === "x";
+      BREF_RE.lastIndex = hidden ? i + 1 : i;
+      if ((m = BREF_RE.exec(s)) && !blank(m[1])) {
+        out.push({ start: i, end: i + (hidden ? 1 : 0) + m[0].length, form: hidden ? "xbref" : "bref", title: m[1].trim(), ref: m[2] });
+        i += (hidden ? 1 : 0) + m[0].length;
         continue;
       }
     } else if (ch === "x" && s[i + 1] === "[" && s[i + 2] === "[" && !wordBefore(s, i)) {
@@ -191,7 +201,7 @@ function boxLink(title, resolveTitle) {
 export function parseWikiSyntax(text, resolveTitle, opts = {}) {
   const s = String(text ?? "");
   const res = { text: s, replaced: 0, ambiguous: [], unresolved: [] };
-  if (!s.includes("[[")) return res;
+  if (!s.includes("[[") && !s.includes("@@")) return res;
   let out = "";
   let last = 0;
   for (const w of scanWiki(s)) {
@@ -226,7 +236,14 @@ export function parseWikiSyntax(text, resolveTitle, opts = {}) {
       res.unresolved.push({ ...entry, what: "page" });
     } else {
       const page = cands[0];
-      if (w.form === "link" || w.form === "xlink" || w.form === "plain") {
+      if (w.form === "bref" || w.form === "xbref") {
+        let hit = null;
+        eachBlock(page.blocks, (b) => {
+          if (!hit && isTokenId(b.id) && (b.id === w.ref || b.alias === w.ref)) hit = b;
+        });
+        if (hit) token = buildToken(w.form, [page.id, hit.id]);
+        else res.unresolved.push({ ...entry, what: "block" });
+      } else if (w.form === "link" || w.form === "xlink" || w.form === "plain") {
         token = buildToken(w.form === "xlink" ? "xlink" : "link", [page.id]);
       } else if (w.form === "embed-h") {
         const hits = Array.isArray(page.blocks) ? headingsOf(page.blocks, w.heading) : [];
@@ -328,12 +345,16 @@ export function extractLinks(page) {
   const from = page.id;
   eachBlock(page.blocks, (b) => {
     for (const text of blockTexts(b)) {
-      if (!text.includes("{{") && !text.includes("#page-")) continue;
+      if (!text.includes("{{") && !text.includes("#page-") && !text.includes("@")) continue;
       for (const { node } of scanTokens(text)) {
         const k = node.kind;
         if (k === "link" || k === "xlink") out.push({ from, to: node.args[0], hidden: k === "xlink", kind: "link", blockId: b.id, via: k });
+        else if (k === "bref" || k === "xbref") out.push({ from, to: node.args[0], hidden: k === "xbref", kind: "link", blockId: b.id, via: k });
         else if (k === "embed") out.push({ from, to: node.args[0], hidden: false, kind: "embed", blockId: b.id, via: "embed" });
         else if (k === "page") out.push({ from, to: node.args[0], hidden: false, kind: "link", blockId: b.id, via: "chip" });
+      }
+      if (text.includes("@")) {
+        for (const m of text.matchAll(/(?<![A-Za-z0-9.@])@([A-Za-z0-9-]{1,64})\.[A-Za-z0-9_-]{1,64}(?![A-Za-z0-9_-])/g)) out.push({ from, to: m[1], hidden: false, kind: "link", blockId: b.id, via: "ref" });
       }
       if (text.includes("](#page-")) {
         const visit = (nodes) => {

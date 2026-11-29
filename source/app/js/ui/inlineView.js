@@ -11,7 +11,7 @@ function nodeFor(n, ctx) {
     const kids = n.children.map((c) => nodeFor(c, ctx));
     if (!isSafeHref(n.href)) return h("span", {}, kids);
     const internal = n.href.startsWith("#");
-    return h("a", { href: n.href.trim(), class: internal ? "mention" : "", ...internal ? {} : { target: "_blank", rel: "noopener noreferrer" } }, kids);
+    return h("a", { href: n.href.trim(), class: internal ? `mention${n.ref ? " bref" : ""}` : "", ...internal ? {} : { target: "_blank", rel: "noopener noreferrer" } }, kids);
   }
   return h(TAGS[n.t], {}, n.children.map((c) => nodeFor(c, ctx)));
 }

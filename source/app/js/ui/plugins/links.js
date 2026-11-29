@@ -4,12 +4,14 @@ import { registerChipKind } from "../inlineChips.js";
 import { CATALOG } from "../../blocks/catalog.js";
 import { newBlock } from "../../blocks/model.js";
 import { registerBlockType } from "../blockTypes.js";
-import { linkChip, linkText, embedChip, embedText } from "../linkChips.js";
+import { linkChip, linkText, brefChip, brefText, embedChip, embedText } from "../linkChips.js";
 import { pickLink, pickEmbed } from "../linkPicker.js";
 import { graphBlockBody } from "../graphView.js";
 
 registerChipKind("link", { render: linkChip, text: linkText, pick: (ctx, cb) => pickLink(ctx, cb, "link") });
 registerChipKind("xlink", { render: linkChip, text: linkText, pick: (ctx, cb) => pickLink(ctx, cb, "xlink") });
+registerChipKind("bref", { render: brefChip, text: brefText });
+registerChipKind("xbref", { render: brefChip, text: brefText });
 registerChipKind("embed", { render: embedChip, text: embedText, pick: (ctx, cb) => pickEmbed(ctx, cb) });
 
 const entry = (e) => {

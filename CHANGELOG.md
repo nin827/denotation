@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Blocks can have an alias besides their id (block menu: Set alias, Copy reference); `@pageId.blockIdOrAlias` in text links to that block.
+- Blocks can have an alias besides their id (block menu: Set alias, Copy reference); `@pageId.blockIdOrAlias` in text links to that block. `@@Page#alias@@` and hidden `x@@Page#alias@@` work like `[[` / `x[[`: a blue `@` chip, counted as a page link.
 - Multi-select is now called **Choice**: optional maximum number of choices, and restricted or allowed option pairs (blocked options are greyed out in the picker). Stored data is unchanged.
 - Formulas: `LOOKUP([Relation], "Column")` lists a column's values from the related rows.
 - Sidebar: the "Denotation" name is gone; the workspace menu is regrouped (Settings, Graph/Archive/Trash, storage, AI/Feedback/Install/Lock).

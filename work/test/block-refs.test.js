@@ -30,3 +30,15 @@ test("aliases: valid, unique per page, dropped on duplicate and clone", () => {
   assert.equal("alias" in cloneBlock(a).children[0], false);
   assert.ok(ALIAS_RE.test("a_b-1") && !ALIAS_RE.test("a b"));
 });
+
+import { parseWikiSyntax, extractLinks, makeTitleResolver } from "../../source/app/js/links.js";
+test("@@Title#alias@@ and x@@...@@ become bref / xbref tokens that count as links", () => {
+  const target = { id: "pg-2", title: "Target", blocks: [{ id: "b-1", type: "p", text: "hi", alias: "intro" }] };
+  const resolve = makeTitleResolver([target]);
+  const r = parseWikiSyntax("see @@Target#intro@@ and x@@Target#b-1@@ and @@Target#nope@@", resolve);
+  assert.match(r.text, /\{\{bref:pg-2\|b-1\}\} and \{\{xbref:pg-2\|b-1\}\} and @@Target#nope@@/);
+  assert.equal(r.replaced, 2);
+  assert.equal(r.unresolved.length, 1);
+  const links = extractLinks({ id: "pg-1", blocks: [{ id: "x", type: "p", text: r.text + ` and @pg-3.intro` }] });
+  assert.deepEqual(links.map((l) => [l.to, l.hidden, l.via]), [["pg-2", false, "bref"], ["pg-2", true, "xbref"], ["pg-3", false, "ref"]]);
+});

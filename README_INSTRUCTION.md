@@ -169,7 +169,7 @@ The block menu has:
 - **Duplicate**, **Copy**, **Cut**, **Paste below**, **Move up**, **Move down**.
 - **Move to page** (sends the block to another page).
 - **Copy link**, **Copy reference**, **Set alias…**, **Turn into synced block**, **Delete**.
-- **Block references.** Every block has an id and can also have a short **alias** (a letter, then letters, digits, `-` or `_`, up to 32; unique on its page). Type `@<pageId>.<blockId or alias>` in any text (or paste what **Copy reference** gives you) and it becomes a link that opens the page, scrolls to the block and highlights it. The alias is stored with the block in the page JSON; duplicating a block does not copy its alias.
+- **Block references.** Every block has an id and can also have a short **alias** (a letter, then letters, digits, `-` or `_`, up to 32; unique on its page). Type `@<pageId>.<blockId or alias>` in any text (or paste what **Copy reference** gives you) and it becomes a link that opens the page, scrolls to the block and highlights it. Or type `@@Page title#alias@@` (or `x@@Page title#alias@@` for a hidden link, like `x[[`): it turns into a chip that reads `@` plus the alias (or the start of the block's text), highlighted blue, and counts as a link to that page in backlinks and the graph. Plain `@pageId.alias` text is highlighted blue too. The alias is stored with the block in the page JSON; duplicating a block does not copy its alias.
 
 At the very end of a page there is an empty strip: click it to add one more block at the end.
 
