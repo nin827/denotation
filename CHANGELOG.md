@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2 (in progress)
 
 - Blocks can have an alias besides their id (block menu: Set alias, Copy reference); `@pageId.blockIdOrAlias` in text links to that block. `@@page.alias[.child]` and hidden `x@@page.alias` (no spaces; `@@.alias` = this page) work like `[[` / `x[[`: a blue `@` chip, counted as a page link.
 - Multi-select is now called **Choice**: optional maximum number of choices, and restricted or allowed option pairs (blocked options are greyed out in the picker). Stored data is unchanged.
