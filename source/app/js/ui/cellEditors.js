@@ -1,3 +1,5 @@
+import { openStructuredEditor, structuredCellText } from "./structuredEditor.js";
+import { validateStructured } from "../structured.js";
 import { isErrorValue, formatResult } from "../formula.js";
 import { defaultValue, validate, summarize, isComposite, isComputed, rollupText, rollupFnLabel } from "../schema.js";
 import { relationTitles, relationItems, titleEntry } from "../relationIndex.js";
@@ -34,7 +36,7 @@ export function cellText(col, v) {
   if (col.type === "multiSelect") return Array.isArray(v) ? v.join(", ") : "";
   if (col.type === "relation") return relationTitles(col, v).join(", ");
   if (col.type === "rollup") return rollupText(col, v);
-  if (isComposite(col)) return summarize(col, v);
+  if (isComposite(col) || col.type === "structured") return summarize(col, v);
   return toText(col, v);
 }
 /** Issues of a Custom (JSON) value against its column type ([] for other columns or empty values). */
@@ -115,7 +117,7 @@ export function renderCell(col, value, commit, opts = {}) {
   if (col.stub) return h("span", { class: "stub-cell" });
   if (opts.readOnly) return readOnlyCell(col, value, display);
   // composite and picker cells paint their own obfuscate / marquee face (they open a dialog either way)
-  if (display === "hide" || (display === "obfuscate" || display === "marquee") && !isComposite(col) && !isPicker(col)) return shellCell(col, value, commit, display, opts);
+  if (display === "hide" || (display === "obfuscate" || display === "marquee") && !isComposite(col) && !isPicker(col) && col.type !== "structured") return shellCell(col, value, commit, display, opts);
   return editorCell(col, value, commit, { ...opts, display });
 }
 /** A static, non-editable cell (read-only data sources): the text, obfuscated or blank per the display mode. */
@@ -185,7 +187,7 @@ function shellCell(col, value, commit, display, { rowId = "" }) {
   host.append(face());
   return host;
 }
-export function editorCell(col, value, commit, { wrap = false, rowId = "", display = "clip" } = {}) {
+export function editorCell(col, value, commit, { wrap = false, rowId = "", display = "clip", dbId = null } = {}) {
   if (value === void 0) value = defaultValue(col);
   if (display === "wrap") wrap = true;
   const apply = (raw, el) => {
@@ -220,6 +222,25 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
         (col.config?.options || []).map((o) => h("option", { value: o }, o))
       );
       return el;
+    }
+    case "structured": {
+      const btn = h("button", { class: "cell-btn st-cell", onClick: () => openStructuredEditor(col, value, (v) => {
+        value = v;
+        paint();
+        commit(v);
+      }, { dbId }) });
+      const paint = () => {
+        const text = structuredCellText(col, value, dbId, wrap ? 400 : 44);
+        const label = display === "hide" ? "" : display === "obfuscate" ? text ? OBFUSCATED : "" : text || "(empty)";
+        const face = h("span", { class: "cell-btn-text" }, label);
+        btn.replaceChildren(face);
+        btn.title = display === "hide" || display === "obfuscate" ? "" : structuredCellText(col, value, dbId, 400);
+        btn.setAttribute("aria-label", `${col.name}: ${display === "hide" || display === "obfuscate" ? "hidden" : text || "empty"}. Edit`);
+        btn.classList.toggle("empty", !text);
+        btn.classList.toggle("je-flag-cell", !!value && !validateStructured(value, col.config).ok);
+      };
+      paint();
+      return btn;
     }
     case "json":
     case "dictionary":

@@ -3,6 +3,7 @@ import { choicePairs, COLUMN_TYPES, SCALAR_TYPES, ROLLUP_FNS, validateColumn } f
 import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
+import { structuredConfigUi, finalConfig } from "./structuredEditor.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
@@ -23,9 +24,10 @@ const defaultConfig = (type) => structuredClone({
   rollup: { relation: null, target: null, fn: "show" },
   dictionary: { mode: "strict", fields: [{ key: "key", type: "text" }] },
   array: { itemType: "text", size: null },
+  structured: { lines: [{ id: "l1", header: "Thing", sep: "|", item: { type: "text" } }], extra: false },
   formula: { expr: "" }
 }[type] || {});
-const TYPE_LABEL = { json: "Custom (JSON)", multiSelect: "Choice", relation: "Relation", rollup: "Rollup" };
+const TYPE_LABEL = { json: "Custom (JSON)", structured: "Structured", multiSelect: "Choice", relation: "Relation", rollup: "Rollup" };
 /** Rollup functions that suit a target column type (a hint only: any function can be picked). */
 const ROLLUP_SUITS = {
   number: "sum, average, min, max, range",
@@ -249,6 +251,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
         })
       ));
     }
+    if (draft.type === "structured") parts.push(...structuredConfigUi(c, drawConfig));
     if (draft.type === "multiSelect") {
       const pairsText = () => choicePairs(c).map((p) => p.join(" | ")).join("\n");
       parts.push(h(
@@ -436,6 +439,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     run: async () => {
       draft.name = draft.name.trim();
       draft.description = (draft.description ?? "").trim();
+      if (draft.type === "structured") draft.config = finalConfig(draft.config);
       if (!draft.description) delete draft.description;
       if (draft.type === "dictionary" && draft.config.mode === "strict") {
         for (const f of draft.config.fields || []) f.key = f.key.trim();

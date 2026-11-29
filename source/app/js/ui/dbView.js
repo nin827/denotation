@@ -568,7 +568,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
           row.values[col.id] = v;
           settle();
           saveRow(row).catch((e) => toast(e.message, "error"));
-        }, { display: a.displayOf(col), rowId: row.id, readOnly })
+        }, { display: a.displayOf(col), rowId: row.id, readOnly, dbId: data.id })
       )),
       readOnly ? h("td", { class: "row-actions" }) : h(
         "td",

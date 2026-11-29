@@ -33,6 +33,9 @@ import { renderGraphPage, followLocalGraph, closeLocalGraph } from "./ui/graphVi
 import "./ui/plugins/links.js";
 import "./ui/plugins/images.js";
 import "./ui/plugins/terms.js";
+import { setStructuredEnv } from "./ui/structuredEditor.js";
+import { findRepo } from "./constants.js";
+import { termsOf } from "./terms.js";
 import "./ui/plugins/flowchart.js";
 import "./ui/plugins/math.js";
 import "./ui/plugins/plot.js";
@@ -74,6 +77,14 @@ const layout = createLayout({ appEl, getLocked: () => prefs.sidebarLocked, onCha
   savePrefs(prefs);
   layout.apply();
 } });
+// Structured columns find Terms through their database's repository
+setStructuredEnv({
+  terms: (dbId) => {
+    const repo = dbId ? findRepo(pages, dbId) : null;
+    return repo ? termsOf(repo) : null;
+  },
+  ctx: (dbId) => (dbId && ws ? { ws, pageId: dbId, livePages: () => pages.filter((p) => p.type !== "sync" && !isHidden(pages, p)) } : null)
+});
 const hashFor = (id) => `#page-${id}`;
 const parseHash = () => {
   const m = location.hash.match(/^#(page|row)-([A-Za-z0-9-]+)(?:~([\p{L}\p{N}_-]{1,64}))?$/u);

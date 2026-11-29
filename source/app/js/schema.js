@@ -1,9 +1,10 @@
 import { check } from "./formula.js";
 import { parseType, specOf, summary as jsonSummary } from "./typespec.js";
 import { relationTitles } from "./relationIndex.js";
+import { validateStructured, configProblem as structuredProblem, summaryStructured } from "./structured.js";
 
 export const SCALAR_TYPES = ["text", "number", "checkbox", "date"];
-export const COLUMN_TYPES = [...SCALAR_TYPES, "select", "multiSelect", "relation", "rollup", "dictionary", "array", "json", "formula"];
+export const COLUMN_TYPES = [...SCALAR_TYPES, "select", "multiSelect", "relation", "rollup", "dictionary", "array", "json", "structured", "formula"];
 /** Columns whose value is structured (edited in a dialog, shown as a summary). */
 export const isComposite = (col) => col?.type === "array" || col?.type === "dictionary" || col?.type === "json";
 /** Columns whose value is computed (formula, rollup): cached in row.values, never typed in. */
@@ -211,6 +212,12 @@ function normalize(col, value) {
       return normalizeMulti(cfg, value);
     case "relation":
       return normalizeRelation(cfg, value);
+    // Structured: a string that must follow the column's lines (see structured.js); Terms are checked by shape here
+    case "structured": {
+      const r = validateStructured(value, cfg);
+      if (!r.ok) throw new Error(r.error);
+      return r.value;
+    }
     case "formula":
     case "rollup":
       return value === void 0 ? null : value;
@@ -244,6 +251,8 @@ export function defaultValue(col) {
     case "multiSelect":
     case "relation":
       return [];
+    case "structured":
+      return "";
     case "dictionary":
       if (cfg.mode === "strict") {
         return Object.fromEntries((cfg.fields || []).map((f) => [f.key, defaultScalar(f.type)]));
@@ -269,6 +278,8 @@ export function reconcile(col, value) {
     for (const o of options.filter((x) => list.includes(x))) if (!choiceBlock(cfg, kept, o)) kept.push(o);
     return kept;
   }
+  // structured: text that breaks the lines is kept as written (never dropped); the editor flags it
+  if (col.type === "structured") return value == null ? "" : typeof value === "string" ? value : typeof value === "object" ? JSON.stringify(value) : String(value);
   if (col.type === "relation") {
     const list = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
     const ids = [...new Set(list.filter((v) => typeof v === "string" && ID_LIKE.test(v)))];
@@ -341,6 +352,10 @@ export function validateColumn(col, ctx = null) {
       }
     }
   }
+  if (col.type === "structured") {
+    const bad = structuredProblem(cfg);
+    if (bad) return bad;
+  }
   if (col.type === "json") {
     if (col.typeText != null && typeof col.typeText !== "string") return "Type must be text";
     const r = parseType(col.typeText ?? "");
@@ -374,6 +389,7 @@ export function summarize(col, value) {
   if (value == null) return "";
   if (col.type === "multiSelect") return Array.isArray(value) ? truncate(value.join(", "), 44) : String(value);
   if (col.type === "relation") return truncate(relationTitles(col, value).join(", "), 44);
+  if (col.type === "structured") return typeof value === "string" ? summaryStructured(value, col.config, 44) : String(value);
   if (col.type === "rollup") return truncate(rollupText(col, value), 44);
   if (col.type === "json") return jsonSummary(specOf(col.typeText), value, 44);
   if (col.type === "dictionary") {
@@ -395,6 +411,7 @@ export function typeLabel(col) {
   if (col.type === "array") return `${cfg.itemType || "text"}[${cfg.size ?? ""}]`;
   if (col.type === "json") return "json";
   if (col.type === "multiSelect") return "choice";
+  if (col.type === "structured") return "structured";
   if (col.type === "relation") return cfg.limit === 1 ? "relation (1)" : "relation";
   if (col.type === "rollup") return `rollup: ${cfg.fn || "?"}`;
   return col.type;
@@ -411,6 +428,7 @@ export function describe(col) {
   if (col.type === "json") return `Custom (JSON): ${col.typeText || "any"}`;
   if (col.type === "select") return `Select: ${(cfg.options || []).join(", ") || "(no options)"}`;
   if (col.type === "multiSelect") return `Choice${choiceMax(cfg) ? ` (up to ${choiceMax(cfg)})` : ""}${cfg.pairMode === "restrict" ? ", some pairs restricted" : cfg.pairMode === "allow" ? ", only listed pairs" : ""}: ${(cfg.options || []).join(", ") || "(no options)"}`;
+  if (col.type === "structured") return `Structured: ${(cfg.lines || []).map((l) => l.header).filter(Boolean).join(", ") || "(no lines)"}`;
   if (col.type === "relation") return `Relation${cfg.limit === 1 ? " (one row)" : ""}: rows of another database`;
   if (col.type === "rollup") return `Rollup: ${rollupFnLabel(cfg.fn)} of a related column`;
   return col.type;

@@ -1131,3 +1131,15 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 .jc-punct { color: var(--muted); }
 .jc-err { color: var(--danger); text-decoration: underline wavy; }
 @media (max-width: 700px) { .jc-hl, .jc-input { font-size: 16px; } }
+
+/* structured columns */
+.st-line { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-6) var(--sp-8); display: grid; gap: var(--sp-6); margin: var(--sp-6) 0; }
+.st-line legend { font-size: var(--fs-sm); color: var(--muted); padding: 0 4px; }
+.st-line-tools { display: flex; gap: var(--sp-2); justify-content: flex-end; }
+.st-field { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.st-dialog { display: grid; gap: var(--sp-6); min-width: min(520px, 82vw); }
+.st-tools { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.st-area { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: var(--fs-md); resize: vertical; white-space: pre; }
+.st-status { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.cell-btn.je-flag-cell { outline: 1px dashed var(--danger); outline-offset: -2px; }
+@media (max-width: 700px) { .st-area { font-size: 16px; } }

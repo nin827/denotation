@@ -688,7 +688,7 @@ export function renderRowPage(root, env, db, row) {
   // Custom (JSON) properties show their full form here, saved as you edit (not while the raw JSON does not parse)
   const valueOf = (col) => {
     if (locked) return renderCell(col, row.values[col.id], () => {}, { readOnly: true, display: "wrap" });
-    if (col.type !== "json") return renderCell(col, row.values[col.id], (v) => save(col, v));
+    if (col.type !== "json") return renderCell(col, row.values[col.id], (v) => save(col, v), { dbId: row.dbId });
     const later = debounce((v) => save(col, v == null ? null : JSON.parse(JSON.stringify(v))), 400);
     let ed = null;
     ed = jsonEditor({ spec: specOf(col.typeText), value: row.values[col.id], label: col.name, onChange: (v) => {
