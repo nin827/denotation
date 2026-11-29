@@ -19,7 +19,7 @@ export function detectShortcut(text) {
 // status ({{status:<id>}}) and formula ({{= expression}}: the text up to }} is one argument; only \\ and \} need escaping).
 // Page links and embeds (stored by id, see js/links.js): {{link:<pageId>}}, {{xlink:<pageId>}} (hidden link: no graph edge),
 // {{embed:<pageId>|h|<headingBlockId>}} (a heading section) and {{embed:<pageId>|b|<blockId>,<blockId>,...}} (chosen blocks).
-export const TOKEN_KINDS = ["value", "date", "preset", "const", "page", "check", "status", "formula", "link", "xlink", "embed", "img", "term", "math", "plot", "chart"];
+export const TOKEN_KINDS = ["value", "date", "preset", "const", "page", "check", "status", "formula", "link", "xlink", "bref", "xbref", "embed", "img", "term", "math", "plot", "chart"];
 export const EMBED_MAX_BLOCKS = 12;
 export const FORMULA_MAX = 500;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -71,6 +71,10 @@ function checkToken(kind, args) {
   }
   if (kind === "const" || kind === "page" || kind === "status" || kind === "link" || kind === "xlink") {
     return args.length === 1 && isTokenId(args[0]) ? { t: "inline", kind, args: [args[0]] } : null;
+  }
+  if (kind === "bref" || kind === "xbref") {
+    // {{bref:<pageId>|<blockId>}}: a reference to a block (xbref: hidden, no graph edge); see js/links.js
+    return args.length === 2 && isTokenId(args[0]) && isTokenId(args[1]) ? { t: "inline", kind, args: [args[0], args[1]] } : null;
   }
   if (kind === "check") {
     return args.length === 1 && (args[0] === "0" || args[0] === "1") ? { t: "inline", kind, args: [args[0]] } : null;
@@ -214,6 +218,7 @@ export function tokenFallback(n) {
     case "page": return "Page";
     case "status": return "Status";
     case "link": case "xlink": return "Page";
+    case "bref": case "xbref": return "@block";
     case "embed": return "Embed";
     case "term": return "Term";
     case "math": return `$${n.args[0]}$`;
@@ -258,9 +263,11 @@ function findClose(s, d, from, memo) {
   memo[d] = Math.min(memo[d] ?? Infinity, from);
   return -1;
 }
-const SPECIAL_CHARS = "\\`{[*_~"; // every character parseInline treats specially; anything else is plain text
-const NEXT_SPECIAL = /[\\`{[*_~]/g; // lastIndex is set right before each exec, so sharing it (even recursively) is safe
+const SPECIAL_CHARS = "\\`{[*_~@"; // every character parseInline treats specially; anything else is plain text
+const NEXT_SPECIAL = /[\\`{[*_~@]/g; // lastIndex is set right before each exec, so sharing it (even recursively) is safe
 const LINK_AT = /\[([^\]]+)\]\(([^)\s]+)\)/y;
+// @<pageId>.<blockId or alias>: a reference to a block on a page, shown as a link to it (the text stays as typed).
+const BLOCK_REF_AT = /@([A-Za-z0-9-]{1,64})\.([A-Za-z0-9_-]{1,64})(?![A-Za-z0-9_-])/y;
 export function parseInline(s) {
   const out = [];
   const memo = {};
@@ -303,6 +310,16 @@ export function parseInline(s) {
         flush();
         out.push(t.node);
         i = t.end;
+        continue;
+      }
+    }
+    if (ch === "@" && !isWord(s[i - 1]) && s[i - 1] !== ".") {
+      BLOCK_REF_AT.lastIndex = i;
+      const m = BLOCK_REF_AT.exec(s);
+      if (m) {
+        flush();
+        out.push({ t: "link", ref: true, href: `#page-${m[1]}~${m[2]}`, children: [{ t: "text", v: m[0] }] });
+        i += m[0].length;
         continue;
       }
     }

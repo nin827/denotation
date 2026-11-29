@@ -66,13 +66,23 @@ The sidebar is on the left. From top to bottom:
 |---|---|
 | **New** button | Opens a menu to create a page, database, sheet, or a database from a CSV file |
 | Search icon | Opens quick find |
-| Close icon | Close the sidebar when it is unlocked |
-| **⋯** (workspace menu) | Everything that applies to the whole workspace: **Settings** ([Appearance](#8-appearance)), **[Feedback](#6-feedback)**, **Trash**, **Archive**, **Lock sidebar open** / **Unlock sidebar** (wide screens), **Install app**, **Export ▸**, **Import ▸**, **Storage…** (Chrome or Edge, plus **Pull** / **Push** when a main location is connected) and **AI access…** |
+| Pin icon | Keep the sidebar open (on a wide screen). When it is already pinned the icon hides the sidebar instead. On a phone it just closes the sidebar |
+| **⋯** (workspace menu) | Everything that applies to the whole workspace: **Settings** ([Appearance](#8-appearance)), **[Feedback](#6-feedback)**, **Trash**, **Archive**, **Repository ▸** (pick which repository the sidebar shows, or create one), **Install app**, **Import / Export ▸** and, when a main storage location is connected, **Pull** / **Push**. **Storage…** and **AI access…** now live in **Settings → Storage and access** |
 | **Favorites** | Pages you starred (only shown when you have some) |
-| **Repositories** | Your top-level folders, with their pages nested underneath |
+| The repository | The repository you picked (**⋯ → Repository**), with its pages nested underneath. Opening a page in another repository switches to it |
 | Footer | Where your data is stored (this browser, or the connected folder) |
 
-On a wide screen the sidebar is **locked open** by default. Unlock it from **⋯ → Unlock sidebar** (and lock it again with **⋯ → Lock sidebar open**) if you want more room; its width stays the same either way: it then slides in over the page when you open it, and out of the way when you pick a page. On a phone it starts closed, and a small button on the left edge opens it. **Ctrl/Cmd + \\** also opens and closes the sidebar once it is unlocked.
+On a wide screen the sidebar is pinned open by default. Click the **pin icon** at its top to hide it; it then slides in over the page whenever you move the pointer to the left edge of the window and slides away when you leave. Clicking the small button at the top left while it is hidden (or the pin icon while it is showing) pins it open again. On a phone or tablet the small button at the top left slides the sidebar in as an overlay; tap outside it or pick a page to close it. **Ctrl/Cmd + \\** also shows and hides the sidebar.
+
+### Export a page (PDF, Markdown, CSV)
+
+**⋯ Page options → Export…** opens a dialog for the open page, row or database:
+
+- **PDF**: choose **paper size** (A3, A4, A5, Letter, Legal), **orientation**, **paper colour** and the four **margins** (mm). It opens your browser's print dialog; pick **Save as PDF**. The paper colour and the text colour that goes with it replace the current theme in the print, and the sidebar and toolbars are left out. If your browser leaves the colour out, turn on "Background graphics" in its print dialog.
+- **Markdown**: regular Markdown, with no `[[wiki links]]` or app-specific chips: links to other pages become their titles, embeds and values become their text, block references become `@alias`. Optionally keep the page properties as front matter. A database exports as a table.
+- **CSV**: for databases (every column and row) and for pages that contain a table; choose comma, semicolon or tab, and whether to add the byte order mark Excel likes. When the database has Structured columns you also choose how they are written: **As text** (default, like the table shows them) or **As raw JSON**, with a toggle **Include internal IDs** (with it the file holds the stored form, line and Term ids included, for backups and re-import; without it lines and Terms are named).
+- **File name**: a template such as `{date} {title}` (`{title}`, `{date}`, `{time}`); the extension is added. For PDF the name is what your browser proposes.
+- **Presets**: type a name and **Save as preset** to keep the current paper, margins, colour, file name and format; pick one from **Preset** to apply it, or delete it with the bin button. The last options you used are remembered too. Presets and options are stored in this browser only.
 
 ### On a phone or tablet
 
@@ -101,7 +111,7 @@ Create something new with the **New** button in the sidebar. It adds to the repo
 - **From template…** (makes a new page from one of your [templates](#templates))
 - **Database view of…** and **Sheet view of…** (listed under *View of an existing source*, see [linked views](#linked-views))
 
-Use the **+** beside **Repositories** to create a new repository.
+Create a new repository from **⋯ → Repository → New repository…**.
 
 ### The page menu (right-click, long-press or Shift+F10)
 
@@ -168,7 +178,8 @@ The block menu has:
 - **Column count** on a columns block.
 - **Duplicate**, **Copy**, **Cut**, **Paste below**, **Move up**, **Move down**.
 - **Move to page** (sends the block to another page).
-- **Copy link**, **Turn into synced block**, **Delete**.
+- **Copy link**, **ID: …** (shows the block's alias or ID; click it to view the ID, copy it or set an alias), **Turn into synced block**, **Delete**.
+- **Block references.** Every block has an id and can also have a short **alias** (a letter, then letters, digits, `-` or `_`, up to 32; unique on its page). Type `@<pageId>.<blockId or alias>` in any text (or paste what **Copy reference** gives you) and it becomes a link that opens the page, scrolls to the block and highlights it. Or type `@@page.alias` (or `x@@page.alias` for a hidden link, like `x[[`) with no spaces, then a space (typing `@@` and a page name first opens a page search; picking a page writes `@@<pageId>` and you add `.alias`): the page is an id or its title with `_` for spaces (`@@My_Notes.intro`), and a bare `@@.alias` means the page you are on. More dots step into a block inside the previous one (`@@page.section.item`). It it turns into a chip that reads `@` plus the alias (or the start of the block's text), highlighted blue, and counts as a link to that page in backlinks and the graph. Plain `@pageId.alias` text is highlighted blue too. The alias is stored with the block in the page JSON; duplicating a block does not copy its alias.
 
 At the very end of a page there is an empty strip: click it to add one more block at the end.
 
@@ -345,17 +356,22 @@ Click a column's header to edit it, or click the **+** at the end of the header 
 | **number** | A number |
 | **checkbox** | Yes or no |
 | **date** | A date (`YYYY-MM-DD`) |
-| **select** | One choice from a list. You type the options, one per line |
+| **select** | One choice from a list. You type the options, one per line. Every dropdown also takes your own value: **(Custom)** is always the last entry, and a custom value then shows in the list. Each option can have a **colour** (the 12 block colours or grey) and an **icon** (column editor: *Colour and icon per option*); *Show options as* switches between **Formatted** (the chosen option shows tinted with its icon) and **Plain text**. (Choice columns accept custom text and numbers unless set to *Only the listed options*) |
 | **array** | A list of values of one type (text, number, checkbox or date). Optionally a fixed size, from 1 to 1000 items |
 | **dictionary** | Named values. **Strict:** you define the keys and their types. **Loose:** any keys, with text, number or checkbox values |
 | **formula** | A calculated value, see [section 5](#5-formulas) |
-| **Multi-select** | Several choices from a list (options one per line). Click the cell to tick options; they always show in the column's option order |
+| **Choice** | Several choices from a list (options one per line). Click the cell to tick options; they always show in the column's option order. Optional **maximum choices**, and a **pair rule**: *restricted* pairs (`A \| B`) can't be chosen together, or with *allowed* pairs two options can only be chosen together when listed. Blocked options are greyed out with the reason. **Values besides the options** lets people also add their own **text**, **numbers** or both (type in the picker and press Enter). **Allow @ page references**: type `@` or `@@` and a page title in the picker to link a page; it is stored by the page's id and shown as **@Title** (a blue link to the page). Pick another **property** to show instead of the Title (a page property with that name; the Title when the page has none). Maximum and pair rules count custom values and references, and pairs only concern the listed options |
+| **Structured** | Text made of lines with fixed headers, like `**Thing**: Apple. \| Bee. \| Cow.`. It is **stored as data** (each line by its own internal id, each Term by its term id) and **shown as text**, so renaming a header, a Term or a choice never breaks a stored value; removing a line from the set-up flags the values instead of dropping them. In the column editor you set up each **line**: its header, the character that ends it (`:` by default; `=`, `-`, `>` or your own, up to 3 characters), whether it is **required**, whether it **may appear on several lines**, the **separator** between items (bar, comma, semicolon or slash), whether **items may contain commas**, the **fewest / most items**, **no repeated items**, and what each item must be: text, a number, a whole number (smallest and largest), one of a list, or a **Term**. **Highlight headers in bold** shows them as **Header**: (you can type them with or without the stars). **Show Terms as** *Coloured chips* (the Term's own colour and icon, default) or *Plain text*. You can also allow other lines. Clicking a cell opens an editor that **reads like the text** but enforces it: each line is written `**Header**: blank | blank | …`, where a blank is something to type into (it grows as you type; an empty one shows the field's name), a **list to pick from** (choices and short whole-number ranges), or a **Term** shown as its coloured chip. **+** adds an item (stopping at the most allowed; emptying a blank removes it), **+ Header** adds a line (greyed out when a once-only line is already there; required lines start filled in), **x** removes a line, and problems show under the line they belong to. **Edit as text** switches to the plain text form (use `\\` before a separator to keep it inside an item) and back. Filters, sorts, CSV and formulas see the plain text (Terms by name; CSV import turns names back into Terms). **Block lines:** define **Shared fields** once (name, what the value is, required) and tick which fields each line uses, so a line reads like a block: `**Issue**: Login fails \| Ann \| 3`. Values are matched to the fields by position, later fields can be left out, and **(Extend)** lets a line take further open items after its fields. The same field can be used by several lines, and values are kept per field, so renaming or reordering fields never moves data. The editor's preview shows each block with its field names and the (Extend) items. The fields live in the column's `config.fields`, visible in **Edit columns as JSON** |
 | **Relation** | Links to rows of another database (or this one). Pick the database and *One row* or *Any number of rows*. Linked rows show as chips with their title (the primary key column, else the first text column); click a chip to open the row, click the pencil to change links. Links to deleted rows are hidden |
 | **Rollup** | Calculated from related rows: pick a relation column, a column of the related rows and what to calculate (show values, count rows / values / unique values / empty / not empty, sum, average, min, max, range, earliest, latest, checked, unchecked, percent checked). Updates when you open the database and shortly after related rows change. `#REF!` means the relation or rolled-up column was deleted |
 
 The type is shown in small print on each header. Changing the type or deleting the column is done from the same editor (deleting asks first, and removes that column's data).
 
-Typed values are checked: a number column will not accept "abc", and a select column only accepts its listed options. Formulas can use rollups, and `[Relation]` gives the related titles as a list. In CSV export, relations become titles and importing matches titles; rollups are never imported.
+Every column can have an **Icon** (in the column editor: **Choose an icon**), shown before its name in the table and sheet headers and on row pages; in **Edit columns as JSON** it is the `icon` field. Every column can have a **Description** (in the column editor, up to 500 characters) that explains what goes in it. It supports basic Markdown: `**bold**`, `*italic*`, `` `code` `` and `[links](https://…)`. A column with a description shows an info button in its header (click it to read the full text, links included), and the text appears under the property name on row pages. In **Edit columns as JSON** it is the `description` field.
+
+JSON text is edited in a code-style editor: keys, strings, numbers and `true`/`false`/`null` are coloured, **Tab** indents (Shift+Tab un-indents; press Escape then Tab to leave the field) and **Format** pretty-prints. The same editor is used for the raw tab of a Custom (JSON) cell.
+
+Typed values are checked: a number column will not accept "abc", and a select column takes its listed options or a custom value. Formulas can use rollups, `[Relation]` gives the related titles as a list, and `LOOKUP([Relation], "Column")` gives that column's values from the related rows (e.g. `SUM(LOOKUP([Items], "Price"))`; `#REF!` if the column does not exist). In CSV export, relations become titles and importing matches titles; rollups are never imported.
 
 ### Views
 
@@ -548,13 +564,13 @@ What happens depends on the format:
 
 Exporting and re-importing is also how you move your workspace to another browser or computer.
 
-Smaller exports are available too: a page's **Export as Markdown** (page options menu), and a database view's **CSV → Export this view as CSV**.
+Smaller exports are available too: a page, row or database's **Export…** (page options menu: **PDF**, regular **Markdown** or **CSV**; see below), and a database view's **CSV → Export this view as CSV**.
 
 > **Make a backup now and then.** Browser storage is convenient but not permanent. Exporting once a week, or before clearing your browser, takes ten seconds.
 
 ### Storage: main and backups
 
-In Chrome or Edge on a computer, **⋯ → Storage…** lets you choose where your workspace is kept besides this browser.
+In Chrome or Edge on a computer, **⋯ → Settings → Storage…** lets you choose where your workspace is kept besides this browser.
 
 **Add a location.** **Add location… → Folder as main…** or **Folder as backup…**, then pick a folder. (Google Drive and OneDrive are listed as *coming soon*. Until then, pick a folder inside the Google Drive, OneDrive or Dropbox folder on your computer and it syncs through them.) Denotation only writes its own files there: `denotation.json`, `pages/`, `rows/`, `tombstones/` and `permissions.json`.
 
@@ -572,7 +588,7 @@ In Chrome or Edge on a computer, **⋯ → Storage…** lets you choose where yo
 
 Other browsers (Firefox, Safari, phones) can't use folders. Use Google Drive, OneDrive or the ZIP export instead.
 
-**Adding Google Drive or OneDrive.** Open **⋯ → Storage… → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick where the workspace lives:
+**Adding Google Drive or OneDrive.** Open **⋯ → Settings → Storage… → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick where the workspace lives:
 - **Folder in My Drive:** visible in Drive. Denotation only sees the files it creates.
 - **Full access (existing files):** the same folder in My Drive, but Denotation also sees files that were already there (added by hand, by Drive for desktop or by another device). Google asks for access to your whole Drive, but Denotation only ever reads, writes or trashes files inside that workspace folder, and skips Google Docs and shortcuts. The site's Google project must list the `drive` scope; while it is in testing, your account must be one of its test users.
 - **Hidden app folder:** not visible in Drive. Denotation only sees the files it creates.
@@ -585,7 +601,7 @@ Google sign-ins last about an hour and OneDrive sign-ins about a day. When one r
 
 Assistants such as Claude Code can read and change your workspace through a small local connector (an MCP server that comes with Denotation). You decide exactly what they may do.
 
-**1. Set permissions.** Open **⋯ → AI access…**. For each action (**Read**, **Create**, **Edit**, **Delete**) choose:
+**1. Set permissions.** Open **⋯ → Settings → AI access…**. For each action (**Read**, **Create**, **Edit**, **Delete**) choose:
 - ✗ **No:** not allowed.
 - ✓ **Yes:** allowed.
 - – **Ignore:** not set here, so the level above decides.

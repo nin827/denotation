@@ -64,6 +64,10 @@ const T = "[^\\[\\]\\n\\r{}`\\\\]+"; // a title / heading text
 const LINK_RE = new RegExp(`\\[\\[(${T})\\]\\]`, "y");
 const EMBED_H_RE = new RegExp(`!\\[\\[(${T})\\]\\[(${T})\\]\\]`, "y");
 const EMBED_B_RE = new RegExp(`!\\[\\[(${T})\\]\\(([A-Za-z0-9_-]+(?: *, *[A-Za-z0-9_-]+)*)\\)\\]`, "y");
+// typed block references: @@page.alias or @@page.alias.child (x@@... = hidden, no graph edge), no spaces. The page is an id or
+// a title (spaces written as _ or -); a bare @@.alias means the page being edited. Each further .name steps into a block
+// inside the previous one (a block id or alias).
+const BREF_RE = /@@([^\s@[\]{}`\\.]*)((?:\.[\p{L}\p{N}_-]{1,64})+)(?![\p{L}\p{N}_-])/uy;
 const TITLE_OK = new RegExp(`^${T}$`);
 const WORD = /[\p{L}\p{N}_]/u;
 const prevChar = (s, i) => {
@@ -118,6 +122,14 @@ function scanWiki(s) {
         i += 1 + m[0].length;
         continue;
       }
+    } else if ((ch === "@" && s[i + 1] === "@") || (ch === "x" && s[i + 1] === "@" && s[i + 2] === "@" && !wordBefore(s, i))) {
+      const hidden = ch === "x";
+      BREF_RE.lastIndex = hidden ? i + 1 : i;
+      if ((m = BREF_RE.exec(s))) {
+        out.push({ start: i, end: i + (hidden ? 1 : 0) + m[0].length, form: hidden ? "xbref" : "bref", title: m[1], path: m[2].slice(1).split(".") });
+        i += (hidden ? 1 : 0) + m[0].length;
+        continue;
+      }
     } else if (ch === "x" && s[i + 1] === "[" && s[i + 2] === "[" && !wordBefore(s, i)) {
       LINK_RE.lastIndex = i + 1;
       if ((m = LINK_RE.exec(s)) && !blank(m[1])) {
@@ -165,6 +177,36 @@ export function makeTitleResolver(pages) {
  * `[[Page title#box-id]]` (no page has that whole title): a markdown link `[Title › id](#page-<pageId>~<id>)` to a flowchart
  * box, when exactly one page has that title and one of its flow blocks has a node with that id. Else null.
  */
+/** [pageId, blockId] for a typed block reference, or null (page unknown or ambiguous, a name that matches no block). */
+function resolveBref(w, resolveTitle, opts) {
+  let page = null;
+  if (w.title === "") page = opts.self ?? null;
+  else {
+    const byId = opts.pageGet?.(w.title);
+    if (isObj(byId)) page = byId;
+    else {
+      for (const t of [w.title, w.title.replace(/[_-]+/g, " ")]) {
+        const c = asList(resolveTitle?.(t)).filter((x) => isObj(x) && isTokenId(x.id));
+        if (c.length === 1) {
+          page = c[0];
+          break;
+        }
+      }
+    }
+  }
+  if (!isObj(page) || !isTokenId(page.id) || !Array.isArray(page.blocks)) return null;
+  let scope = page.blocks;
+  let hit = null;
+  for (const name of w.path) {
+    hit = null;
+    eachBlock(scope, (b) => {
+      if (!hit && isTokenId(b.id) && (b.id === name || b.alias === name)) hit = b;
+    });
+    if (!hit) return null;
+    scope = hit.children ?? [];
+  }
+  return [page.id, hit.id];
+}
 function boxLink(title, resolveTitle) {
   const at = title.lastIndexOf("#");
   const anchor = title.slice(at + 1).trim();
@@ -191,7 +233,8 @@ function boxLink(title, resolveTitle) {
 export function parseWikiSyntax(text, resolveTitle, opts = {}) {
   const s = String(text ?? "");
   const res = { text: s, replaced: 0, ambiguous: [], unresolved: [] };
-  if (!s.includes("[[")) return res;
+  if (opts.pages && !opts.pageGet) opts = { ...opts, pageGet: pageGetter(opts.pages) };
+  if (!s.includes("[[") && !s.includes("@@")) return res;
   let out = "";
   let last = 0;
   for (const w of scanWiki(s)) {
@@ -200,6 +243,17 @@ export function parseWikiSyntax(text, resolveTitle, opts = {}) {
     const raw = s.slice(w.start, w.end);
     const at = out.length;
     const entry = { start: at, end: at + raw.length, raw, form: w.form };
+    if (w.form === "bref" || w.form === "xbref") {
+      const id = resolveBref(w, resolveTitle, opts);
+      if (id) {
+        out += buildToken(w.form, id);
+        res.replaced++;
+      } else {
+        res.unresolved.push({ ...entry, what: "block" });
+        out += raw;
+      }
+      continue;
+    }
     let cands = asList(resolveTitle?.(w.title)).filter((c) => isObj(c) && isTokenId(c.id));
     let token = null;
     const ambiguous = (what, options, extra = {}) => {
@@ -314,7 +368,7 @@ export function toWikiSyntax(text, pageInfo, resolveTitle = null) {
 }
 
 // ---------- link extraction (graph feed) ----------
-const PAGE_HREF = /^#page-([A-Za-z0-9_-]{1,64})(?:~[\p{L}\p{N}_]{1,32})?$/u; // ~<flow node id>: a link to a box counts as a link to its page
+const PAGE_HREF = /^#page-([A-Za-z0-9_-]{1,64})(?:~[\p{L}\p{N}_-]{1,64})?$/u; // ~<flow node id>: a link to a box counts as a link to its page
 /**
  * Every page reference in one page, per page (cheap to call on save): [{ from, to, hidden, kind, blockId, via }].
  * kind "link" | "embed"; hidden is true only for `{{xlink:}}`; via is "link" | "xlink" | "embed" | "chip" | "md".
@@ -328,12 +382,16 @@ export function extractLinks(page) {
   const from = page.id;
   eachBlock(page.blocks, (b) => {
     for (const text of blockTexts(b)) {
-      if (!text.includes("{{") && !text.includes("#page-")) continue;
+      if (!text.includes("{{") && !text.includes("#page-") && !text.includes("@")) continue;
       for (const { node } of scanTokens(text)) {
         const k = node.kind;
         if (k === "link" || k === "xlink") out.push({ from, to: node.args[0], hidden: k === "xlink", kind: "link", blockId: b.id, via: k });
+        else if (k === "bref" || k === "xbref") out.push({ from, to: node.args[0], hidden: k === "xbref", kind: "link", blockId: b.id, via: k });
         else if (k === "embed") out.push({ from, to: node.args[0], hidden: false, kind: "embed", blockId: b.id, via: "embed" });
         else if (k === "page") out.push({ from, to: node.args[0], hidden: false, kind: "link", blockId: b.id, via: "chip" });
+      }
+      if (text.includes("@")) {
+        for (const m of text.matchAll(/(?<![A-Za-z0-9.@])@([A-Za-z0-9-]{1,64})\.[A-Za-z0-9_-]{1,64}(?![A-Za-z0-9_-])/g)) out.push({ from, to: m[1], hidden: false, kind: "link", blockId: b.id, via: "ref" });
       }
       if (text.includes("](#page-")) {
         const visit = (nodes) => {
@@ -593,6 +651,26 @@ export function linkMarkdown(pages, token, ctx = {}) {
 }
 
 // ---------- editor helpers ----------
+const BREF_TRIGGER_RE = /(x)?@@([^\s@[\]{}`\\.][^@[\]\n\r{}`\\.]{0,59}|)$/;
+/**
+ * Is the caret right after `@@` or `x@@` with a page name being typed (no dot yet)? Returns { start, hidden, query } or null.
+ * Typing a dot (`@@page.`) ends the search: from there the text is a reference to resolve (parseWikiSyntax).
+ */
+export function brefTrigger(before) {
+  const s = String(before ?? "");
+  const m = BREF_TRIGGER_RE.exec(s);
+  if (!m) return null;
+  let start = m.index;
+  let hidden = m[1] === "x";
+  if (hidden && wordBefore(s, start)) {
+    hidden = false;
+    start++;
+  }
+  if (s[start - 1] === "\\") return null;
+  let ticks = 0;
+  for (let i = 0; i < start; i++) if (s[i] === "`" && s[i - 1] !== "\\") ticks++;
+  return ticks % 2 ? null : { start, hidden, query: m[2] };
+}
 const TRIGGER_RE = /(!|x)?\[\[([^[\]\n\r{}`\\]{0,60})$/;
 /**
  * Is the caret right after an open `[[`, `x[[` or `![[` (with what was typed since)? `before` = text before the caret.

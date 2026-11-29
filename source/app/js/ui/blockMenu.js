@@ -11,6 +11,7 @@ import { calloutLook, hasOverride, applyPreset, resetToPreset } from "../blocks/
 import { CALLOUT_PRESETS } from "../blocks/callout-presets.js";
 import { iconNode } from "../icons/index.js";
 import { blockMenuExtras } from "./blockExtras.js";
+import { blockRefItems } from "./blockRefs.js";
 
 let pickerClose = null;
 /** Swatch grid (6 per row) for text colour and background; the chosen swatch shows a check, not just a fill. */
@@ -219,6 +220,7 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
     });
   }
   items.push({ label: "Copy link", icon: ico("link"), onSelect: () => a.copyLink(b) });
+  items.push(...blockRefItems(b, inst, a));
   if (b.type !== "synced") items.push({ label: "Turn into synced block", icon: ico("refresh-cw"), onSelect: () => a.makeSynced(b) });
   items.push({ label: "Delete", icon: ico("trash"), danger: true, onSelect: () => a.remove(b) });
   return openMenu(anchor, items, { width: 250 });

@@ -1,3 +1,5 @@
+import { textOf } from "./structured.js";
+import { choiceLabels, itemFromText, allowsText, allowsNumber, allowsRefs } from "./choice.js";
 import { summarize, rollupKind, rollupText } from "./schema.js";
 import { relationTitles, hasTitles, idsForTitles } from "./relationIndex.js";
 import { newId } from "./ids.js";
@@ -100,12 +102,13 @@ export const ruleValue = (col, values, path) => {
 const jsonText = (v) => v == null ? "" : typeof v === "string" ? v : JSON.stringify(v);
 export const isNumeric = (col) => col.type === "number" || col.type === "formula" || col.type === "rollup" && rollupKind(col) === "number";
 /** Text of a multi-select / relation cell for filters and sorts (relation: the related rows' titles). */
-const listText = (col, v) => col.type === "relation" ? relationTitles(col, v).join(", ") : Array.isArray(v) ? v.join(", ") : "";
+const listText = (col, v) => col.type === "relation" ? relationTitles(col, v).join(", ") : Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
 export function isEmpty(col, v) {
   if (col.type === "checkbox") return false;
   // relation: only live related rows count (dangling ids of deleted rows are ignored once the target is loaded)
   if (col.type === "relation") return !Array.isArray(v) || !v.length || hasTitles(col.config?.target) && !relationTitles(col, v).length;
   if (v == null || v === "") return true;
+  if (col.type === "structured") return textOf(v, col.config).trim() === "";
   if (Array.isArray(v)) return v.every((x) => x == null || x === "");
   if (typeof v === "object") return Object.values(v).every((x) => x == null || x === "");
   return false;
@@ -121,6 +124,7 @@ function matchRule(col, value, rule) {
   if (op === "checked") return value === true;
   if (op === "unchecked") return value !== true;
   if (arg === void 0 || arg === null || arg === "") return true;
+  if (col.type === "structured") value = textOf(value, col.config, { bold: false });
   switch (col.type) {
     case "number": {
       if (value == null) return op === "neq";
@@ -190,6 +194,8 @@ function compareValues(col, a, b) {
       return Object.keys(a || {}).length - Object.keys(b || {}).length;
     case "json":
       return collator.compare(jsonText(a), jsonText(b));
+    case "structured":
+      return collator.compare(toText(col, a), toText(col, b));
     case "formula":
       if (typeof a === "number" && typeof b === "number") return a - b;
     // else fall through to text
@@ -252,7 +258,7 @@ export function groupRows(rows, columns, colId) {
       none.rows.push(r);
       continue;
     }
-    const text = col.type === "array" || col.type === "dictionary" || col.type === "json" ? summarize(col, v) : ["multiSelect", "relation", "rollup"].includes(col.type) ? toText(col, v) : String(v);
+    const text = col.type === "array" || col.type === "dictionary" || col.type === "json" ? summarize(col, v) : ["multiSelect", "relation", "rollup", "structured"].includes(col.type) ? toText(col, v) : String(v);
     (index.get(`v:${text}`) ?? add(`v:${text}`, text, col.type === "select" || col.type === "text" ? text : void 0)).rows.push(r);
   }
   if (col.type !== "select") groups.sort((a, b) => groupCollator.compare(a.label, b.label));
@@ -361,8 +367,9 @@ export function toText(col, v) {
     case "checkbox":
       return v ? "true" : "false";
     case "array":
-    case "multiSelect":
       return Array.isArray(v) ? v.map((x) => x ?? "").join(", ") : String(v);
+    case "multiSelect":
+      return Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : String(v);
     case "relation":
       return relationTitles(col, v).join(", ");
     case "rollup":
@@ -371,6 +378,8 @@ export function toText(col, v) {
       return v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).length ? JSON.stringify(v) : "" : String(v);
     case "json":
       return JSON.stringify(v);
+    case "structured":
+      return textOf(v, col.config, { bold: false });
     default:
       return String(v);
   }
@@ -387,8 +396,11 @@ export function fromText(col, text) {
       return t.trim() === "" ? null : t.trim();
     case "array":
       return t.trim() === "" ? [] : t.split(/\s*,\s*/);
-    case "multiSelect":
-      return splitOptions(t, col.config?.options);
+    case "multiSelect": {
+      const pieces = splitOptions(t, col.config?.options);
+      // text the column can read as a custom value, a number or an @Title reference stays; the rest fails validation later
+      return pieces.map((x) => ((allowsText(col.config) || allowsNumber(col.config) || allowsRefs(col.config)) ? itemFromText(col.config, x) ?? x : x));
+    }
     // titles (or row ids) of the target's rows, comma-separated; needs the target's titles loaded (loadRelated)
     case "relation":
       return t.trim() === "" ? [] : idsForTitles(col, splitOptions(t, null));

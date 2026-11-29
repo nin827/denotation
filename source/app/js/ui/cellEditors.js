@@ -1,3 +1,7 @@
+import { choiceLabels } from "../choice.js";
+import { styleOf, hueAttr } from "../optionStyle.js";
+import { openStructuredEditor, structuredCellText, structuredNodes } from "./structuredEditor.js";
+import { validateStructured } from "../structured.js";
 import { isErrorValue, formatResult } from "../formula.js";
 import { defaultValue, validate, summarize, isComposite, isComputed, rollupText, rollupFnLabel } from "../schema.js";
 import { relationTitles, relationItems, titleEntry } from "../relationIndex.js";
@@ -5,8 +9,8 @@ import { toText } from "../dbviews.js";
 import { specOf, validate as validateJson, issueText, summary } from "../typespec.js";
 import { OBFUSCATED } from "../columns.js";
 import { h } from "./dom.js";
-import { ico } from "../icons/index.js";
-import { scalarInput } from "./inputs.js";
+import { ico, iconNode } from "../icons/index.js";
+import { scalarInput, customSelect } from "./inputs.js";
 import { openValueEditor } from "./valueEditors.js";
 import { openModal } from "./modal.js";
 import { isPicker, chipNodes } from "./relationEditors.js";
@@ -31,10 +35,10 @@ export function cellText(col, v) {
   if (v == null) return "";
   if (col.type === "formula") return formatResult(v);
   if (col.type === "checkbox") return v ? "Yes" : "";
-  if (col.type === "multiSelect") return Array.isArray(v) ? v.join(", ") : "";
+  if (col.type === "multiSelect") return Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
   if (col.type === "relation") return relationTitles(col, v).join(", ");
   if (col.type === "rollup") return rollupText(col, v);
-  if (isComposite(col)) return summarize(col, v);
+  if (isComposite(col) || col.type === "structured") return summarize(col, v);
   return toText(col, v);
 }
 /** Issues of a Custom (JSON) value against its column type ([] for other columns or empty values). */
@@ -115,7 +119,7 @@ export function renderCell(col, value, commit, opts = {}) {
   if (col.stub) return h("span", { class: "stub-cell" });
   if (opts.readOnly) return readOnlyCell(col, value, display);
   // composite and picker cells paint their own obfuscate / marquee face (they open a dialog either way)
-  if (display === "hide" || (display === "obfuscate" || display === "marquee") && !isComposite(col) && !isPicker(col)) return shellCell(col, value, commit, display, opts);
+  if (display === "hide" || (display === "obfuscate" || display === "marquee") && !isComposite(col) && !isPicker(col) && col.type !== "structured") return shellCell(col, value, commit, display, opts);
   return editorCell(col, value, commit, { ...opts, display });
 }
 /** A static, non-editable cell (read-only data sources): the text, obfuscated or blank per the display mode. */
@@ -185,7 +189,7 @@ function shellCell(col, value, commit, display, { rowId = "" }) {
   host.append(face());
   return host;
 }
-export function editorCell(col, value, commit, { wrap = false, rowId = "", display = "clip" } = {}) {
+export function editorCell(col, value, commit, { wrap = false, rowId = "", display = "clip", dbId = null } = {}) {
   if (value === void 0) value = defaultValue(col);
   if (display === "wrap") wrap = true;
   const apply = (raw, el) => {
@@ -213,13 +217,47 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
       return el;
     }
     case "select": {
-      const el = h(
-        "select",
-        { value: value ?? "", "aria-label": col.name, onChange: (e) => apply(e.target.value, el) },
-        h("option", { value: "" }, ""),
-        (col.config?.options || []).map((o) => h("option", { value: o }, o))
-      );
-      return el;
+      // formatted: the chosen option shows with its colour and icon (the dropdown still lists them all, tinted)
+      const wrapEl = h("span", { class: "opt-sel" });
+      const icon = h("span", { class: "opt-icon", "aria-hidden": "true" });
+      const paint = (v) => {
+        const st = styleOf(col.config, v);
+        wrapEl.className = `opt-sel${st?.color === undefined ? "" : st.color === "grey" ? " opt-grey" : " opt-tint"}`;
+        if (hueAttr(st)) wrapEl.setAttribute("style", hueAttr(st));
+        else wrapEl.removeAttribute("style");
+        icon.replaceChildren(...(st?.icon ? [iconNode(st.icon)] : []));
+        icon.hidden = !st?.icon;
+      };
+      const el = customSelect({ value, options: col.config?.options || [], ariaLabel: col.name, onChange: (v) => {
+        apply(v, el);
+        paint(v);
+      } });
+      for (const o of el.options) {
+        const st = styleOf(col.config, o.value);
+        if (st?.color !== undefined) o.setAttribute("style", st.color === "grey" ? "background: var(--blk-grey)" : `background: oklch(var(--blk-tint) ${st.color}); color: oklch(var(--blk-fg) ${st.color})`);
+      }
+      paint(value);
+      wrapEl.append(icon, el);
+      return wrapEl;
+    }
+    case "structured": {
+      const btn = h("button", { class: "cell-btn st-cell", onClick: () => openStructuredEditor(col, value, (v) => {
+        value = v;
+        paint();
+        commit(v);
+      }, { dbId }) });
+      const paint = () => {
+        const text = structuredCellText(col, value, dbId, wrap ? 400 : 44);
+        const label = display === "hide" ? "" : display === "obfuscate" ? text ? OBFUSCATED : "" : text || "(empty)";
+        const face = h("span", { class: "cell-btn-text" }, ...(display === "hide" || display === "obfuscate" || !text ? [label] : structuredNodes(col, value, dbId, wrap ? 400 : 44)));
+        btn.replaceChildren(face);
+        btn.title = display === "hide" || display === "obfuscate" ? "" : structuredCellText(col, value, dbId, 400);
+        btn.setAttribute("aria-label", `${col.name}: ${display === "hide" || display === "obfuscate" ? "hidden" : text || "empty"}. Edit`);
+        btn.classList.toggle("empty", !text);
+        btn.classList.toggle("je-flag-cell", !!value && !validateStructured(value, col.config).ok);
+      };
+      paint();
+      return btn;
     }
     case "json":
     case "dictionary":
@@ -281,7 +319,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
  */
 function pickerCell(col, value, commit, { wrap = false, display = "clip" }) {
   const faceOnly = display === "hide" || display === "obfuscate" || display === "marquee";
-  const links = col.type === "relation" && !faceOnly;
+  const links = (col.type === "relation" || (col.type === "multiSelect" && col.config?.refs)) && !faceOnly;
   const open = (e) => {
     e?.preventDefault?.();
     openValueEditor(col, value, (v) => {

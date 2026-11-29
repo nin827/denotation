@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2 (in progress)
+
+- Structured cells are edited as text with blanks: each line reads `Header: blank | blank`, with pick lists, a Term picker (coloured chip), + to add items and lines (once-only lines greyed out); "Edit as text" is still there.
+- Select options can have a colour and an icon, with a Formatted / Plain switch; Terms in Structured columns show as coloured chips (or plain text, per column). Fix: saving a new Select column right after typing its options could miss the click.
+- Every dropdown takes a custom value: **(Custom)** is always the last entry. Choice columns accept custom text and numbers by default (can be set to only the listed options).
+- Structured columns: block lines made of shared named fields (defined once per column, reusable by several lines) with an optional **(Extend)** for further open items; values are kept per field id.
+- Columns can have an icon, shown in table and sheet headers and on row pages.
+- Choice columns can accept custom text and/or numbers, and `@` / `@@` page references (stored by page id, shown as @Title or another page property).
+- CSV export of Structured columns: as text (default) or raw JSON, optionally with internal IDs.
+- New **Structured** column type: lines with a fixed header and separated items (`**Thing**: Apple. | Bee.`), stored as data (lines and Terms by internal id, so renames never break values) and shown as text with highlighted headers; configurable header end (`:` by default), separators, required / repeating lines, item counts, duplicates and item types (text, number, whole number with range, list of choices, Terms).
+- JSON editor with syntax colours (Edit columns as JSON, raw tab of JSON cells): Tab indent, Format button.
+- Columns can have a description (basic Markdown, links included): an info button in the header and text under the property on row pages.
+- Export… on any page, row or database: PDF (paper size, orientation, paper colour, margins), regular Markdown and CSV, with a saved file name template and export presets. The sidebar redraw skips rebuilding its tree when nothing changed.
+- Workspace menu is shorter: Export and Import share one "Import / Export" entry; Storage and AI access moved into Settings (Storage and access).
+- Sidebar: it shows one repository, picked from ⋯ → Repository (new repositories are made there too). The lock setting is gone: a hidden sidebar slides in when you point at the left edge, and the pin icon (or the top-left button) keeps it open.
+- Blocks can have an alias besides their id (block menu: the ID entry opens a dialog to view or copy the ID and set the alias); `@pageId.blockIdOrAlias` in text links to that block. `@@name` searches pages and writes the page id; `@@page.alias[.child]` and hidden `x@@page.alias` (no spaces; `@@.alias` = this page) work like `[[` / `x[[`: a blue `@` chip, counted as a page link.
+- Multi-select is now called **Choice**: optional maximum number of choices, and restricted or allowed option pairs (blocked options are greyed out in the picker). Stored data is unchanged.
+- Formulas: `LOOKUP([Relation], "Column")` lists a column's values from the related rows.
+- Sidebar: the "Denotation" name is gone; the workspace menu is regrouped (Settings, Graph/Archive/Trash, storage, AI/Feedback/Install/Lock).
+- Database toolbar: Filter, Sort, Group and Properties are icon buttons with count badges; Layout, Row height and CSV moved into a "…" menu.
+
 ## 0.1 (2026-11-27)
 
 - Locking (Lock now, idle lock, setting or changing the PIN) locks every open tab; removing the PIN opens them again.

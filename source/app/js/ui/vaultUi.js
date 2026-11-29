@@ -927,9 +927,7 @@ export function createVaultUi(ctx) {
     const ok = m && m.state !== "needs-permission" && m.state !== "locked";
     const s = live ? st() : {};
     return [
-      { label: "Export", icon: ico("file-down"), items: exportItems() },
-      { label: "Import", icon: ico("upload"), items: importItems() },
-      live ? { label: "Storage…", icon: ico("hard-drive"), hint: m ? (s.mode === "manual" ? "manual" : "auto") : "", onSelect: openStorage } : null,
+      { label: "Import / Export", icon: ico("arrow-left-right"), items: [...exportItems(), { separator: true }, ...importItems()] },
       ok ? { label: coolLabel("Pull"), icon: ico("download"), hint: s.incoming ? "new" : "", disabled: !!coolLeft(), onSelect: () => transfer("pull") } : null,
       ok ? { label: coolLabel("Push"), icon: ico("upload"), hint: s.unpushed ? String(s.unpushed) : "", disabled: !!coolLeft(), onSelect: () => transfer("push") } : null,
       m && m.state === "needs-permission" ? { label: "Reconnect storage", icon: ico("refresh-cw"), onSelect: reconnectAll } : null,
@@ -986,5 +984,5 @@ export function createVaultUi(ctx) {
     }
     return { lines, buttons: [], input: fileInput };
   }
-  return { init, footer, menuItems, exportJsonFile };
+  return { init, footer, menuItems, exportJsonFile, openStorage, storageHint: () => (live && mainLoc() ? (st().mode === "manual" ? "manual sync" : "auto sync") : "this browser") };
 }

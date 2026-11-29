@@ -8,16 +8,33 @@ import { currentInstallMode, promptInstall } from "../pwa.js";
 
 const collapsed = new Set();
 const openTemplates = new Set(); // repositories whose Templates group is unfolded (folded by default)
+// The repository the sidebar shows: the one the open page belongs to, else the one picked last in the workspace menu, else the first.
+const REPO_KEY = "denotion:repo";
+let pickedRepo = null;
+try {
+  pickedRepo = localStorage.getItem(REPO_KEY);
+} catch {
+  pickedRepo = null;
+}
+export function pickRepo(id) {
+  pickedRepo = id;
+  try {
+    localStorage.setItem(REPO_KEY, id);
+  } catch {
+    // private mode: the pick lasts until reload
+  }
+}
 export function activeRepo(pages, currentId) {
   const chain = ancestors(pages, currentId);
-  return chain.find((p) => p.type === "repo") ?? pages.find((p) => p.type === "repo" && !isHidden(pages, p)) ?? null;
+  const repos = pages.filter((p) => p.type === "repo" && !isHidden(pages, p));
+  return chain.find((p) => p.type === "repo") ?? repos.find((p) => p.id === pickedRepo) ?? repos[0] ?? null;
 }
 // Handlers are looked up on the latest props at call time, so a sidebar kept across redraws never calls stale closures.
 let P = {};
 const call = (name) => (...args) => P[name](...args);
 let built = null; // { el, sig, list } of the last full build
-const sigOf = (live, locked) => {
-  let out = `${locked ? 1 : 0}|${[...collapsed].sort().join(",")}|${[...openTemplates].sort().join(",")}`;
+const sigOf = (live, locked, repoId) => {
+  let out = `${locked ? 1 : 0}|${repoId ?? ""}|${matchMedia("(max-width: 700px)").matches ? 1 : 0}|${[...collapsed].sort().join(",")}|${[...openTemplates].sort().join(",")}`;
   for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}`;
   return out;
 };
@@ -39,14 +56,25 @@ export function renderSidebar(el, props) {
   const onArchive = call("onArchive");
   const onSettings = call("onSettings");
   const onFeedback = call("onFeedback");
-  const onAiAccess = call("onAiAccess");
   const onPageAiAccess = call("onPageAiAccess");
   const onDataSource = call("onDataSource");
   const onRepoSettings = call("onRepoSettings");
   const onToggleLock = call("onToggleLock");
   const onClose = call("onClose");
   const live = pages.filter((p) => p.type !== "sync" && !isHidden(pages, p));
-  // templates (and anything inside one) are listed in each repository's Templates group, not in the tree
+  const repos = live.filter((p) => p.type === "repo");
+  const here = activeRepo(pages, currentId);
+  props.live = live; // read at click time by the menus
+  props.here = here;
+  if (here && ancestors(pages, currentId).some((p) => p.id === here.id)) pickRepo(here.id); // remember it for views without a page (graph, trash)
+  const sig = sigOf(live, locked, here?.id);
+  if (built && built.el === el && built.sig === sig && el.contains(built.list)) {
+    // same tree as the last build: only the highlighted row and the footer change (before any tree maps are built)
+    for (const row of el.querySelectorAll(".side-item.active")) row.classList.remove("active");
+    if (currentId && !view) for (const row of el.querySelectorAll(`.side-item[data-id="${CSS.escape(currentId)}"]`)) row.classList.add("active");
+    if (footer && el.lastElementChild !== footer) el.lastElementChild.replaceWith(footer);
+    return;
+  }
   const templated = new Set(live.filter((p) => inTemplate(pages, p)).map((p) => p.id));
   const templatesOf = new Map();
   for (const p of live) {
@@ -64,17 +92,7 @@ export function renderSidebar(el, props) {
     if (!children.has(key)) children.set(key, []);
     children.get(key).push(p);
   }
-  const repos = live.filter((p) => p.type === "repo");
-  const here = activeRepo(pages, currentId);
-  props.live = live; // read at click time by the menus
-  props.here = here;
-  const sig = sigOf(live, locked);
-  if (built && built.el === el && built.sig === sig && el.contains(built.list)) {
-    // same tree as the last build: only the highlighted row and the footer change
-    for (const row of el.querySelectorAll(".side-item")) row.classList.toggle("active", row.dataset.id === currentId && !view);
-    if (footer && el.lastElementChild !== footer) el.lastElementChild.replaceWith(footer);
-    return;
-  }
+  const narrowNow = matchMedia("(max-width: 700px)").matches;
   const iconBtn = (name, title, onClick, extra = "") => h("button", { class: `icon ${extra}`, title, "aria-label": title, onClick }, ico(name));
   const item = (p, depth, { tree }) => {
     const kids = tree ? children.get(p.id) || [] : [];
@@ -211,18 +229,25 @@ export function renderSidebar(el, props) {
       ? "To install on iPhone or iPad: tap Share, then Add to Home Screen."
       : "To install: open your browser menu and choose Install app (Chrome, Edge) or Add to Dock (Safari on Mac), or Add to Home screen on Android. Firefox on desktop can't install web apps; the app works fine in a tab.", "info", { sticky: true });
   };
+  // Grouped: look (Settings), views of the workspace (Graph, Archive, Trash), data (vault items), tools, then app/session.
   const workspaceMenu = (e) => openMenu(e.currentTarget, stepAside([
+    { label: "Repository", icon: ico("library"), hint: here?.title || "", items: [
+      ...repos.map((r) => ({ label: r.title || "Untitled", icon: ico(r.id === here?.id ? "check" : "library"), onSelect: () => {
+        pickRepo(r.id);
+        onOpen(r.id);
+      } })),
+      { separator: true },
+      { label: "New repository\u2026", icon: ico("plus"), onSelect: () => onCreate("repo", null) }
+    ] },
+    { separator: true },
     { label: "Settings", icon: ico("settings-2"), onSelect: onSettings },
-    { label: "Feedback", icon: ico("message-square-text"), onSelect: onFeedback },
-    { label: "Trash", icon: ico("trash"), onSelect: onOpenTrash },
-    { label: "Archive", icon: ico("archive"), onSelect: onOpenArchive },
     { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(null) },
-    // Locking open only exists on wide screens (see ui/layout.js).
-    matchMedia("(max-width: 700px)").matches ? null : { label: locked ? "Unlock sidebar" : "Lock sidebar open", icon: ico(locked ? "lock-open" : "lock"), onSelect: onToggleLock },
+    { label: "Archive", icon: ico("archive"), onSelect: onOpenArchive },
+    { label: "Trash", icon: ico("trash"), onSelect: onOpenTrash },
     { separator: true },
     ...P.vaultItems(),
     { separator: true },
-    { label: "AI access…", icon: ico("bot"), onSelect: onAiAccess },
+    { label: "Feedback", icon: ico("message-square-text"), onSelect: onFeedback },
     currentInstallMode() !== "installed" ? { label: "Install app", icon: ico("download"), onSelect: installApp } : null,
     P.onLockNow ? { separator: true } : null,
     P.onLockNow ? { label: "Lock now", icon: ico("lock-keyhole"), onSelect: () => P.onLockNow() } : null
@@ -231,27 +256,24 @@ export function renderSidebar(el, props) {
     h(
       "div",
       { class: "brand" },
-      h("span", { class: "brand-name" }, "Denotation"),
       h("button", { class: "act-new primary", title: "New page or database", "aria-haspopup": "menu", onClick: newMenu }, ico("plus"), h("span", {}, "New"), ico("chevron-down")),
+      h("span", { class: "brand-spacer" }),
       iconBtn("search", "Search (Ctrl/Cmd+K)", () => {
         onClose();
         onSearch();
       }, "act-search"),
       h("button", { class: "icon act-more", title: "Workspace menu", "aria-label": "Workspace menu", "aria-haspopup": "menu", onClick: workspaceMenu }, ico("ellipsis")),
-      iconBtn("panel-left-close", locked ? "Unlock the sidebar to close it" : "Close sidebar", onClose, locked ? "disabled" : "")
+      // wide screens: pin / unpin (the sidebar slides in when the pointer touches the left edge); phones: just close
+      narrowNow
+        ? iconBtn("panel-left-close", "Close sidebar", onClose)
+        : iconBtn(locked ? "panel-left-close" : "pin", locked ? "Hide sidebar (it slides in when you point at the left edge)" : "Keep sidebar open", onToggleLock)
     ),
     h(
       "div",
       { class: "side-list" },
       favorites.length ? h("div", { class: "side-section" }, "Favorites") : null,
       ...favorites.flatMap((p) => item(p, 0, { tree: false })),
-      h(
-        "div",
-        { class: "side-section side-section-row" },
-        h("span", {}, "Repositories"),
-        h("button", { class: "icon act-repo", title: "New repository", "aria-label": "New repository", onClick: () => onCreate("repo", null) }, ico("plus"))
-      ),
-      ...repos.flatMap((r) => item(r, 0, { tree: true })),
+      ...here ? item(here, 0, { tree: true }) : [h("p", { class: "hint side-empty" }, "No repository yet. Use \u22ef \u203a Repository \u203a New repository.")],
       ...(children.get(null) || []).flatMap((p) => item(p, 0, { tree: true }))
     ),
     footer

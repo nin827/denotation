@@ -1,5 +1,6 @@
 import { validate, defaultScalar, coerceScalar } from "../schema.js";
 import { h } from "./dom.js";
+import { codeArea } from "./jsonCode.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { isPicker, openPicker } from "./relationEditors.js";
@@ -178,7 +179,7 @@ export function jsonEditor({ spec, value, onChange = () => {}, label = "Value" }
   const form = h("div", { class: "je-form", id: `je-form-${id}` });
   const rawArea = h("textarea", { class: "je-raw", rows: 10, spellcheck: false, "aria-label": `${label} as JSON` });
   const rawNote = h("p", { class: "je-raw-err", role: "status" });
-  const rawBox = h("div", { class: "je-rawbox", id: `je-raw-${id}`, hidden: true }, rawArea, rawNote);
+  const rawBox = h("div", { class: "je-rawbox", id: `je-raw-${id}`, hidden: true }, codeArea(rawArea), rawNote);
   const issuesBox = h("div", { class: "je-status" });
   const notes = new Map(); // path -> clamp note, shown once after a commit
   const changed = () => {

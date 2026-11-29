@@ -1,0 +1,121 @@
+// Export options and presets for one page or database (PDF, Markdown, CSV). Pure: no DOM (the localStorage use is guarded
+// and injectable), so Node tests import it. The last-used options and the named presets are kept on this device in
+// localStorage["denotion:export"]: { last, presets: [{ id, name, options }] }.
+export const FORMATS = ["pdf", "md", "csv"];
+export const FORMAT_LABEL = { pdf: "PDF", md: "Markdown", csv: "CSV" };
+/** Paper sizes in millimetres, portrait (width, height). */
+export const PAPER = { A3: [297, 420], A4: [210, 297], A5: [148, 210], Letter: [216, 279], Legal: [216, 356] };
+export const MARGIN_MAX = 60;
+export const NAME_MAX = 120;
+export const PRESET_MAX = 30;
+export const STORE_KEY = "denotion:export";
+export const DEFAULTS = Object.freeze({
+  format: "pdf",
+  name: "{title}",
+  paper: "A4",
+  orientation: "portrait",
+  paperColor: "#ffffff",
+  margin: Object.freeze({ top: 20, right: 20, bottom: 20, left: 20 }),
+  md: Object.freeze({ frontMatter: false }),
+  csv: Object.freeze({ delimiter: ",", bom: true, structured: "string", ids: false })
+});
+const DELIMS = [",", ";", "\t"];
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const mm = (v, d) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(MARGIN_MAX, Math.max(0, Math.round(n * 10) / 10)) : d;
+};
+/** Clean any value into a complete, valid options object (unknown keys dropped, bad values replaced by the defaults). */
+export function sanitizeOptions(o) {
+  const r = isObj(o) ? o : {};
+  const m = isObj(r.margin) ? r.margin : {};
+  const md = isObj(r.md) ? r.md : {};
+  const csv = isObj(r.csv) ? r.csv : {};
+  return {
+    format: FORMATS.includes(r.format) ? r.format : DEFAULTS.format,
+    name: typeof r.name === "string" && r.name.trim() ? r.name.slice(0, NAME_MAX) : DEFAULTS.name,
+    paper: Object.hasOwn(PAPER, r.paper) ? r.paper : DEFAULTS.paper,
+    orientation: r.orientation === "landscape" ? "landscape" : "portrait",
+    paperColor: typeof r.paperColor === "string" && HEX.test(r.paperColor) ? r.paperColor.toLowerCase() : DEFAULTS.paperColor,
+    margin: { top: mm(m.top, 20), right: mm(m.right, 20), bottom: mm(m.bottom, 20), left: mm(m.left, 20) },
+    md: { frontMatter: md.frontMatter === true },
+    csv: { delimiter: DELIMS.includes(csv.delimiter) ? csv.delimiter : ",", bom: csv.bom !== false, structured: csv.structured === "raw" ? "raw" : "string", ids: csv.ids === true }
+  };
+}
+const pad = (n) => String(n).padStart(2, "0");
+/** The file name for `title`: the saved name template ({title}, {date}, {time}) cleaned for any file system, plus the extension. */
+export function fileName(opts, title, now = new Date(), ext = opts.format === "md" ? "md" : opts.format) {
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const time = `${pad(now.getHours())}${pad(now.getMinutes())}`;
+  let s = String(opts.name || "{title}").replace(/\{title\}/gi, title || "Untitled").replace(/\{date\}/gi, date).replace(/\{time\}/gi, time);
+  s = s.normalize("NFC").replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, " ").replace(/\s+/g, " ").replace(/^[.\s]+|[.\s]+$/g, "");
+  s = [...s].slice(0, 100).join("").replace(/^[.\s]+|[.\s]+$/g, "");
+  if (!s || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(s.split(".")[0])) s = `_${s || "Untitled"}`;
+  return `${s}.${ext}`;
+}
+/** Printed page size in millimetres after the orientation: [width, height]. */
+export function pageSize(opts) {
+  const [w, h] = PAPER[opts.paper] ?? PAPER.A4;
+  return opts.orientation === "landscape" ? [h, w] : [w, h];
+}
+/** Readable text colour for a paper colour (dark ink on light paper, light ink on dark). */
+export function inkFor(hex) {
+  const m = HEX.test(hex) ? hex.slice(1) : "ffffff";
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#1f2530" : "#e6e9ee";
+}
+/** The CSS that sets the printed page: size, margins, paper colour and the ink colours the page's own variables should use. */
+export function printCss(opts) {
+  const o = sanitizeOptions(opts);
+  const ink = inkFor(o.paperColor);
+  const { top, right, bottom, left } = o.margin;
+  return `@page { size: ${o.paper} ${o.orientation}; margin: ${top}mm ${right}mm ${bottom}mm ${left}mm; }
+@media print {
+  :root { --bg: ${o.paperColor}; --bg-soft: color-mix(in srgb, ${o.paperColor} 94%, ${ink}); --bg-hover: color-mix(in srgb, ${o.paperColor} 88%, ${ink}); --text: ${ink}; --muted: color-mix(in srgb, ${ink} 65%, ${o.paperColor}); --border: color-mix(in srgb, ${ink} 22%, ${o.paperColor}); color-scheme: ${ink === "#1f2530" ? "light" : "dark"}; }
+  html, body, #app, #main { background: ${o.paperColor} !important; color: ${ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}`;
+}
+
+// ---------- presets ----------
+const newPresetId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/** A store from whatever was saved: { last, presets } with every part cleaned. */
+export function sanitizeStore(v) {
+  const r = isObj(v) ? v : {};
+  const seen = new Set();
+  const presets = [];
+  for (const p of Array.isArray(r.presets) ? r.presets : []) {
+    if (!isObj(p) || typeof p.name !== "string" || !p.name.trim()) continue;
+    const id = typeof p.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(p.id) && !seen.has(p.id) ? p.id : newPresetId();
+    seen.add(id);
+    presets.push({ id, name: p.name.trim().slice(0, 40), options: sanitizeOptions(p.options) });
+    if (presets.length >= PRESET_MAX) break;
+  }
+  return { last: sanitizeOptions(r.last), presets };
+}
+/** Save `options` as a preset called `name` (replaces a preset with the same name, ignoring case). Returns a new store. */
+export function withPreset(store, name, options) {
+  const n = String(name ?? "").trim().slice(0, 40);
+  if (!n) return store;
+  const entry = { id: newPresetId(), name: n, options: sanitizeOptions(options) };
+  const rest = store.presets.filter((p) => p.name.toLowerCase() !== n.toLowerCase());
+  const old = store.presets.find((p) => p.name.toLowerCase() === n.toLowerCase());
+  if (old) entry.id = old.id;
+  return { ...store, presets: [...rest, entry].slice(-PRESET_MAX) };
+}
+export const withoutPreset = (store, id) => ({ ...store, presets: store.presets.filter((p) => p.id !== id) });
+export function loadStore(storage = globalThis.localStorage) {
+  try {
+    return sanitizeStore(JSON.parse(storage.getItem(STORE_KEY) ?? "null"));
+  } catch {
+    return sanitizeStore(null);
+  }
+}
+export function saveStore(store, storage = globalThis.localStorage) {
+  try {
+    storage.setItem(STORE_KEY, JSON.stringify(sanitizeStore(store)));
+    return true;
+  } catch {
+    return false;
+  }
+}

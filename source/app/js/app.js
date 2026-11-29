@@ -33,10 +33,16 @@ import { renderGraphPage, followLocalGraph, closeLocalGraph } from "./ui/graphVi
 import "./ui/plugins/links.js";
 import "./ui/plugins/images.js";
 import "./ui/plugins/terms.js";
+import { setStructuredEnv } from "./ui/structuredEditor.js";
+import { setTermProvider } from "./structured.js";
+import { setRefProvider } from "./choice.js";
+import { findRepo } from "./constants.js";
+import { termsOf, resolveIn } from "./terms.js";
 import "./ui/plugins/flowchart.js";
 import "./ui/plugins/math.js";
 import "./ui/plugins/plot.js";
 import "./ui/plugins/chart.js";
+import { focusBlock } from "./ui/blockRefs.js";
 import { focusFlowBox } from "./ui/flowBlock.js";
 
 const appEl = document.getElementById("app");
@@ -68,10 +74,68 @@ onUnlock(async (pin) => {
 applyPrefs(prefs);
 const layout = createLayout({ appEl, getLocked: () => prefs.sidebarLocked, onChange: () => {
   if (ws) drawSidebar();
+}, onPin: () => {
+  prefs = { ...prefs, sidebarLocked: true };
+  savePrefs(prefs);
+  layout.apply();
 } });
+// Structured columns find Terms through their database's repository
+setStructuredEnv({
+  terms: (dbId) => {
+    const repo = dbId ? findRepo(pages, dbId) : null;
+    return repo ? termsOf(repo) : null;
+  },
+  term: (dbId, id) => {
+    const repo = dbId ? findRepo(pages, dbId) : null;
+    return repo ? resolveIn(repo, id) : null;
+  },
+  ctx: (dbId) => (dbId && ws ? { ws, pageId: dbId, livePages: () => pages.filter((p) => p.type !== "sync" && !isHidden(pages, p)) } : null)
+});
+// Terms by id or by name across every repository (structured values store ids; text is shown and read by name)
+let termIndexFor = null;
+let termIndex = new Map();
+const termsEverywhere = () => {
+  if (termIndexFor !== pages) {
+    termIndexFor = pages;
+    termIndex = new Map();
+    for (const p of pages) if (p.type === "repo" && !p.trashedAt) for (const t of termsOf(p)) termIndex.set(t.id, t);
+  }
+  return termIndex;
+};
+setTermProvider({
+  text: (id) => termsEverywhere().get(id)?.text ?? null,
+  find: (name, category) => {
+    const want = String(name).trim().toLowerCase();
+    for (const t of termsEverywhere().values()) if (t.text.toLowerCase() === want && (!category || String(t.category ?? "").toLowerCase() === category.toLowerCase())) return t.id;
+    return null;
+  }
+});
+// Choice columns: @ / @@ references to pages show a chosen property of the page (default Title)
+const refPages = () => pages.filter((p) => (p.type === "doc" || p.type === "database") && !p.sourceId && !isHidden(pages, p) && !inTemplate(pages, p));
+const propText = (v) => (Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? "Yes" : "No") : v == null ? "" : String(v));
+setRefProvider({
+  label: (id, show) => {
+    const p = pages.find((x) => x.id === id && x.type !== "repo" && x.type !== "sync" && !x.trashedAt);
+    if (!p) return null;
+    const title = p.title || "Untitled";
+    const key = String(show ?? "").trim().toLowerCase();
+    if (!key || key === "title") return title;
+    const prop = (p.props ?? []).find((q) => String(q?.name).toLowerCase() === key);
+    return propText(prop?.value).trim() || title;
+  },
+  find: (query, limit = 8) => {
+    const q = String(query ?? "").trim().toLowerCase();
+    return refPages().filter((p) => !q || (p.title || "Untitled").toLowerCase().includes(q)).slice(0, limit).map((p) => ({ id: p.id, title: p.title || "Untitled" }));
+  },
+  exact: (title) => {
+    const q = String(title ?? "").trim().toLowerCase();
+    const hits = refPages().filter((p) => (p.title || "Untitled").toLowerCase() === q);
+    return hits.length === 1 ? hits[0].id : null;
+  }
+});
 const hashFor = (id) => `#page-${id}`;
 const parseHash = () => {
-  const m = location.hash.match(/^#(page|row)-([A-Za-z0-9-]+)(?:~([\p{L}\p{N}_]{1,32}))?$/u);
+  const m = location.hash.match(/^#(page|row)-([A-Za-z0-9-]+)(?:~([\p{L}\p{N}_-]{1,64}))?$/u);
   if (m) return { kind: m[1], id: m[2], box: m[1] === "page" ? m[3] ?? null : null }; // `#page-<id>~<flow node id>` jumps to a flowchart box
   const g = location.hash.match(/^#graph(?:-([A-Za-z0-9-]+))?$/);
   if (g) return { kind: "graph", id: g[1] ?? null };
@@ -343,9 +407,9 @@ async function route() {
 /** Scroll to and highlight a flowchart box once the page body is drawn (a few tries: blocks may render a frame late). */
 function showBox(nodeId, pageId, tries = 0) {
   if (currentId !== pageId) return;
-  if (focusFlowBox(mainEl, nodeId)) return;
+  if (focusFlowBox(mainEl, nodeId) || focusBlock(mainEl, nodeId)) return;
   if (tries < 10) setTimeout(() => showBox(nodeId, pageId, tries + 1), 80);
-  else toast("That box is no longer in the flowchart");
+  else toast("That box or block no longer exists");
 }
 async function refresh() {
   if (!ws) return;
@@ -371,7 +435,10 @@ function drawSidebar() {
       layout.apply();
       drawSidebar();
       if (redrawPage) route();
-    }, extra: securitySection({ ...resetCtx(), keyring, store, onPinChange: drawSidebar, onIdleChange: () => lockUi.touch() }) }),
+    }, links: [
+      vaultUi?.openStorage ? { label: "Storage\u2026", icon: "hard-drive", hint: `Where your data lives: ${vaultUi.storageHint()}`, onClick: () => vaultUi.openStorage() } : null,
+      { label: "AI access\u2026", icon: "bot", hint: "Let an AI assistant read or edit chosen pages", onClick: () => openAiAccess(env) }
+    ].filter(Boolean), extra: securitySection({ ...resetCtx(), keyring, store, onPinChange: drawSidebar, onIdleChange: () => lockUi.touch() }) }),
     onLockNow: hasPin() ? lockNow : null,
     onFeedback: () => openFeedback({ env, onFile: (t) => ws.fileFeedback(t), onOpen: (id) => env.open(id) }),
     onAiAccess: () => openAiAccess(env),

@@ -1,22 +1,44 @@
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 
-export function createLayout({ appEl: appEl, getLocked, onChange }) {
+export function createLayout({ appEl: appEl, getLocked, onChange, onPin }) {
   const narrow = window.matchMedia("(max-width: 700px)");
+  const hover = window.matchMedia("(hover: hover) and (pointer: fine)");
   let open = !narrow.matches;
+  let peek = false; // opened by hovering the left edge: it slides away again when the pointer leaves
+  let leaveTimer = 0;
   const scrim = h("div", { id: "side-scrim", hidden: true, onClick: () => api.close() });
-  const opener = h("button", { id: "side-open", title: "Open sidebar (Ctrl+\\)", "aria-label": "Open sidebar", onClick: () => api.open() }, ico("panel-left-open"));
-  document.body.append(scrim, opener);
+  // Wide screens: a click on the opener pins the sidebar open. Phones: it opens the sidebar as an overlay for now.
+  const opener = h("button", { id: "side-open", title: "Open sidebar (Ctrl+\\)", "aria-label": "Open sidebar", onClick: () => (narrow.matches || !onPin ? api.open() : onPin()), onMouseenter: () => api.peek() }, ico("panel-left-open"));
+  const edge = h("div", { id: "side-edge", hidden: true, onMouseenter: () => api.peek() });
+  document.body.append(scrim, edge, opener);
+  const sideEl = document.getElementById("sidebar");
+  const cancelLeave = () => clearTimeout(leaveTimer);
+  sideEl?.addEventListener("mouseenter", cancelLeave);
+  sideEl?.addEventListener("mouseleave", () => {
+    if (!peek) return;
+    cancelLeave();
+    const tryClose = () => {
+      if (!peek) return;
+      // a menu or dialog opened from the sidebar keeps it in view
+      if (document.querySelector(".menu, .modal")) leaveTimer = setTimeout(tryClose, 400);
+      else api.close();
+    };
+    leaveTimer = setTimeout(tryClose, 350);
+  });
   const mode = () => !narrow.matches && getLocked() ? "pinned" : open ? "overlay" : "closed";
   function apply() {
     const m = mode();
+    if (m === "pinned") peek = false;
     appEl.dataset.side = m;
-    scrim.hidden = m !== "overlay";
+    scrim.hidden = m !== "overlay" || peek;
     opener.hidden = m !== "closed";
+    edge.hidden = m !== "closed" || !hover.matches || narrow.matches;
     onChange?.(m);
   }
   narrow.addEventListener("change", () => {
     open = false;
+    peek = false;
     apply();
   });
   const api = {
@@ -24,11 +46,22 @@ export function createLayout({ appEl: appEl, getLocked, onChange }) {
     apply,
     open() {
       open = true;
+      peek = false;
+      cancelLeave();
+      apply();
+    },
+    /** Slide the sidebar in temporarily (pointer on the left edge). */
+    peek() {
+      if (mode() !== "closed" || !hover.matches || narrow.matches) return;
+      open = true;
+      peek = true;
       apply();
     },
     close() {
       if (mode() === "pinned") return;
       open = false;
+      peek = false;
+      cancelLeave();
       apply();
     },
     toggle() {
@@ -39,6 +72,7 @@ export function createLayout({ appEl: appEl, getLocked, onChange }) {
     afterNavigate() {
       if (mode() === "overlay") {
         open = false;
+        peek = false;
         apply();
       }
     }

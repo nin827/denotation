@@ -5,7 +5,8 @@ import { h } from "./dom.js";
 import { ico, pageIcon } from "../icons/index.js";
 import { renderInline } from "./inlineView.js";
 import { waitsForClick, imagePlaceholder } from "./remoteImage.js";
-import { isTokenId } from "../blocks/inline.js";
+import { isTokenId, stripInline } from "../blocks/inline.js";
+import { find } from "../blocks/model.js";
 import { parseEmbed, embedKey, resolveEmbed, embedCycleFrom, embedPlainText, EMBED_MAX_BLOCKS, EMBED_MAX_DEPTH, EMBED_MAX_EXPANSIONS } from "../links.js";
 
 const miss = (label, title) => h("span", { class: "ichip ichip-miss", title }, ico("info"), h("span", {}, label));
@@ -39,6 +40,35 @@ export function linkChip(n, ctx) {
     title: hidden ? `Open ${title} (hidden link: not drawn in the graph)` : `Open ${title}`
   }, pageIcon(t.page), h("span", {}, title));
 }
+/** The words that name a block in a reference: its alias, else the start of its text, else its type. */
+function blockLabel(page, blockId) {
+  const b = find(page.blocks ?? [], blockId)?.block;
+  if (!b) return null;
+  const text = stripInline(typeof b.text === "string" ? b.text : "").trim().replace(/\s+/g, " ");
+  return b.alias || (text ? (text.length > 32 ? `${text.slice(0, 31)}\u2026` : text) : b.type);
+}
+/** {{bref:page|block}} and {{xbref:...}}: "@" plus the block's name, a link that scrolls to and highlights that block. */
+export function brefChip(n, ctx) {
+  const [pageId, blockId] = n.args;
+  const hidden = n.kind === "xbref";
+  const t = target(ctx, pageId);
+  if (t.state === "trashed") return miss("In trash", `${t.title || "Untitled"} is in the trash`);
+  if (t.state === "archived") return miss("Archived", `${t.title || "Untitled"} is archived`);
+  if (t.state !== "ok") return miss("Not found", "Page not found (deleted?)");
+  const label = blockLabel(t.page, blockId);
+  if (!label) return miss("Block not found", `The block is no longer on ${titleOf(t.page)}`);
+  return h("a", {
+    class: `ichip ichip-bref${hidden ? " ichip-xlink" : ""}`,
+    href: `#page-${pageId}~${blockId}`,
+    "data-link": pageId,
+    title: `Go to this block on ${titleOf(t.page)}${hidden ? " (hidden link: not drawn in the graph)" : ""}`
+  }, h("span", {}, `@${label}`));
+}
+export const brefText = (n, ctx) => {
+  const p = pagesOf(ctx).find((x) => x.id === n.args[0]);
+  const l = p && blockLabel(p, n.args[1]);
+  return l ? `@${l}` : "(missing block)";
+};
 export const linkText = (n, ctx) => {
   const p = pagesOf(ctx).find((x) => x.id === n.args[0]);
   return p ? titleOf(p) : "(deleted page)";

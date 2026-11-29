@@ -1,9 +1,14 @@
 import { previewFormula, formatResult, FUNCTIONS } from "../formula.js";
-import { COLUMN_TYPES, SCALAR_TYPES, ROLLUP_FNS, validateColumn } from "../schema.js";
+import { choicePairs, COLUMN_TYPES, SCALAR_TYPES, ROLLUP_FNS, validateColumn } from "../schema.js";
 import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
-import { ico } from "../icons/index.js";
+import { pickEmoji } from "./emoji.js";
+import { CUSTOM_MODES, CUSTOM_LABEL } from "../choice.js";
+import { cleanStyles } from "../optionStyle.js";
+import { HUES } from "../blocks/model.js";
+import { structuredConfigUi, finalConfig } from "./structuredEditor.js";
+import { ico, iconNode } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
 import { parseType, formatType, leafPaths } from "../typespec.js";
@@ -14,7 +19,7 @@ const FUNCTION_GROUPS = {
   Logic: "IF IFS AND OR NOT XOR IFERROR IFNA SWITCH ISBLANK ISNUMBER ISTEXT ISERROR",
   Text: "CONCAT CONCATENATE TEXTJOIN LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM SUBSTITUTE REPLACE FIND SEARCH REPT EXACT VALUE TEXT",
   Date: "TODAY NOW DATE YEAR MONTH DAY WEEKDAY DAYS DATEDIF EDATE EOMONTH",
-  Rows: "ALL INDEX SUMIF COUNTIF AVERAGEIF ROW ROWS"
+  Rows: "ALL LOOKUP INDEX SUMIF COUNTIF AVERAGEIF ROW ROWS"
 };
 const defaultConfig = (type) => structuredClone({
   select: { options: [] },
@@ -23,9 +28,10 @@ const defaultConfig = (type) => structuredClone({
   rollup: { relation: null, target: null, fn: "show" },
   dictionary: { mode: "strict", fields: [{ key: "key", type: "text" }] },
   array: { itemType: "text", size: null },
+  structured: { lines: [{ id: "l1", header: "Thing", sep: "|", item: { type: "text" } }], extra: false },
   formula: { expr: "" }
 }[type] || {});
-const TYPE_LABEL = { json: "Custom (JSON)", multiSelect: "Multi-select", relation: "Relation", rollup: "Rollup" };
+const TYPE_LABEL = { json: "Custom (JSON)", structured: "Structured", multiSelect: "Choice", relation: "Relation", rollup: "Rollup" };
 /** Rollup functions that suit a target column type (a hint only: any function can be picked). */
 const ROLLUP_SUITS = {
   number: "sum, average, min, max, range",
@@ -44,6 +50,8 @@ const JSON_EXAMPLES = [
 export function openColumnEditor({ column, columns = [], rows = [], ws = null, dbId = null, onSave, onDelete }) {
   const draft = column ? structuredClone(column) : { id: newId(), name: "", type: "text", config: {} };
   const configBox = h("div", {});
+  let refreshStyleRows = null;
+  let styleTimer = 0;
   // All pages, for relation targets and rollup columns: null while loading (or when there is no workspace).
   let pages = null;
   let pagesFailed = false;
@@ -245,8 +253,66 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           value: (c.options || []).join("\n"),
           onInput: (e) => {
             c.options = e.target.value.split("\n").map((s) => s.trim()).filter(Boolean);
+            refreshStyleRows?.(); // the colour and icon rows follow the options (only that part is redrawn)
           }
         })
+      ));
+      refreshStyleRows = null;
+      if (draft.type === "select") parts.push(...optionStylesUi(c, drawConfig));
+    }
+    if (draft.type === "structured") parts.push(...structuredConfigUi(c, drawConfig));
+    if (draft.type === "multiSelect") {
+      parts.push(h(
+        "label",
+        {},
+        "Values besides the options",
+        h("select", { "aria-label": "Custom values", onChange: (e) => {
+          c.custom = e.target.value;
+        } }, CUSTOM_MODES.map((m) => h("option", { value: m, selected: (c.custom ?? "any") === m }, CUSTOM_LABEL[m])))
+      ), h(
+        "label",
+        { class: "set-check" },
+        h("input", { type: "checkbox", checked: c.refs === true, onChange: (e) => {
+          c.refs = e.target.checked;
+        } }),
+        " Allow @ page references (type @ or @@ in the picker to link a page)"
+      ), h(
+        "label",
+        {},
+        "Property shown for a reference (default: Title)",
+        h("input", { type: "text", maxlength: 40, value: c.refShow ?? "", placeholder: "Title", onInput: (e) => {
+          c.refShow = e.target.value.trim();
+        } })
+      ));
+      const pairsText = () => choicePairs(c).map((p) => p.join(" | ")).join("\n");
+      parts.push(h(
+        "label",
+        {},
+        "Maximum choices (blank = no limit)",
+        h("input", { type: "number", min: 1, step: 1, value: c.max ? String(c.max) : "", onInput: (e) => {
+          const n = Math.floor(Number(e.target.value));
+          c.max = e.target.value !== "" && n >= 1 ? n : 0;
+        } })
+      ), h(
+        "label",
+        {},
+        "Pair rule",
+        h(
+          "select",
+          { value: c.pairMode || "none", onChange: (e) => {
+            c.pairMode = e.target.value;
+          } },
+          h("option", { value: "none" }, "None"),
+          h("option", { value: "restrict" }, "Restricted pairs: these can't be chosen together"),
+          h("option", { value: "allow" }, "Allowed pairs: can only be chosen together as listed")
+        )
+      ), h(
+        "label",
+        {},
+        "Pairs (one per line, as Option A | Option B)",
+        h("textarea", { rows: 3, value: pairsText(), onInput: (e) => {
+          c.pairs = e.target.value.split("\n").map((l) => l.split("|").map((x) => x.trim())).filter((p) => p.length === 2 && p[0] && p[1]);
+        } })
       ));
     }
     if (draft.type === "formula") {
@@ -290,7 +356,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           { class: "formula-help" },
           h("summary", {}, "Functions"),
           h("p", { class: "hint" }, 'Use [Column name] for this row, ALL([Column]) for every row, & to join text, dates as "YYYY-MM-DD". Errors look like #DIV/0!.'),
-          Object.entries(FUNCTION_GROUPS).map(([g, names]) => h("p", {}, h("strong", {}, `${g}: `), names.split(" ").filter((n) => n in FUNCTIONS || ["IF", "IFS", "AND", "OR", "IFERROR", "IFNA", "SWITCH", "ALL", "ROW", "ROWS"].includes(n)).join(", ")))
+          Object.entries(FUNCTION_GROUPS).map(([g, names]) => h("p", {}, h("strong", {}, `${g}: `), names.split(" ").filter((n) => n in FUNCTIONS || ["IF", "IFS", "AND", "OR", "IFERROR", "IFNA", "SWITCH", "ALL", "LOOKUP", "ROW", "ROWS"].includes(n)).join(", ")))
         )
       );
       refresh();
@@ -403,6 +469,21 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     class: "primary",
     run: async () => {
       draft.name = draft.name.trim();
+      draft.description = (draft.description ?? "").trim();
+      if (draft.type === "structured") draft.config = finalConfig(draft.config);
+      if (draft.type === "select") {
+        draft.config.styles = cleanStyles(draft.config.styles, draft.config.options);
+        if (!Object.keys(draft.config.styles).length) delete draft.config.styles;
+        if (draft.config.render !== "plain") delete draft.config.render;
+      }
+      if (draft.type === "multiSelect") {
+        if (!draft.config.custom || draft.config.custom === "any") delete draft.config.custom;
+        if (!draft.config.refs) {
+          delete draft.config.refs;
+          delete draft.config.refShow;
+        } else if (!draft.config.refShow) delete draft.config.refShow;
+      }
+      if (!draft.description) delete draft.description;
       if (draft.type === "dictionary" && draft.config.mode === "strict") {
         for (const f of draft.config.fields || []) f.key = f.key.trim();
       }
@@ -411,12 +492,86 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       await onSave(draft);
     }
   });
+  /** Select: show options formatted (colour, icon) or plain, and a colour and icon for each option. `c` is edited in place. */
+  function optionStylesUi(c, redraw) {
+    c.styles ??= {};
+    const set = (opt, patch) => {
+      c.styles ??= {};
+      const next = { ...(c.styles[opt] ?? {}), ...patch };
+      for (const k of Object.keys(next)) if (next[k] == null || next[k] === "") delete next[k];
+      if (Object.keys(next).length) c.styles[opt] = next;
+      else delete c.styles[opt];
+    };
+    const makeRows = () => (c.options || []).map((opt) => {
+      const st = c.styles?.[opt] ?? {};
+      const iconBtn = h("button", { type: "button", class: "os-icon", title: "Choose an icon", onClick: () => pickEmoji(iconBtn, (v) => {
+        set(opt, { icon: v || null });
+        redraw();
+      }) }, st.icon ? iconNode(st.icon) : ico("shapes"));
+      return h("div", { class: "os-row" },
+        h("span", { class: `os-name${st.color === undefined ? "" : st.color === "grey" ? " opt-grey" : " opt-tint"}`, style: st.color === "grey" ? "--grey:1" : typeof st.color === "number" ? `--h:${st.color}` : null }, st.icon ? h("span", { class: "opt-icon" }, iconNode(st.icon)) : null, opt),
+        h("select", { "aria-label": `Colour of ${opt}`, onChange: (e) => {
+          const v = e.target.value;
+          set(opt, { color: v === "" ? null : v === "grey" ? "grey" : Number(v) });
+          redraw();
+        } },
+        h("option", { value: "" }, "No colour"),
+        HUES.map(([hue, name]) => h("option", { value: String(hue), selected: st.color === hue }, name)),
+        h("option", { value: "grey", selected: st.color === "grey" }, "Grey")),
+        iconBtn,
+        st.icon ? h("button", { type: "button", class: "icon", title: "Remove the icon", "aria-label": `Remove the icon of ${opt}`, onClick: () => {
+          set(opt, { icon: null });
+          redraw();
+        } }, ico("x")) : null);
+    });
+    const listBox = h("div", { class: "os-list" });
+    const fill = () => {
+      const rows = makeRows();
+      listBox.replaceChildren(...(rows.length ? [h("h5", { class: "st-h" }, "Colour and icon per option"), ...rows] : []));
+    };
+    fill();
+    refreshStyleRows = () => {
+      clearTimeout(styleTimer);
+      styleTimer = setTimeout(fill, 150);
+    };
+    return [
+      h("label", {}, "Show options as", h("select", { "aria-label": "Show options as", onChange: (e) => {
+        c.render = e.target.value;
+      } }, [["formatted", "Formatted (colour and icon)"], ["plain", "Plain text"]].map(([v, l]) => h("option", { value: v, selected: (c.render ?? "formatted") === v }, l)))),
+      listBox
+    ];
+  }
+  /** The icon row: the current icon (or none) with Choose and Remove; the value is draft.icon. */
+  function iconRow() {
+    const face = h("span", { class: "col-icon-face" });
+    const pickBtn = h("button", { type: "button", onClick: () => pickEmoji(pickBtn, (v) => {
+      if (v) draft.icon = v;
+      else delete draft.icon;
+      paint();
+    }) });
+    const paint = () => {
+      face.replaceChildren(draft.icon ? iconNode(draft.icon) : "");
+      pickBtn.replaceChildren(ico("shapes"), draft.icon ? " Change" : " Choose an icon");
+    };
+    paint();
+    return h("div", { class: "col-icon-row" }, h("span", { class: "hint" }, "Icon"), face, pickBtn, h("button", { type: "button", class: "icon", title: "Remove the icon", "aria-label": "Remove the icon", onClick: () => {
+      delete draft.icon;
+      paint();
+    } }, ico("x")));
+  }
   openModal({
     title: column ? "Edit column" : "New column",
     content: h(
       "div",
       {},
       h("label", {}, "Name", nameInput),
+      iconRow(),
+      h("label", {}, "Description (optional)", h("textarea", {
+        rows: 2, maxlength: 500, value: draft.description ?? "", placeholder: "What goes in this column. **Bold**, *italic*, `code` and [links](https://example.com) work.",
+        onInput: (e) => {
+          draft.description = e.target.value;
+        }
+      })),
       h("label", {}, "Type", typeSelect),
       configBox,
       h(

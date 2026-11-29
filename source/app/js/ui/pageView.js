@@ -1,4 +1,4 @@
-import { normalizeBlocks, hasChildren, newBlock } from "../blocks/model.js";
+import { normalizeBlocks, hasChildren, newBlock, find as findBlock } from "../blocks/model.js";
 import { blocksToMarkdown } from "../blocks/markdown.js";
 import { isTrashed, isArchived, isHidden, inTemplate, ancestors, descendantIds, valueText, hasWrittenBlocks } from "../workspace.js";
 import { debounce, h } from "./dom.js";
@@ -9,7 +9,8 @@ import { jsonEditor } from "./valueEditors.js";
 import { specOf } from "../typespec.js";
 import { orderColumns, sectionColumns } from "../columns.js";
 import { toast, confirmDialog } from "./dialogs.js";
-import { saveTextFile } from "./files.js";
+import { openExportDialog } from "./exportUi.js";
+import { descBlock, colIcon } from "./colDesc.js";
 import { pickEmoji } from "./emoji.js";
 import { createBlockEditor } from "./blockEditor.js";
 import { inlineResolver, blockTexts } from "./inlineChips.js";
@@ -140,7 +141,8 @@ function crumbTrail(env, page, row) {
   if (row) chain.push({ id: row.id, title: row.title, icon: row.icon, isRow: true });
   return chain;
 }
-const exportMarkdown = async (env, pageId, title, blocks, props = null) => {
+/** Regular Markdown of a page or row: page links as their titles, embeds as their text, chips as their values. */
+const markdownFor = async (env, pageId, title, blocks, props, { frontMatter: withFm = false } = {}) => {
   const live = () => env.pages().filter((p) => p.type !== "sync" && !isHidden(env.pages(), p));
   const lookup = {
     ws: env.ws,
@@ -151,19 +153,42 @@ const exportMarkdown = async (env, pageId, title, blocks, props = null) => {
       return p ? { id, state: pageState(env.pages(), p) } : { id, state: "missing" };
     }
   };
-  // links export as [[Title]] / x[[Title]], heading embeds as ![[Title#Heading]], block embeds as their text
+  const resolve = await inlineResolver(lookup, blockTexts(blocks));
+  const titleOf = (id) => env.pages().find((p) => p.id === id)?.title || "Untitled";
   const ctx = exportCtx(live(), {
-    pageTitle: (id) => env.pages().find((p) => p.id === id)?.title || "Untitled",
+    pageTitle: titleOf,
+    pageLink: (id) => titleOf(id).replace(/[[\]]/g, ""), // no wiki links and no links to files that are not exported: the title
     syncBlocks: () => [],
-    inline: await inlineResolver(lookup, blockTexts(blocks))
-  }, { style: "wiki", embeds: "wiki" });
-  const fm = props?.length ? `---\n${frontMatter(title || "Untitled", cleanProps(props), ctx.pageTitle)}\n---\n\n` : "";
-  const md = `${fm}# ${title || "Untitled"}
+    // block references read as @alias (or the start of the block's text)
+    inline: (n) => {
+      if (n.kind !== "bref" && n.kind !== "xbref") return resolve(n);
+      const hit = findBlock(env.pages().find((p) => p.id === n.args[0])?.blocks ?? [], n.args[1])?.block;
+      const t = hit ? hit.alias || String(hit.text ?? "").replace(/\s+/g, " ").trim().slice(0, 32) : "";
+      return t ? `@${t}` : "(missing block)";
+    }
+  });
+  const fm = withFm && props?.length ? `---\n${frontMatter(title || "Untitled", cleanProps(props), ctx.pageTitle)}\n---\n\n` : "";
+  return `${fm}# ${title || "Untitled"}
 
 ${blocksToMarkdown(blocks, ctx)}
 `;
-  const status = await saveTextFile(`${(title || "page").replace(/[^\w-]+/g, "-").toLowerCase()}.md`, md);
-  if (status === "copied") toast("Downloads are unavailable here, so the Markdown was copied to your clipboard.");
+};
+/** Open the Export dialog (PDF, Markdown, CSV; presets and file name saved) for a page, row or database. */
+const exportDialog = (env, target, { isRow, titleValue }) => {
+  const title = titleValue || target.title || "Untitled";
+  const data = async () => {
+    const all = env.pages();
+    const db = target.sourceId ? all.find((p) => p.id === target.sourceId) ?? target : target;
+    return { columns: db.columns ?? [], rows: await env.ws.listRows(db.id) };
+  };
+  openExportDialog({
+    title,
+    isDatabase: target.type === "database" && !isRow,
+    hasStructured: (target.sourceId ? env.pages().find((p) => p.id === target.sourceId)?.columns ?? [] : target.columns ?? []).some((c) => c.type === "structured"),
+    blocks: target.blocks,
+    data,
+    markdown: (o) => markdownFor(env, isRow ? target.dbId : target.id, title, target.blocks || [], isRow ? null : target.props, o.md)
+  });
 };
 /** Live pages for pickers in the properties panel (no sync pages, nothing trashed or archived). */
 const pickablePages = (env) => {
@@ -441,7 +466,7 @@ function pageMenuItems(env, target, opts) {
         await env.refresh();
         env.leave([target.id]);
       } } : null,
-      target.blocks ? { label: "Export as Markdown", icon: ico("file-down"), onSelect: () => exportMarkdown(env, target.id, opts.titleValue, target.blocks || [], target.props) } : null
+      target.blocks ? { label: "Export\u2026", icon: ico("file-down"), onSelect: () => exportDialog(env, target, { isRow: false, titleValue: opts.titleValue }) } : null
     ].filter(Boolean);
   }
   const pick = async (key) => {
@@ -533,8 +558,8 @@ function pageMenuItems(env, target, opts) {
       });
     }
   }
-  if (target.blocks || isRow) {
-    items.push({ label: "Export as Markdown", icon: ico("file-down"), onSelect: () => exportMarkdown(env, isRow ? target.dbId : target.id, opts.titleValue, target.blocks || [], isRow ? null : target.props) });
+  if (target.blocks || isRow || target.type === "database") {
+    items.push({ label: "Export\u2026", icon: ico("file-down"), hint: "PDF, Markdown, CSV", onSelect: () => exportDialog(env, target, { isRow, titleValue: opts.titleValue }) });
   }
   if (!isRow && target.type !== "repo" && target.type !== "sync") items.push({ label: "Archive", icon: ico("archive"), onSelect: async () => {
     if (await archiveWithConfirm(env, target)) env.leave([target.id]);
@@ -664,7 +689,7 @@ export function renderRowPage(root, env, db, row) {
   // Custom (JSON) properties show their full form here, saved as you edit (not while the raw JSON does not parse)
   const valueOf = (col) => {
     if (locked) return renderCell(col, row.values[col.id], () => {}, { readOnly: true, display: "wrap" });
-    if (col.type !== "json") return renderCell(col, row.values[col.id], (v) => save(col, v));
+    if (col.type !== "json") return renderCell(col, row.values[col.id], (v) => save(col, v), { dbId: row.dbId });
     const later = debounce((v) => save(col, v == null ? null : JSON.parse(JSON.stringify(v))), 400);
     let ed = null;
     ed = jsonEditor({ spec: specOf(col.typeText), value: row.values[col.id], label: col.name, onChange: (v) => {
@@ -675,7 +700,7 @@ export function renderRowPage(root, env, db, row) {
   const propRow = (col) => h(
     "div",
     { class: `row-prop${col.type === "json" && !locked ? " row-prop-json" : ""}` },
-    h("div", { class: "row-prop-name" }, col.name),
+    h("div", { class: "row-prop-name" }, colIcon(col), col.name, descBlock(col)),
     h("div", { class: "row-prop-val" }, valueOf(col))
   );
   const groups = db.columnGroups || [];
