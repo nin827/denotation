@@ -3,9 +3,10 @@ import { choicePairs, COLUMN_TYPES, SCALAR_TYPES, ROLLUP_FNS, validateColumn } f
 import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
+import { pickEmoji } from "./emoji.js";
 import { CUSTOM_MODES, CUSTOM_LABEL } from "../choice.js";
 import { structuredConfigUi, finalConfig } from "./structuredEditor.js";
-import { ico } from "../icons/index.js";
+import { ico, iconNode } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
 import { parseType, formatType, leafPaths } from "../typespec.js";
@@ -479,12 +480,31 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       await onSave(draft);
     }
   });
+  /** The icon row: the current icon (or none) with Choose and Remove; the value is draft.icon. */
+  function iconRow() {
+    const face = h("span", { class: "col-icon-face" });
+    const pickBtn = h("button", { type: "button", onClick: () => pickEmoji(pickBtn, (v) => {
+      if (v) draft.icon = v;
+      else delete draft.icon;
+      paint();
+    }) });
+    const paint = () => {
+      face.replaceChildren(draft.icon ? iconNode(draft.icon) : "");
+      pickBtn.replaceChildren(ico("shapes"), draft.icon ? " Change" : " Choose an icon");
+    };
+    paint();
+    return h("div", { class: "col-icon-row" }, h("span", { class: "hint" }, "Icon"), face, pickBtn, h("button", { type: "button", class: "icon", title: "Remove the icon", "aria-label": "Remove the icon", onClick: () => {
+      delete draft.icon;
+      paint();
+    } }, ico("x")));
+  }
   openModal({
     title: column ? "Edit column" : "New column",
     content: h(
       "div",
       {},
       h("label", {}, "Name", nameInput),
+      iconRow(),
       h("label", {}, "Description (optional)", h("textarea", {
         rows: 2, maxlength: 500, value: draft.description ?? "", placeholder: "What goes in this column. **Bold**, *italic*, `code` and [links](https://example.com) work.",
         onInput: (e) => {

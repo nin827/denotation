@@ -14,7 +14,7 @@ import {
   colWidth
 } from "../dbviews.js";
 import { databaseToCsv } from "../csv.js";
-import { descButton } from "./colDesc.js";
+import { descButton, colIcon } from "./colDesc.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openMenu } from "./popover.js";
@@ -551,6 +551,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         { class: `col-head${frozenClass(a, i)}${displayClass(a, col)}`, style: cellStyle(a, col, i), title: describe(col), tabindex: 0, onClick: () => editColumn(col), onKeydown: (e) => {
           if (e.key === "Enter" && e.target === e.currentTarget) editColumn(col);
         } },
+        colIcon(col),
         h("span", { class: "th-name" }, col.name),
         descButton(col),
         h("small", { class: "type-tag" }, typeLabel(col)),

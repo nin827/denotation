@@ -1,4 +1,4 @@
-import { descButton } from "./colDesc.js";
+import { descButton, colIcon } from "./colDesc.js";
 import {
   toText,
   fromText,
@@ -382,7 +382,7 @@ export function renderSheet(a) {
       headerRows(a.cols, a.groups || []).map((cells, level) => h("tr", { class: `grp-row lvl-${level}` }, h("th", { "aria-hidden": "true" }), cells.map((cell) => groupHeaderCell(a, cell, level)), h("th", { class: "grp-blank", "aria-hidden": "true" }))),
       h("tr", {}, h("th", {}), a.cols.map((col, i) => bindContextMenu(col.stub ? h("th", { class: `sheet-name stub-head${frozenClass(a, i)}`, style: cellStyle(a, col, i, RN), title: `${col.name}: collapsed group, click to expand` }, h("button", { class: "stub-btn", "aria-expanded": "false", onClick: () => a.toggleGroup(col.groupId) }, ico("chevrons-left-right"), h("span", {}, col.name))) : h("th", { class: `sheet-name${frozenClass(a, i)}${displayClass(a, col)}`, style: cellStyle(a, col, i, RN), title: "Edit column", tabindex: 0, onClick: () => a.editColumn(col), onKeydown: (e) => {
         if (e.key === "Enter" && e.target === e.currentTarget) a.editColumn(col);
-      } }, h("span", {}, col.name), descButton(col), resizeHandle(a, col, { colEl: cg[i], tableEl: () => table, extra: RN })), () => a.columnMenu(col))), h("th", { class: "sheet-addcol", title: "Add column", "aria-label": "Add column", onClick: () => a.editColumn(null) }, ico("plus")))
+      } }, colIcon(col), h("span", {}, col.name), descButton(col), resizeHandle(a, col, { colEl: cg[i], tableEl: () => table, extra: RN })), () => a.columnMenu(col))), h("th", { class: "sheet-addcol", title: "Add column", "aria-label": "Add column", onClick: () => a.editColumn(null) }, ico("plus")))
     ),
     tbody,
     h("tfoot", {}, footer)

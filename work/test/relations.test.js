@@ -604,3 +604,16 @@ test("Choice: custom text / numbers and @ page references", () => {
   assert.match(validateColumn(mk({ refs: "yes" })) ?? "", /References/);
   assert.equal(validateColumn(mk({ custom: "any", refs: true, refShow: "Owner" })), null);
 });
+
+test("column icon: validated, kept by the columns JSON, optional", () => {
+  const col = { id: "c1", name: "Owner", type: "text", config: {}, icon: "icon:user" };
+  assert.equal(validateColumn(col), null);
+  assert.equal(validateColumn({ ...col, icon: "\u{1F600}" }), null);
+  assert.match(validateColumn({ ...col, icon: "<img onerror=x>" }), /icon/i);
+  assert.match(validateColumn({ ...col, icon: 5 }), /icon/i);
+  const json = columnsToJson([col, { id: "c2", name: "B", type: "text", config: {} }], []);
+  assert.equal(JSON.parse(json).columns[0].icon, "icon:user");
+  assert.equal("icon" in JSON.parse(json).columns[1], false);
+  assert.equal(parseColumnsJson(json).columns[0].icon, "icon:user");
+  assert.equal(parseColumnsJson(JSON.stringify({ columns: [{ name: "A", type: "text", icon: "bad icon" }] })).ok, false);
+});

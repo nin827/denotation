@@ -244,12 +244,13 @@ export function sectionColumns(columns, groups) {
 
 // ---------- columns as JSON ----------
 
-const COLUMN_FIELDS = new Set(["id", "name", "type", "description", "config", "typeText", "display"]);
+const COLUMN_FIELDS = new Set(["id", "name", "type", "icon", "description", "config", "typeText", "display"]);
 const GROUP_FIELDS = new Set(["id", "label", "parentId", "colIds"]);
 /** The text shown by "Edit columns as JSON". */
 export function columnsToJson(columns, groups) {
   const cols = columns.map((c) => {
     const out = { id: c.id, name: c.name, type: c.type };
+    if (c.icon) out.icon = c.icon;
     if (c.description) out.description = c.description;
     if (c.type === "json") out.typeText = c.typeText ?? "";
     if (c.config && Object.keys(c.config).length) out.config = c.config;
@@ -306,6 +307,7 @@ export function parseColumnsJson(text) {
     const col = { id, name, type: c.type, config: c.config ? JSON.parse(JSON.stringify(c.config)) : {} };
     if (c.description !== undefined && typeof c.description !== "string") return err(`${where}: "description" must be text.`);
     if (typeof c.description === "string" && c.description.trim()) col.description = c.description.trim();
+    if (c.icon !== undefined && c.icon !== null && c.icon !== "") col.icon = c.icon;
     if (c.type === "json") col.typeText = c.typeText ?? "";
     if (c.display !== undefined && c.display !== "clip") col.display = c.display;
     const bad = validateColumn(col);

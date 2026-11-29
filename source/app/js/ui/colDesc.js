@@ -1,7 +1,7 @@
 // Column descriptions: a short note on a column ("what goes in here"), written in basic Markdown (bold, italic, code and
 // links). Shown as an info button in column headers (opens the full text) and under the name on row pages.
 import { h } from "./dom.js";
-import { ico } from "../icons/index.js";
+import { ico, iconNode } from "../icons/index.js";
 import { renderInline } from "./inlineView.js";
 import { openModal } from "./modal.js";
 import { replaceTokens, tokenFallback, stripInline } from "../blocks/inline.js";
@@ -29,3 +29,5 @@ export function descButton(col) {
 }
 /** The description under a property name on a row page (null when none). */
 export const descBlock = (col) => (col?.description ? h("div", { class: "col-desc" }, descNodes(col.description)) : null);
+/** The column's icon as a small inline node (null when it has none). */
+export const colIcon = (col) => (col?.icon ? h("span", { class: "col-icon", "aria-hidden": "true" }, iconNode(col.icon)) : null);

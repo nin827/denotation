@@ -1151,3 +1151,9 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 /* choice: @ references and custom values */
 a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--blk-tint) 240); border-color: oklch(var(--blk-fg) 240 / .35); text-decoration: none; }
 .pick-add { width: 100%; text-align: left; }
+
+/* column icons */
+.col-icon { display: inline-flex; align-items: center; margin-right: var(--sp-4); color: var(--muted); vertical-align: middle; }
+.col-icon .icon-svg { width: 1em; height: 1em; }
+.col-icon-row { display: flex; align-items: center; gap: var(--sp-6); margin: var(--sp-4) 0; }
+.col-icon-face { display: inline-flex; min-width: 1.4em; justify-content: center; font-size: 1.2em; }

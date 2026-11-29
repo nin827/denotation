@@ -20,9 +20,14 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.locator(".db-table th.col-head").first().click();
   await page.waitForSelector(".modal");
   await page.locator(".modal textarea").first().fill("Pick **one**, see [the guide](https://example.com/guide)");
+  // an icon for the column
+  await page.locator(".col-icon-row button", { hasText: "Choose an icon" }).click();
+  await page.waitForSelector(".icon-grid button");
+  await page.locator(".icon-grid button").first().click();
   await page.locator(".modal-actions .primary").click();
   await page.waitForSelector(".modal", { state: "detached" });
   await page.waitForSelector(".col-desc-btn");
+  if (!(await page.locator("th.col-head .col-icon svg").count())) fails.push("column icon not shown in the header");
   await page.locator(".col-desc-btn").first().click();
   await page.waitForSelector(".col-desc-full a");
   const link = await page.locator(".col-desc-full a").getAttribute("href");
