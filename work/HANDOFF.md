@@ -14,6 +14,8 @@ tickets in `work/ticket/`.
 
 ## Built recently (newest first)
 
+- Browser copy in **IndexedDB** (`adapters/indexeddb.js`, one-time verified migration from localStorage; roadmap item 2 done). Known cost: `list("rows",{dbId})` reads every row; add a dbId index if big workspaces feel slow. E2e scripts that seed `denotion:pages:*` in localStorage (`smoke.cjs`, `embeds2.cjs`, `fuzz-xss.cjs`) need updating for IndexedDB.
+- **Change folder…** for local folder locations too.
 - **0.2** (see CHANGELOG): relation / rollup / LOOKUP, Choice column (limits, pair rules, custom values, `@` refs),
   Structured column (`structured.js` data model, `ui/structuredEditor.js` text-like editor), select colours and icons
   (`optionStyle.js`), column icons (with colour) and descriptions (`ui/colDesc.js`), JSON editor (`ui/jsonCode.js`),
