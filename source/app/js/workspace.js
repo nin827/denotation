@@ -565,8 +565,9 @@ export function createWorkspace(store) {
     // chips are searched as the text they show: terms (text + definition), constant values, status labels, page titles
     const termResolver = (repo) => (n) => {
       if (n.kind === "term") {
-        const t = termsOf(repo).find((x) => x.id === n.args[0]);
-        return t ? `${t.text} ${definitionText(t.definition, termsOf(repo))}` : undefined;
+        const list = termsOf(repo);
+        const t = list.find((x) => x.id === n.args[0]);
+        return t ? `${t.text} ${definitionText(t.definition, list)}` : undefined;
       }
       if (n.kind === "const") {
         const c = constantById(repo, n.args[0]);

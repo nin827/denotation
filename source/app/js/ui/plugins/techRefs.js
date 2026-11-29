@@ -5,12 +5,11 @@ import { h } from "../dom.js";
 import { ico } from "../../icons/index.js";
 import { registerChipKind } from "../inlineChips.js";
 import { tokenFallback } from "../../blocks/inline.js";
-import { setTermLookup, trefValue } from "../../links.js";
+import { setTermLookup, trefValue, normTitle } from "../../links.js";
 import { findRepo } from "../../constants.js";
 import { termsOf, termById } from "../../terms.js";
 import { repoOf, repaintOnTerms } from "../termsUi.js";
 
-const norm = (s) => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const getter = (repo) => (id) => termById(repo, id);
 
 function render(n, ctx) {
@@ -32,9 +31,7 @@ registerChipKind("tref", { render, text });
 
 // `@#term.<name>.…` typed in the editor: the term is looked up (case-insensitive) in the repository that owns the page.
 setTermLookup((name, opts) => {
-  const pages = typeof opts?.pages === "function" ? null : opts?.pages;
-  const list = Array.isArray(pages) ? pages : [];
-  const repo = findRepo(list, opts?.self?.id);
-  const want = norm(name);
-  return termsOf(repo).find((t) => norm(t.text) === want)?.id ?? null;
+  const list = Array.isArray(opts?.pages) ? opts.pages : [];
+  const want = normTitle(name);
+  return termsOf(findRepo(list, opts?.self?.id)).find((t) => normTitle(t.text) === want)?.id ?? null;
 });

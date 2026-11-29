@@ -5,7 +5,7 @@ tickets in `work/ticket/`.
 
 ## Where things are
 
-- Version **0.1** (`config.version`, `package.json`). `main` = the work branch, deployed to GitHub Pages from `main`
+- Version **0.2** (`config.version`, `package.json`). `main` = the work branch, deployed to GitHub Pages from `main`
   (the root `index.html` forwards to `source/app/`).
 - Tests: `npm test` (unit, built-in runner, ~640 tests incl. seeded fuzz), browser e2e in `work/test/e2e/*.cjs`
   (Playwright, `PORT=809x`, never 8080). Run any e2e with the CSP watcher:
@@ -14,6 +14,13 @@ tickets in `work/ticket/`.
 
 ## Built recently (newest first)
 
+- **0.2** (see CHANGELOG): relation / rollup / LOOKUP, Choice column (limits, pair rules, custom values, `@` refs),
+  Structured column (`structured.js` data model, `ui/structuredEditor.js` text-like editor), select colours and icons
+  (`optionStyle.js`), column icons (with colour) and descriptions (`ui/colDesc.js`), JSON editor (`ui/jsonCode.js`),
+  Export dialog with presets (`exportOpts.js`, `ui/exportUi.js`), block aliases and `@@` / `x@@` / `!@@` / `x!@@` /
+  `@#term` references (`links.js`, `ui/plugins/techRefs.js`), Term groups and levels (`terms.js`), sidebar without the
+  repository row (actions in ⋯ › Repository), long-title wrap setting, theme mode Adapt, Import / Export regrouped,
+  Reference dialog (Constant / Status / Term).
 - PIN-locked sign-in tokens, Content-Security-Policy meta; cross-tab lock, linked-image setting, anchored editors and
   the `-x^2` maths rule (see "Last batch" below).
 - Ticket 016/020 follow-ups: background formula refresh after constant changes, search sees chip text, stable table
@@ -34,6 +41,8 @@ tickets in `work/ticket/`.
 
 ## Open / waiting on the owner
 
+- **025 linked JSON types / stable ids:** design only, waiting on the owner's answers.
+- **026 Term groups, `@#`, `!@@`:** built with defaults; questions and known gaps in the ticket.
 - **020 cloud:** needs the Google OAuth client ID and Azure app ID (step-by-step in the ticket). Then test with real
   accounts and confirm CSP hosts (OneDrive may need `*.livefilestore.com` / `*.storage.live.com`).
 - **005 APK:** waiting until the owner tries the installed web app on Android.

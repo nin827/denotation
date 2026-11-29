@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2 (in progress)
+## 0.2 (2026-11-29)
 
 - The repository's constants / statuses / terms dialog is now titled **Reference**, with tabs **Constant**, **Status** and **Term**.
 - Import / Export menu regrouped: *Export · Denotation backup* (JSON file, ZIP file (Denotation), ZIP file with password…, Folder (Denotation)…), *Export · Markdown* (ZIP file (Markdown), Folder (Markdown)…), then *Import* (File…, Folder…).

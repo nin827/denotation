@@ -7,9 +7,10 @@ import { pickEmoji } from "./emoji.js";
 import { CUSTOM_MODES, CUSTOM_LABEL } from "../choice.js";
 import { cleanStyles } from "../optionStyle.js";
 import { HUES } from "../blocks/model.js";
-import { structuredConfigUi, finalConfig } from "./structuredEditor.js";
+import { structuredConfigUi } from "./structuredEditor.js";
+import { cleanConfig } from "../structured.js";
 import { ico, iconNode } from "../icons/index.js";
-import { colIcon as colIconNode } from "./colDesc.js";
+import { colIcon as colIconNode, DESC_MAX } from "./colDesc.js";
 import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
 import { parseType, formatType, leafPaths } from "../typespec.js";
@@ -471,7 +472,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     run: async () => {
       draft.name = draft.name.trim();
       draft.description = (draft.description ?? "").trim();
-      if (draft.type === "structured") draft.config = finalConfig(draft.config);
+      if (draft.type === "structured") draft.config = cleanConfig(draft.config);
       if (draft.type === "select") {
         draft.config.styles = cleanStyles(draft.config.styles, draft.config.options);
         if (!Object.keys(draft.config.styles).length) delete draft.config.styles;
@@ -579,7 +580,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       h("label", {}, "Name", nameInput),
       iconRow(),
       h("label", {}, "Description (optional)", h("textarea", {
-        rows: 2, maxlength: 500, value: draft.description ?? "", placeholder: "What goes in this column. **Bold**, *italic*, `code` and [links](https://example.com) work.",
+        rows: 2, maxlength: DESC_MAX, value: draft.description ?? "", placeholder: "What goes in this column. **Bold**, *italic*, `code` and [links](https://example.com) work.",
         onInput: (e) => {
           draft.description = e.target.value;
         }

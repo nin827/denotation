@@ -19,7 +19,8 @@ export function detectShortcut(text) {
 // status ({{status:<id>}}) and formula ({{= expression}}: the text up to }} is one argument; only \\ and \} need escaping).
 // Page links and embeds (stored by id, see js/links.js): {{link:<pageId>}}, {{xlink:<pageId>}} (hidden link: no graph edge),
 // {{embed:<pageId>|h|<headingBlockId>}} (a heading section), {{embed:<pageId>|b|<blockId>,<blockId>,...}} (chosen blocks) and
-// {{embed:<pageId>|p|}} (the whole page); {{xembed:...}} is the same, hidden from the graph. {{tref:<termId>|description|name}}:
+// {{embed:<pageId>|p|}} (the whole page); {{xembed:...}} is the same, hidden from the graph. {{bref:<pageId>|<blockId>}} and
+// {{xbref:...}}: a reference to one block (typed @@page.alias). {{tref:<termId>|description}} or {{tref:<termId>|name}}:
 // technical reference to a Term field (typed @#term.<Name>.description).
 export const TOKEN_KINDS = ["value", "date", "preset", "const", "page", "check", "status", "formula", "link", "xlink", "bref", "xbref", "embed", "xembed", "tref", "img", "term", "math", "plot", "chart"];
 export const EMBED_MAX_BLOCKS = 12;
@@ -322,7 +323,7 @@ export function parseInline(s) {
         continue;
       }
     }
-    if (ch === "@" && !isWord(s[i - 1]) && s[i - 1] !== ".") {
+    if (ch === "@" && !isWord(s[i - 1]) && s[i - 1] !== "." && s[i - 1] !== "@") {
       BLOCK_REF_AT.lastIndex = i;
       const m = BLOCK_REF_AT.exec(s);
       if (m) {

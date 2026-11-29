@@ -11,10 +11,10 @@ export const MAX_CATEGORIES = 60;
 export const MAX_TERM_TEXT = 80;
 export const MAX_TERM_DEF = 500;
 export const MAX_TERM_CAT = 40;
-export const MAX_MEMBERS = 200;
+const MAX_MEMBERS = 200;
 export const MAX_LEVEL = 9;
 // a {{term:<id>}} token inside a definition (shown as the term's current name; never expanded further)
-export const DEF_TOKEN_RE = /\{\{term:([A-Za-z0-9_-]{1,64})\}\}/g;
+const DEF_TOKEN_RE = /\{\{term:([A-Za-z0-9_-]{1,64})\}\}/g;
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 // trim again after the cut so a cut that lands on a space gives the same text on the next clean (idempotent)
@@ -217,7 +217,6 @@ const cleanedOnce = (list, clean) => {
 export const termsOf = (repo) => cleanedOnce(repo?.terms, cleanTerms);
 export const termById = (repo, id) => termsOf(repo).find((t) => t.id === id) ?? null;
 export const categoriesOf = (repo) => cleanedOnce(repo?.termCategories, cleanCategories);
-export const categoryDefaults = (repo, name) => categoriesOf(repo).find((c) => norm(c.name) === norm(name)) ?? null;
 export const childrenOf = (terms, id) => (terms ?? []).filter((t) => t.parentId === id);
 
 /** A fresh term (cleaned) or null when the text is empty. A `parentId` is kept as given: the caller checks it with canBranch. */

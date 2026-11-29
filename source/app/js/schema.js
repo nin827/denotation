@@ -4,7 +4,7 @@ import { relationTitles } from "./relationIndex.js";
 import { cleanIcon } from "./terms.js";
 import { normBg } from "./blocks/model.js";
 import { optionStyleProblem } from "./optionStyle.js";
-import { allowsNumber, refId, itemOk, choiceLabel, choiceLabels, choiceConfigProblem } from "./choice.js";
+import { allowsNumber, numberFromText, refId, itemOk, choiceLabel, choiceLabels, choiceConfigProblem } from "./choice.js";
 import { validateStructured, configProblem as structuredProblem, summaryStructured } from "./structured.js";
 
 export const SCALAR_TYPES = ["text", "number", "checkbox", "date"];
@@ -193,8 +193,10 @@ function normalizeMulti(cfg, value, strict = true) {
   for (const raw of list) {
     let v = raw;
     // typed numbers arrive as text from inputs and CSV: a number where numbers are allowed
-    if (typeof v === "string" && !options.includes(v) && refId(cfg, v) === null && allowsNumber(cfg) && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(v.trim()) && Number.isFinite(Number(v))) v = Number(v);
-    if (typeof v === "string" && !options.includes(v) && refId(cfg, v) === null) v = v.trim();
+    if (typeof v === "string" && !options.includes(v) && refId(cfg, v) === null) {
+      v = v.trim();
+      if (allowsNumber(cfg) && numberFromText(v) !== null) v = numberFromText(v);
+    }
     if (!itemOk(cfg, v)) {
       if (strict) throw new Error(`"${typeof v === "string" ? v : JSON.stringify(v)}" is not an option`);
       continue;

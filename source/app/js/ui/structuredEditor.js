@@ -8,11 +8,11 @@ import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { chipKindPlugin } from "./inlineChips.js";
 import { termChipNode } from "./termsUi.js";
-import { cleanConfig, fromText, textOf, validateStructured, addLine, skeleton, ITEM_TYPES, SEPARATORS, HEADER_ENDS, segments, summaryStructured, blockView } from "../structured.js";
+import { cleanConfig, fromText, textOf, validateStructured, ITEM_TYPES, SEPARATORS, HEADER_ENDS, segments, summaryStructured } from "../structured.js";
 
 let env = { terms: () => null, ctx: () => null, term: () => null };
-/** `terms(dbId)` -> [{ id, text, category }] of the database's repository (null when unknown); `ctx(dbId)` -> chip context for the Term picker. */
-/** `term(dbId, termId)` -> the resolved Term (text, colour, icon) for coloured chips, or null. */
+/** `terms(dbId)` -> [{ id, text, category }] of the database's repository (null when unknown); `ctx(dbId)` -> chip context
+ *  for the Term picker; `term(dbId, termId)` -> the resolved Term (text, colour, icon) for coloured chips, or null. */
 export function setStructuredEnv(e) {
   env = { ...env, ...e };
 }
@@ -123,7 +123,6 @@ function itemExtras(item, dbId) {
 /** Controls for `cfg` (the column's config, edited in place) as an array of nodes; `redraw()` rebuilds them after structural changes. */
 export function structuredConfigUi(cfg, redraw, dbId = null) {
   if (!Array.isArray(cfg.lines)) cfg.lines = [];
-  const field = (label, ...kids) => h("label", { class: "st-field" }, label, ...kids);
   const check = (label, get, set) => h("label", { class: "set-check" }, h("input", { type: "checkbox", checked: !!get(), onChange: (e) => set(e.target.checked) }), ` ${label}`);
   const lineBox = (l, i) => {
     l.item ??= { type: "text" };
@@ -138,12 +137,12 @@ export function structuredConfigUi(cfg, redraw, dbId = null) {
     return h("fieldset", { class: "st-line" },
       h("legend", {}, `Line ${i + 1}`),
       h("div", { class: "st-head-row" },
-        field("Header", h("input", { type: "text", maxlength: 40, value: l.header ?? "", placeholder: "Thing", onInput: (e) => {
+        itemField("Header", h("input", { type: "text", maxlength: 40, value: l.header ?? "", placeholder: "Thing", onInput: (e) => {
           l.header = e.target.value;
         } })),
-        field("Ends with", h("input", { type: "text", class: "st-hend", list: "st-hends", maxlength: 3, size: 3, value: l.hsep ?? ":", "aria-label": "Character after the header", onInput: (e) => {
+        itemField("Ends with", h("input", { type: "text", class: "st-hend", list: "st-hends", maxlength: 3, size: 3, value: l.hsep ?? ":", "aria-label": "Character after the header", onInput: (e) => {
           l.hsep = e.target.value;
-        } }), h("datalist", { id: "st-hends" }, HEADER_ENDS.map((x) => h("option", { value: x })))),
+        } })),
         h("div", { class: "st-line-tools" },
           h("button", { type: "button", class: "icon", title: "Move up", "aria-label": "Move line up", disabled: i === 0, onClick: () => move(-1) }, ico("arrow-up")),
           h("button", { type: "button", class: "icon", title: "Move down", "aria-label": "Move line down", disabled: i === cfg.lines.length - 1, onClick: () => move(1) }, ico("arrow-down")),
@@ -152,18 +151,18 @@ export function structuredConfigUi(cfg, redraw, dbId = null) {
             redraw();
           } }, ico("trash")))),
       h("div", { class: "st-2" },
-        field("Separator", h("select", { onChange: (e) => {
+        itemField("Separator", h("select", { onChange: (e) => {
           l.sep = e.target.value;
           redraw();
         } }, SEPARATORS.map((s) => h("option", { value: s.id, selected: (l.sep ?? "|") === s.id }, s.label)))),
-        field((l.fields ?? []).length ? "(Extend) contents" : "Contents", h("select", { onChange: (e) => {
+        itemField((l.fields ?? []).length ? "(Extend) contents" : "Contents", h("select", { onChange: (e) => {
           l.item = { type: e.target.value };
           redraw();
         } }, ITEM_TYPES.map((t) => h("option", { value: t.id, selected: item.type === t.id }, t.label)))),
-        field("Fewest items", h("input", { type: "number", min: 0, value: l.minItems ?? "", placeholder: "0", onInput: (e) => {
+        itemField("Fewest items", h("input", { type: "number", min: 0, value: l.minItems ?? "", placeholder: "0", onInput: (e) => {
           l.minItems = num(e.target.value);
         } })),
-        field("Most items", h("input", { type: "number", min: 0, value: l.maxItems ?? "", placeholder: "No limit", onInput: (e) => {
+        itemField("Most items", h("input", { type: "number", min: 0, value: l.maxItems ?? "", placeholder: "No limit", onInput: (e) => {
           l.maxItems = num(e.target.value);
         } }))),
       ...extras,
@@ -237,6 +236,7 @@ export function structuredConfigUi(cfg, redraw, dbId = null) {
     h("h5", { class: "st-h" }, "Lines")
   ];
   return [
+    h("datalist", { id: "st-hends" }, HEADER_ENDS.map((x) => h("option", { value: x }))), // one shared list (an id may occur once)
     ...fieldsSection,
     h("p", { class: "hint" }, "The cell holds text made of lines like “Thing: Apple. | Bee. | Cow.”. Set up the lines it may have and what each item must be."),
     ...cfg.lines.map(lineBox),
@@ -255,8 +255,6 @@ export function structuredConfigUi(cfg, redraw, dbId = null) {
     })
   ];
 }
-/** The config as it will be saved (cleaned; ids kept). */
-export const finalConfig = (cfg) => cleanConfig(cfg);
 
 // ---------- the cell dialog: a form of clicks, selections and fields ----------
 const blank = (v) => v === "" || v == null || (typeof v === "number" && !Number.isFinite(v));
@@ -418,7 +416,7 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
       list().push("");
       set(list());
       draw();
-      body.querySelectorAll(`[data-line="${def.id}"] .sf-in`)?.[body.querySelectorAll(`[data-line="${def.id}"] .sf-in`).length - 1]?.focus?.();
+      [...body.querySelectorAll(`[data-line="${def.id}"] .sf-in`)].pop()?.focus();
     } }, ico("plus")));
     return parts;
   };
@@ -490,13 +488,13 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
     } }, ico("code"), " Edit as text"));
   const draw = () => {
     if (textMode) {
-      const check2 = () => {
+      const checkText = () => {
         const r = fromText(area.value, cfg, { terms: terms() });
         globalIssues.replaceChildren(...(area.value.trim() === "" ? [] : r.issues.length
           ? r.issues.slice(0, 8).map((i) => h("div", { class: "je-flag" }, ico("triangle-exclamation-point"), ` ${i.line ? `Line ${i.line}: ` : ""}${i.message}`))
           : [h("div", { class: "je-ok" }, ico("circle-check"), " Matches the lines")]));
       };
-      area.oninput = check2;
+      area.oninput = checkText;
       body.replaceChildren(
         h("div", { class: "st-tools" }, h("button", { type: "button", title: "Back to the form", onClick: () => {
           entries = toEntries(fromText(area.value, cfg, { terms: terms() }).value, cfg, terms());
@@ -505,7 +503,7 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
         } }, ico("list"), " Edit as a form")),
         area, globalIssues,
         h("p", { class: "hint" }, cfg.lines.map((l) => `${l.header}${l.hsep} ${l.fields ? [...l.fields.map((id) => cfg.fields.find((f) => f.id === id)?.name ?? "?"), ...(l.extend ? ["(Extend)\u2026"] : [])].join(` ${l.sep} `) : `items separated by ${l.sep}`}`).join("  \u00b7  ") + ". Use \\ before a separator to keep it inside an item."));
-      check2();
+      checkText();
       return;
     }
     blockIssues = [];

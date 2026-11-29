@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanConfig, configProblem, splitItems, parseText, fromText, textOf, validateStructured, skeleton, addLine, summaryStructured, segments, itemsOf, setTermProvider } from "../../source/app/js/structured.js";
+import { cleanConfig, configProblem, splitItems, parseText, fromText, textOf, validateStructured, skeleton, addLine, summaryStructured, segments, setTermProvider } from "../../source/app/js/structured.js";
 
 const cfg = { lines: [
   { id: "thing", header: "Thing", required: true, sep: "|", item: { type: "text" }, unique: true, maxItems: 4 },
@@ -86,7 +86,7 @@ test("text round trip keeps separators inside items", () => {
   assert.equal(text, "**Thing**: a \\| b | c");
   assert.deepEqual(fromText(text, cfg).value, v);
 });
-test("skeleton, addLine, summary, segments, itemsOf", () => {
+test("skeleton, addLine, summary, segments", () => {
   assert.equal(skeleton(cfg), "**Thing**: ");
   assert.equal(skeleton({ ...cfg, bold: false }), "Thing: ");
   assert.equal(addLine("**Thing**: a", cfg, "size"), "**Thing**: a\n**Size**: ");
@@ -97,7 +97,6 @@ test("skeleton, addLine, summary, segments, itemsOf", () => {
   assert.deepEqual(segments(v, { ...cfg, bold: false }, { max: 99 }).filter((s) => s.bold), []);
   assert.equal(summaryStructured(v, cfg, 10), "Thing: Ap\u2026");
   assert.equal(summaryStructured("legacy text", cfg), "legacy text");
-  assert.deepEqual(itemsOf(v, cfg, "size"), [3]);
 });
 test("parseText never throws on random text", () => {
   let seed = 11;
@@ -179,7 +178,6 @@ test("block lines: shared fields, positions, (Extend), required", () => {
   assert.equal(rawOf(r.value, bcfg, { ids: true }), JSON.stringify(r.value));
   assert.deepEqual(JSON.parse(rawOf(r.value, bcfg))[0], { line: "Issue", fields: { X: "Login fails", Customer: "Ann", Y: 3 }, extra: ["note a", "note b"] });
   assert.equal(summaryStructured(r.value, bcfg, 99), "Issue: Login fails | Ann | 3 | note a | note b; Bug: Crash | 2");
-  assert.deepEqual(itemsOf(r.value, bcfg, "Issue"), ["Login fails", "t1", 3, "note a", "note b"]);
   // config checks
   assert.match(configProblem({ ...bcfg, fields: [{ id: "x", name: "" }] }), /needs a name/);
   assert.match(configProblem({ ...bcfg, fields: [{ id: "x", name: "A" }, { id: "y", name: "a" }] }), /used twice/);

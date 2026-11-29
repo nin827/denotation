@@ -10,7 +10,7 @@ import { termsOf, categoriesOf, resolveTerm, treeOrder, filterTerms } from "../t
 
 // ---------- change event ----------
 /** Fired after terms or category defaults change, so every chip repaints. */
-export const TERMS_EVENT = "denotion:chip-terms";
+const TERMS_EVENT = "denotion:chip-terms";
 export const termsChanged = () => document.dispatchEvent(new CustomEvent(TERMS_EVENT));
 /** Run `fn` now and again on every terms / constants event for as long as `el` stays in the page. */
 export function repaintOnTerms(el, fn) {
@@ -114,7 +114,7 @@ function cardBody(res) {
   ].filter(Boolean);
 }
 /** True when a card would show something beyond the chip itself. */
-export const hasCard = (res) => !!(res.definition || res.parent || res.category || res.isGroup || res.level);
+const hasCard = (res) => !!(res.definition || res.parent || res.category || res.isGroup || res.level);
 
 function place(chip) {
   const r = chip.getBoundingClientRect();
@@ -154,7 +154,7 @@ function wire() {
   document.addEventListener("denotation:close-popovers", () => hideCard());
   window.addEventListener("hashchange", () => hideCard());
 }
-export function showCard(chip, res, { pin = false } = {}) {
+function showCard(chip, res, { pin = false } = {}) {
   if (!hasCard(res)) return;
   wire();
   clearTimeout(timer);

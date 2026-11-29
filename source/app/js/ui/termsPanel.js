@@ -485,12 +485,12 @@ export function createTermsPanel({ current, persist, countLists }) {
         }
       }
     }
-    panel.replaceChildren(
+    panel.replaceChildren(...[
       h("p", { class: "hint rs-help" }, "Name a word once, use it anywhere in this repository. Type ", h("code", {}, "@name"), " or ", h("code", {}, "/Term"), " in text for a bold chip. Edit it here and every chip updates."),
       h("div", { class: "tm-bar" }, search, kindSel, h("button", { type: "button", class: "rs-add-term", onClick: () => add() }, ico("plus"), " Add term")),
       defaults(names),
       h("div", { class: "tm-list", role: "list", "aria-label": "Terms" }, ...body.length ? body : [h("div", { class: "ip-empty" }, terms.length ? "No terms match." : "No terms yet.")])
-    );
+    ].filter(Boolean));
     if (focusPick) {
       focusPick = false;
       panel.querySelector(".tm-pick-in")?.focus();

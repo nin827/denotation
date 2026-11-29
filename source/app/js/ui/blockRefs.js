@@ -22,7 +22,7 @@ export function focusBlock(root, ref) {
   return true;
 }
 /** The reference text for a block of page `pageId`: @<pageId>.<alias or id>. */
-export const blockRef = (pageId, b) => `@${pageId}.${b.alias || b.id}`;
+const blockRef = (pageId, b) => `@${pageId}.${b.alias || b.id}`;
 
 async function copyText(text, done) {
   try {

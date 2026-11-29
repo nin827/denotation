@@ -1,5 +1,5 @@
 import { textOf } from "./structured.js";
-import { choiceLabels, itemFromText, allowsText, allowsNumber, allowsRefs } from "./choice.js";
+import { choiceLabels, itemFromText } from "./choice.js";
 import { summarize, rollupKind, rollupText } from "./schema.js";
 import { relationTitles, hasTitles, idsForTitles } from "./relationIndex.js";
 import { newId } from "./ids.js";
@@ -399,7 +399,7 @@ export function fromText(col, text) {
     case "multiSelect": {
       const pieces = splitOptions(t, col.config?.options);
       // text the column can read as a custom value, a number or an @Title reference stays; the rest fails validation later
-      return pieces.map((x) => ((allowsText(col.config) || allowsNumber(col.config) || allowsRefs(col.config)) ? itemFromText(col.config, x) ?? x : x));
+      return pieces.map((x) => itemFromText(col.config, x) ?? x);
     }
     // titles (or row ids) of the target's rows, comma-separated; needs the target's titles loaded (loadRelated)
     case "relation":

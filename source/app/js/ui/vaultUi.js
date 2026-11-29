@@ -230,7 +230,6 @@ export function createVaultUi(ctx) {
   // ---------- storage locations (main + backups) ----------
   const st = () => store.status();
   const mainLoc = () => st().locations.find((l) => l.role === "main") ?? null;
-  const backupLocs = () => st().locations.filter((l) => l.role === "backup");
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const when = (t) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never");
   /** Auto mode: "3 changes · next push in 4 min" (minute granularity), or "" when nothing waits. */
