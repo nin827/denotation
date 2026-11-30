@@ -17,7 +17,7 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
   Nothing loads from a CDN, so the app works offline. `npm` is just a script runner (`npm start`, `npm test`), with no dependencies.
   Dev-only exception: Playwright (preinstalled) for the browser smoke test.
 - **Served over HTTP:** `npm start` (`python3 -m http.server 8080 -d source/app`, binds 127.0.0.1). Port 8080 is the
-  owner's real data; worker agents test on **8090–8099**, never 8080.
+  owner's real data; agents test on **8090–8099**, never 8080.
 - After adding, removing or renaming any file under `source/app/`, run `node work/tools/gen-sw-files.mjs` (service-worker
   precache list; `work/test/pwa.test.js` checks it).
 - Every path is relative (GitHub Pages serves under `/<repo>/`). No leading `/` in fetches, imports or links.
@@ -39,13 +39,18 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
 
 ## Workflow
 
-- **Lead-worker agents.** The terms are *lead agent* and *worker agents* (use these names in briefs, docs and reports).
-  The *lead agent* (the main chat session, the orchestrator) plans, writes narrow briefs (goal, files owned, spec, how to
-  verify), reviews diffs, runs tests and verifies in the browser. Implementation goes to *worker agents*. Parallel worker
-  agents must never own the same files.
-- **Worker agent models, by task:**
+- **Top-mid-low agents.** Use these names in briefs, docs and reports.
+  - **Top agent:** the chat session with the owner. It plans, writes narrow briefs (goal, files owned, spec, how to
+    verify), reviews diffs, runs tests, verifies in the browser and owns the docs.
+  - **Mid agents:** manage low agents for a larger piece of work (split it, brief, review, integrate), then report to the top agent.
+  - **Low agents:** do the main work (coding, research, checks).
+  - Tiers depend on the top agent's model: on **Opus**, top-mid-low (mid agents when a piece needs its own orchestration,
+    otherwise top-low); on **Sonnet**, top-low only (no mid agents); on **Haiku**, the top agent cannot employ agents and
+    does the work itself.
+  - Parallel agents must never own the same files.
+- **Agent models, by task:**
   - **Sonnet:** most coding work and basic research (the default).
-  - **Opus:** critical or sensitive code (storage, sync, auth, data migration), sub-orchestration, deeper research.
+  - **Opus:** critical or sensitive code (storage, sync, auth, data migration), mid agents, deeper research.
   - **Haiku:** data retrieval, lookups and simple queries only.
 - **Owner preferences:** try the simple solution first and go more complex only if asked. Keep explanations short.
   Split long output into several messages. If the owner's `budget` skill is active, plan on Opus, implement on Sonnet,
@@ -53,7 +58,7 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
 - **Don't block on questions.** Put open questions in `work/ticket/NNN-slug.md` (see `work/ticket/README.md`), carry on with a
   sensible default, and walk through them when the owner says "clear tickets".
 - **Commits:** group related, tested work into one commit (e.g. a feature with its docs, tests and follow-up fixes)
-  instead of many small ones, so history stays readable. Push after each. Never commit files a worker agent still owns.
+  instead of many small ones, so history stays readable. Push after each. Never commit files an agent still owns.
 - **Delivery** is the repo and GitHub Pages. Don't publish Claude artifacts.
 
 ## Docs
@@ -63,7 +68,7 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
 - `README_TECHNICAL.md`: the technical manual (architecture, storage interface, data model, testing).
 - `CLAUDE.md`: the developer and agent spec.
 - `work/HANDOFF.md`: current state and open items for the next session; update it before stopping.
-- The lead agent owns all docs; worker agents report doc changes instead of editing them, unless a brief assigns a doc.
+- The top agent owns all docs; mid and low agents report doc changes instead of editing them, unless a brief assigns a doc.
 
 ## Testing
 
