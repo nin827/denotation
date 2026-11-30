@@ -599,6 +599,11 @@ function drawSidebar() {
       await ws.setFavorite(p.id, !p.favorite);
       await refresh();
     },
+    onMoveTo: async (p, parentId) => {
+      await ws.movePage(p.id, parentId);
+      await refresh();
+    },
+    onOpenNewTab: () => (tabs.enabled() ? (id) => tabs.openNew(hashFor(id)) : null),
     onDuplicate: async (p) => {
       await persistence.flush();
       const c = await duplicateWithProps(ws, pages, p.id);

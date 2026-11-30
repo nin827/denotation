@@ -137,6 +137,7 @@ export function createTabs(opts) {
 
   return {
     enabled: () => on,
+    openNew,
     /** After the page list is known and before the first route: restore tabs, then follow the URL (or restore the active tab). */
     init() {
       state = sanitizeTabs(opts.getTabs());

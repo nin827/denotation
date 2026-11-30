@@ -138,7 +138,7 @@ Every item in the sidebar has its own menu:
 - **Phone or tablet:** press and hold it for about half a second.
 - **Keyboard:** Tab to the item and press **Shift+F10** (or the Menu key). This uses your browser's standard context-menu key, so it can depend on your system.
 
-The menu is grouped: **Open** and **Add sub-page** (or **Add page or database** and **Graph** on a repository); **Rename**, **Duplicate** and **ID**; **Add to favorites** / **Remove from favorites** and **Move up** / **Move down**; **Other:** for less common items (**Hide from sidebar**, **Data source** on a database, **Constants… / Statuses… / Terms… / Types…** on a repository, **AI access…**); then **Archive** and **Move to trash**.
+The menu is grouped: **Add sub-page:** (or **Add page or database:** and **Graph** on a repository), plus **Open in new tab** in the installed app; **Rename**, **Duplicate** and **Add to favorites** / **Remove from favorites**; **Move:** (**Move up**, **Move down**, and **Move to:** another page); **Other:** for less common items (**ID**, **Hide from sidebar**, **Archive**, **Data source** on a database, **Constants… / Statuses… / Terms… / Types…** on a repository, **AI access…**); then **Move to trash** on its own. Click a page (or press Enter on it) to open it.
 
 **Reorder and nest.** Pages in the tree are ordered by creation until you move one. With a mouse or pen, drag a page up or down among its siblings; drop it on the middle of another page to nest it inside. **Move up** and **Move down** in the menu do the same from the keyboard or on touch (touch has no dragging, so a long-press never starts a drag). Only the page you moved changes; the others keep their place. Repositories, favourites and templates are not reordered.
 

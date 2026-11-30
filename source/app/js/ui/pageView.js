@@ -30,6 +30,7 @@ import { renderRepoBody } from "./workspaceViews.js";
 import { repoHomeOf, setRepoHome } from "../repoNames.js";
 import { openRepoRename } from "./repoRename.js";
 import { pageIdItem } from "./pageRefs.js";
+import { moveTargets } from "../moveTargets.js";
 import { databaseMenuItems, editRules, useTemplate } from "./dbPageMenu.js";
 import { refsChanged } from "./termsUi.js";
 
@@ -510,8 +511,7 @@ function pageMenuItems(env, target, opts) {
         env.open(c.id);
       } }
     );
-    const banned = target.type === "repo" ? null : descendantIds(all, target.id);
-    const homes = banned ? all.filter((p) => ["doc", "repo"].includes(p.type) && !banned.has(p.id) && !isHidden(all, p) && !inTemplate(all, p) && p.id !== target.parentId).slice(0, 40) : [];
+    const homes = moveTargets(all, target);
     if (homes.length) {
       items.push({
         label: "Move to:",

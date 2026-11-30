@@ -11,7 +11,7 @@
 - **Large databases:** opening a 20,000-row database is about twice as fast and editing a cell no longer recomputes every row (only row-local formulas and rollups of the edited rows).
 - **Check for Updates** no longer hangs: it shows each step (checking, downloading, saving, restarting), gives up on a stalled check after 15 s, waits at most 10 s for the sync push before restarting, and reloads even if the browser never signals the switch.
 - **Linked from** titles follow the Long titles setting (marquee or wrap); hints say to type `@` to link a page.
-- **Sidebar page menu** (right-click) is grouped, with rarely used items (Hide from sidebar, AI access…, repository settings, Data source) under **Other:**.
+- **Sidebar page menu** (right-click) is shorter: Add sub-page, then Rename / Duplicate / favourite, a **Move:** submenu (up, down, **Move to:**), rarely used items under **Other:** (ID, Hide from sidebar, Archive, AI access…, repository settings, Data source) and Move to trash last. **Open in new tab** in the installed app.
 - **Tabs in the installed app:** an installed window gets its own tab strip (Ctrl/Cmd+click or middle-click opens a new tab, Ctrl+Page Down / Up switches, tabs are remembered). Nothing changes in a browser tab.
 - **Page ID and alias:** right-click a page (or page ⋯) → **ID** to copy its ID or reference, or set a short **alias**. Type `@@alias` (or the ID, or the title with `_` for spaces) and a space to link the page; `x@@alias` makes a hidden link.
 - **Shared page properties:** a property can be **Only this page** (default), **Linked pages** (some pages share it) or **Repo-wide** (every page in the repository). Renaming, retyping or editing options on one page changes it everywhere; each page keeps its own value.
