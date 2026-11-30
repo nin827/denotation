@@ -1,7 +1,7 @@
 import { sanitizeSort } from "./sidebarSort.js";
 import { sanitizeTabs } from "./tabsModel.js";
 export const MODES = Object.freeze(["neutral", "light", "dark", "adapt"]);
-export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2, showHidden: false, showFileName: true, showFileId: false, sidebarSort: [], printMode: false, favOpen: true, tplOpen: false, settingsTab: "appearance", toolbarLabels: false, tabs: Object.freeze({ list: [], active: 0 }) });
+export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, headingSpace: 4, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2, showHidden: false, showFileName: true, showFileId: false, sidebarSort: [], printMode: false, favOpen: true, tplOpen: false, settingsTab: "appearance", toolbarLabels: false, tabs: Object.freeze({ list: [], active: 0 }) });
 // Sidebar titles too long for one line: roll as a marquee, or wrap onto up to `titleLines` (1-4) lines and cut off after.
 // Settings dialog sections, in nav order; prefs.settingsTab remembers the last one opened.
 export const SETTINGS_TABS = Object.freeze(["appearance", "privacy", "storage", "ai", "about"]);
@@ -25,6 +25,8 @@ export const LOCAL_FONT = "local";
 export const FONT_SIZE = Object.freeze({ min: 12, max: 24 });
 export const HEADING_STEP = Object.freeze({ min: 0, max: 24 });
 export const HEADING_INTERCEPT = Object.freeze({ min: -24, max: 24 });
+// Space above and below every heading, in px (Settings → Appearance → Heading sizes).
+export const HEADING_SPACE = Object.freeze({ min: 0, max: 48 });
 export function headingSizes(p) {
   if (!p || !(p.headingStep > 0)) return null;
   const at = (n) => Math.min(96, Math.max(8, p.fontSize + (p.headingIntercept || 0) + p.headingStep * (5 - n)));
@@ -103,6 +105,7 @@ export function sanitizePrefs(raw) {
     fontSize: clampInt(r.fontSize, FONT_SIZE, DEFAULTS.fontSize),
     headingStep: clampInt(r.headingStep, HEADING_STEP, DEFAULTS.headingStep),
     headingIntercept: clampInt(r.headingIntercept, HEADING_INTERCEPT, DEFAULTS.headingIntercept),
+    headingSpace: clampInt(r.headingSpace, HEADING_SPACE, DEFAULTS.headingSpace),
     accent: sanitizeAccent(r.accent),
     sidebarLocked: r.sidebarLocked === void 0 ? DEFAULTS.sidebarLocked : !!r.sidebarLocked,
     remoteImages: sanitizeRemoteImages(r.remoteImages),

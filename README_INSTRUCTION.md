@@ -363,7 +363,7 @@ You can also **paste markdown** with several lines and it becomes proper blocks.
 
 **Tables.** Right-click or long-press a cell (or press Shift+F10 in it, or use the handle) for the table menu: **Header row**, **Header column**, **Row N** (add above, add below, delete, height…, reset height), **Column N** (add left, add right, delete, width…, reset width), **Table size:** (**Rows…** and **Columns…** for an exact size, **Reset column widths and row heights**) and **Data source:** (**Set as data source** / **Unset data source**). Row and column actions apply to the cell you opened the menu on. Headers are bold with a heavier line. Drag the right edge of a top-row cell to change a column's width, or the bottom edge of a first-column cell to change a row's height (double-click to reset). Sizes use px, em or rem; a bare number means px. A table used as a data source always reads its first row as column names.
 
-**Columns.** Two to six side-by-side columns. Each is a mini-page of its own: drag blocks into and between them with the handle. Change the count from the block's handle menu.
+**Columns.** Two to four side-by-side columns. Each is a mini-page of its own: drag blocks into and between them with the handle. To make columns from blocks you already have, drag a block by its handle onto the left or right edge of another block (a vertical bar shows where); dropping on the edge of a block inside columns adds a column there, up to four. In the block's handle menu, **Column count:** changes the count; **1 column** turns the columns back into regular blocks (after asking), keeping their content in column order. **Random order** shows the columns in a random order each time you open the app; the saved order stays as it is.
 
 **Image.** Choose **Upload Image** (pictures are shrunk to fit), or paste a link with **Embed Link**. Add a caption underneath. You can also paste an image straight in. If an image from another website won't load, upload the file instead.
 
@@ -465,6 +465,8 @@ Drag to move, scroll or pinch to zoom, and click a node to open it. You can filt
 
 ### Terms
 
+In the Terms panel each category heading folds its terms away; click it again to open it. A search shows every match.
+
 A term is a named word or phrase you define once and reuse as a bold chip. Open **⋯ → Repository: → Terms…** and press **Add Term**. Give it text and, if you like, a short definition, a category and subcategory, a colour and an icon (a Lucide icon or an emoji, shown to the right of the text). In any text, type `@` and start the term's name, or type `/Term`, to insert it. Edit the term once and every chip updates. Hover, focus or tap a chip to read its definition (Esc closes it).
 
 **Full name and abbreviation.** A term's Text is its full name; add an optional **Abbreviation** (up to 20 characters), for example Stun (STN). **Show terms as** in the Terms panel picks how chips, lists, structured cells and exports show terms: **Full name** (default), **Abbreviation**, or **Both** (`Stun (STN)`). Typing `@name`, `/Term` or a term name in a structured column matches either; an exact full name wins over another term's abbreviation.
@@ -488,7 +490,7 @@ Use `#self` for the current page: `@@#self.alias` is a block reference to this p
 
 **Categories** group terms in the dialog (category, then subcategory). Under *Category colour and icon* you can give a category a default colour and icon; its terms use them unless they set their own.
 
-**Branches.** A term can be a branch of another: Long Branch and Short Branch under Branch. Use a term's **⋯** menu → **Add branch**, or pick "Branch of" in its editor. Branches take their parent's colour, icon and category unless they set their own, and appear indented under it. Their card says "Branch of Branch" and shows the parent's definition too. A branch can't have its own branches. When you delete a term that has branches, you choose to delete them too or keep them as ordinary terms. The delete prompt shows how many chips use the term. Markdown export writes a term chip as its bold text and drops the definition.
+**Branches.** A term can be a branch of another: Long Branch and Short Branch under Branch. Use a term's **⋯** menu → **Add branch**, or type in "Branch of" in its editor (it filters the base terms as you type; clear it to make a base term again). Branches take their parent's colour, icon and category unless they set their own, and appear indented under it. Their card says "Branch of Branch" and shows the parent's definition too. A branch can't have its own branches. When you delete a term that has branches, you choose to delete them too or keep them as ordinary terms. The delete prompt shows how many chips use the term. Markdown export writes a term chip as its bold text and drops the definition.
 
 ### Locking a page
 
@@ -900,12 +902,13 @@ Open **⋯ → Settings**. It has five sections: **Appearance**, **Privacy** (li
   - **Recommended:** System sans (the default), System serif, System monospace, Noto Sans, Noto Serif and Noto Sans Mono. The Noto fonts come with the app, so they work offline and look the same everywhere.
   - **On this device:** in Chrome or Edge, **Show Device Fonts** lists the fonts on your computer (your browser asks for permission first). In other browsers, type a font name instead. These fonts only work on the device that has them, so they aren't recommended.
 - **Size**: a slider from 12 to 24 px.
-- **Heading sizes**: two numbers.
+- **Heading sizes**: three numbers.
   - **Font size steps** is the size added for each heading level. `0` keeps the default heading sizes.
   - **Font size intercept** is added to every heading.
+  - **Space above and below** is the gap in px above and below every heading (default 4).
   - A preview line shows the resulting H4 to H1 sizes.
 - **Accent**: pick one of 24 hues (every 15° round the colour wheel, at 80% saturation and brightness) or grey. Text on accent buttons turns dark on light hues such as yellow. Grey shows as dark grey in Neutral and Light, and light grey in Dark. By default the accent is **Random**: a different hue each time you open the app, never grey. Choose Random again to go back to it.
-- **Sidebar → Long titles**: **Marquee** (the default: a title too long for one line scrolls sideways, still with reduced motion) or **Wrap** onto up to 1–4 lines (pick the number); text beyond the last line is cut off with `…`.
+- **Sidebar → Long titles**: **Marquee** (the default: a title too long for one line scrolls sideways, still with reduced motion) or **Wrap** onto up to 1–4 lines (pick the number); text beyond the last line is cut off with `…`. Term descriptions in the Terms panel follow the same choice (hover one to read it all).
 - **Reset All**: puts every setting back to the defaults (except the sidebar lock, the Favourites and Templates folds, and the section you were in).
 
 ---

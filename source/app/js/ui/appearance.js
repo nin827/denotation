@@ -18,6 +18,7 @@ import {
   FONT_SIZE,
   HEADING_STEP,
   HEADING_INTERCEPT,
+  HEADING_SPACE,
   DEFAULTS,
   ACCENT_HUES,
   resolveAccent,
@@ -88,6 +89,7 @@ export function applyPrefs(p) {
   if (mono) root.style.setProperty("--mono", mono);
   else root.style.removeProperty("--mono");
   root.style.setProperty("--font-size", `${p.fontSize}px`);
+  root.style.setProperty("--heading-space", `${p.headingSpace}px`);
   const hs = headingSizes(p);
   for (const n of [1, 2, 3, 4]) {
     if (hs) root.style.setProperty(`--h${n}-size`, `${hs[`h${n}`]}px`);
@@ -337,6 +339,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
         h("h4", {}, "Heading sizes"),
         numRow("set-step", "Font size steps", "headingStep", HEADING_STEP, "Size added per heading level. 0 keeps the default heading sizes."),
         numRow("set-intercept", "Font size intercept", "headingIntercept", HEADING_INTERCEPT, "Added to every heading. With base 12 and step 4, an intercept of -4 gives H4 to H1 = 12-16-20-24."),
+        numRow("set-hspace", "Space above and below", "headingSpace", HEADING_SPACE, "Space in px above and below every heading (default 4)."),
         stepsPreview
       ),
       h(

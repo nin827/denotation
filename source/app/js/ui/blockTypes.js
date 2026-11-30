@@ -12,6 +12,22 @@ import { imageBody } from "./imageBlock.js";
 export { shrink } from "./imageUtil.js";
 
 // Feature modules (ui/plugins/*.js) register extra block bodies here: fn(b, inst, actions) -> Node.
+// Columns with "Random order": shuffled once per app session (redraws while editing keep the same order); stored order unchanged.
+const shuffled = new Map();
+function columnOrder(b) {
+  if (b.shuffle !== true) return b.children;
+  const ids = b.children.map((c) => c.id);
+  let order = shuffled.get(b.id);
+  if (!order || order.length !== ids.length || !ids.every((id) => order.includes(id))) {
+    order = [...ids];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    shuffled.set(b.id, order);
+  }
+  return order.map((id) => b.children.find((c) => c.id === id));
+}
 const PLUGIN_BLOCKS = new Map();
 export function registerBlockType(type, fn) {
   PLUGIN_BLOCKS.set(type, fn);
@@ -25,7 +41,7 @@ export function specialBody(b, inst, a) {
     case "table":
       return tableBody(b, inst, a);
     case "columns":
-      return h("div", { class: "cols" }, b.children.map((col) => h("div", { class: "col", "data-id": col.id }, inst.renderList(col.children, col))));
+      return h("div", { class: "cols" }, columnOrder(b).map((col) => h("div", { class: "col", "data-id": col.id }, inst.renderList(col.children, col))));
     case "image":
       return imageBody(b, inst, a);
     case "bookmark":

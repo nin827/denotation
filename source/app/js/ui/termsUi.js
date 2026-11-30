@@ -77,9 +77,14 @@ export function definitionNodes(parts, { max = 0 } = {}) {
       break;
     }
     if (typeof p === "string") {
-      const text = max ? p.replace(/\s+/g, " ").slice(0, max - used) : p;
+      const full = max ? p.replace(/\s+/g, " ") : p;
+      const text = max ? full.slice(0, max - used) : p;
       used += text.length;
       out.push(text);
+      if (text.length < full.length) {
+        out.push("…");
+        break;
+      }
     } else if (p.missing || p.text === undefined) {
       used += 12;
       out.push(h("span", { class: "ichip ichip-miss" }, ico("info"), h("span", {}, "Not found")));

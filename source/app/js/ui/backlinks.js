@@ -3,33 +3,11 @@
 import { h } from "./dom.js";
 import { ico, pageIcon } from "../icons/index.js";
 import { isHidden } from "../workspace.js";
+import { rollOverflowing } from "./marquee.js";
 
-// Long titles follow Settings > Sidebar > Long titles: "wrap" wraps (css), "marquee" rolls a title that is too long for one line.
-const HOLD_MS = 2e3;
-const SPEED = 30;
-const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-function rollTitles(root) {
-  const titles = [...root.querySelectorAll(".backlink-title")];
-  for (const t of titles) {
-    if (!t.classList.contains("roll")) continue;
-    t.firstElementChild.getAnimations?.().forEach((a) => a.cancel());
-    t.classList.remove("roll");
-  }
-  if (document.documentElement.dataset.titles === "wrap" || calm()) return;
-  const over = titles.filter((t) => t.firstElementChild.animate && t.scrollWidth - t.clientWidth > 1);
-  for (const t of over) t.classList.add("roll");
-  for (const t of over) {
-    const d = t.firstElementChild.scrollWidth - t.clientWidth + 12;
-    const travel = d / SPEED * 1e3;
-    const total = HOLD_MS * 2 + travel;
-    t.firstElementChild.animate([
-      { transform: "translateX(0)", offset: 0 },
-      { transform: "translateX(0)", offset: HOLD_MS / total },
-      { transform: `translateX(${-d}px)`, offset: (HOLD_MS + travel) / total },
-      { transform: `translateX(${-d}px)`, offset: 1 }
-    ], { duration: total, iterations: Infinity, easing: "linear" });
-  }
-}
+// Long titles follow Settings > Sidebar > Long titles (see marquee.js).
+const rollTitles = (root) => rollOverflowing(root.querySelectorAll(".backlink-title"));
+
 
 const OPEN_KEY = "denotation-backlinks-open";
 const isOpen = () => {

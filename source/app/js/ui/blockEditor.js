@@ -21,6 +21,9 @@ import {
   moveUp,
   moveDown,
   columnsSetCount,
+  unwrapColumns,
+  besideRoom,
+  placeBeside,
   move
 } from "../blocks/model.js";
 import { markdownToBlocks, blocksToMarkdown } from "../blocks/markdown.js";
@@ -992,6 +995,18 @@ export function createBlockEditor(container, ctx) {
       save();
       redraw();
     },
+    unwrapColumns(b) {
+      if (!unwrapColumns(container.blocks, b.id)) return;
+      save();
+      redraw();
+    },
+    /** Columns shown in a random order (shuffled once per session; the saved order stays). */
+    setShuffle(b, on) {
+      if (on) b.shuffle = true;
+      else delete b.shuffle;
+      save();
+      redraw();
+    },
     setFold(b, on) {
       if (on) {
         b.fold = true;
@@ -1004,14 +1019,23 @@ export function createBlockEditor(container, ctx) {
       redraw();
     }
   };
-  const clearDrop = () => document.querySelectorAll(".drop-before, .drop-after").forEach((n) => n.classList.remove("drop-before", "drop-after"));
+  const DROP_CLASSES = ["drop-before", "drop-after", "drop-left", "drop-right"];
+  const clearDrop = () => document.querySelectorAll(DROP_CLASSES.map((c) => "." + c).join(", ")).forEach((n) => n.classList.remove(...DROP_CLASSES));
+  /** Where a drag over `row` lands: the left / right edge makes columns (when there is room), otherwise above / below. */
+  function dropPos(e, row, b) {
+    const r = row.getBoundingClientRect();
+    const gut = row.querySelector(":scope > .gutter")?.getBoundingClientRect().right ?? r.left;
+    const zone = Math.min(56, (r.right - gut) * 0.25);
+    const side = e.clientX > r.right - zone ? "right" : e.clientX < gut + zone ? "left" : null;
+    if (side && b.type !== "column" && besideRoom(container.blocks, b.id)) return side;
+    return e.clientY < r.top + r.height / 2 ? "before" : "after";
+  }
   function wireDrop(row, b) {
     row.addEventListener("dragover", (e) => {
       if (!drag || drag.id === b.id) return;
       e.preventDefault();
       e.stopPropagation();
-      const r = row.getBoundingClientRect();
-      const pos = e.clientY < r.top + r.height / 2 ? "before" : "after";
+      const pos = dropPos(e, row, b);
       clearDrop();
       row.classList.add(`drop-${pos}`);
     });
@@ -1019,12 +1043,34 @@ export function createBlockEditor(container, ctx) {
       if (!drag) return;
       e.preventDefault();
       e.stopPropagation();
-      const pos = row.classList.contains("drop-before") ? "before" : "after";
+      const pos = DROP_CLASSES.find((c) => row.classList.contains(c))?.slice(5) ?? "after";
       const from = drag;
       drag = null;
       clearDrop();
-      dropBlock(from, b, pos);
+      if (pos === "left" || pos === "right") dropBeside(from, b, pos);
+      else dropBlock(from, b, pos);
     });
+  }
+  /** Drop at a block's side: the two sit in columns (or the block gets a new column next to the one it is in). */
+  function dropBeside(from, target, side) {
+    const srcList = from.inst.container.blocks;
+    const src = find(srcList, from.id);
+    if (!src || src.block.type === "column" || src.block.id === target.id) return;
+    if (src.block.children && find(src.block.children, target.id)) return;
+    if (src.block.type === "synced" && src.block.ref === container.id) return toast("A synced block can't contain itself.", "error");
+    remove(srcList, from.id);
+    if (!placeBeside(container.blocks, src.block, target.id, side)) {
+      // no room after all: put it back below the target instead of losing it
+      const r = find(container.blocks, target.id);
+      if (r) r.list.splice(r.index + 1, 0, src.block);
+      else srcList.push(src.block);
+    }
+    if (from.inst !== inst) {
+      from.inst.save();
+      from.inst.redraw();
+    }
+    save();
+    redraw();
   }
   function dropBlock(from, target, pos) {
     if (from.inst === inst) {

@@ -182,10 +182,19 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
     items.push({
       label: "Column count:",
       icon: ico("columns-3"),
-      items: Array.from({ length: COLUMN_LIMITS.max - COLUMN_LIMITS.min + 1 }, (_, i) => {
-        const n = COLUMN_LIMITS.min + i;
+      items: Array.from({ length: COLUMN_LIMITS.max }, (_, i) => {
+        const n = i + 1;
+        if (n === 1) return { label: "1 column (back to regular blocks)", onSelect: async () => {
+          if (await confirmDialog("Turn these columns back into regular blocks? Their content stays, one column after another.", { title: "Remove columns", confirmLabel: "Convert", danger: false })) a.unwrapColumns(b);
+        } };
         return { label: `${n} columns${n === b.children.length ? " (current)" : ""}`, onSelect: () => a.setColumns(b, n) };
       })
+    });
+    items.push({
+      label: "Random order",
+      icon: ico("shuffle"),
+      hint: b.shuffle ? "on" : "off",
+      onSelect: () => a.setShuffle(b, !b.shuffle)
     });
   }
   // settings of the block itself (table, image, code, pivot, view, graph, ...): see blockExtras.js

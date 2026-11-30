@@ -74,7 +74,8 @@ export function normBg(v) {
 }
 const clampInt = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
 export const TABLE_LIMITS = { maxRows: 100, maxCols: 12 };
-export const COLUMN_LIMITS = { min: 2, max: 6 };
+// A columns block holds 2 to 4 columns (older blocks with 5 or 6 keep them until the count is changed).
+export const COLUMN_LIMITS = { min: 2, max: 4 };
 export function newBlock(type = "p", props = {}) {
   const { rows, cols, count, ...rest } = props;
   const b = { id: newId(), type, ...rest };
@@ -447,6 +448,44 @@ export function columnsSetCount(b, count) {
       last.children.push(...real);
     }
   }
+}
+const isBlankP = (c) => c.type === "p" && !c.text && !hasChildren(c);
+/** Turn a columns block back into plain blocks: its columns' content in column order (blank paragraphs dropped). */
+export function unwrapColumns(blocks, id) {
+  const r = find(blocks, id);
+  if (!r || r.block.type !== "columns") return false;
+  const out = (r.block.children ?? []).flatMap((col) => (col.children ?? []).filter((c) => !isBlankP(c)));
+  r.list.splice(r.index, 1, ...(out.length ? out : [newBlock("p")]));
+  return true;
+}
+/**
+ * Can a block be dropped at the side of `targetId` (making or widening a columns block)? A block inside a column (or a
+ * columns block itself) gets a new column next to it, up to COLUMN_LIMITS.max; any other block is paired with it.
+ */
+export function besideRoom(blocks, targetId) {
+  const d = find(blocks, targetId);
+  if (!d || d.block.type === "column") return false;
+  if (d.parent?.type === "column") return (find(blocks, d.parent.id)?.list.length ?? COLUMN_LIMITS.max) < COLUMN_LIMITS.max;
+  if (d.block.type === "columns") return d.block.children.length < COLUMN_LIMITS.max;
+  return true;
+}
+/** Put `block` (already taken out of its list) at the `side` ("left" | "right") of `targetId`; false when there is no room. */
+export function placeBeside(blocks, block, targetId, side) {
+  if (!besideRoom(blocks, targetId)) return false;
+  const d = find(blocks, targetId);
+  const col = (b) => newBlock("column", { children: [b] });
+  const right = side === "right";
+  if (d.parent?.type === "column") {
+    const c = find(blocks, d.parent.id);
+    c.list.splice(c.index + (right ? 1 : 0), 0, col(block));
+  } else if (d.block.type === "columns") {
+    d.block.children.splice(right ? d.block.children.length : 0, 0, col(block));
+  } else {
+    const wrap = newBlock("columns", { count: COLUMN_LIMITS.min });
+    wrap.children = (right ? [d.block, block] : [block, d.block]).map(col);
+    d.list.splice(d.index, 1, wrap);
+  }
+  return true;
 }
 /** Deepest nesting kept: a block at depth MAX_DEPTH - 1 (0-based) has no children of its own. Keeps every recursive walker safe. */
 export const MAX_DEPTH = 100;

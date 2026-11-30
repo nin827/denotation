@@ -70,3 +70,20 @@ button.ichip.ichip-term { padding: 0 6px; }
 .tm-showas { display: inline-flex; align-items: center; gap: var(--sp-6); }
 .tm-show { min-height: 40px; }
 @media (max-width: 480px) { .tm-showas { flex: 1 1 100%; } .tm-show { flex: 1; } }
+/* categories fold from their heading */
+.tm-catgroup > summary.tm-cat { cursor: pointer; list-style: none; border-radius: var(--r-xs); }
+.tm-catgroup > summary.tm-cat::-webkit-details-marker { display: none; }
+.tm-catgroup > summary.tm-cat::before { content: "\25B8"; width: 1em; flex: none; }
+.tm-catgroup[open] > summary.tm-cat::before { content: "\25BE"; }
+.tm-catgroup > summary.tm-cat:hover { color: var(--text); }
+.tm-catgroup .tm-cat-count { font-size: inherit; font-weight: 400; color: var(--muted); margin: 0; display: inline; }
+/* one bar: search, filter, "Show terms as" and Add Term share a line height; the label sits beside its select */
+.tm-bar label.tm-showas { display: inline-flex; flex-direction: row; align-items: center; gap: var(--sp-6); margin: 0; white-space: nowrap; }
+.tm-bar select, .tm-bar input { min-height: 40px; margin: 0; }
+/* a term's description is always the line under its name; it wraps or rolls as Settings > Long titles says */
+.tm-main > .tm-meta { flex: 1 1 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tm-meta.roll { text-overflow: clip; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
+.tm-meta.roll .tm-meta-text { display: inline-block; will-change: transform; }
+:root[data-titles="wrap"] .tm-main > .tm-meta { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--title-lines, 2); line-clamp: var(--title-lines, 2); }
+.tm-row { align-items: flex-start; padding-block: 6px; }
+.tm-acts { align-self: center; }

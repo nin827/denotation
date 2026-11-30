@@ -15,6 +15,7 @@ import {
 } from "../terms.js";
 import { buildToken } from "../blocks/inline.js";
 import { termChipNode, termIcon, definitionNodes, groupBadgeText } from "./termsUi.js";
+import { rollOverflowing } from "./marquee.js";
 
 let uid = 0;
 const fid = (p) => `${p}${++uid}`;
@@ -54,6 +55,7 @@ export function createTermsPanel({ current, persist, countLists }) {
   let query = "";
   let kind = "all"; // list filter: all | groups | L<n>
   const collapsed = new Set(); // group ids whose contents are folded
+  const foldedCats = new Set(); // category names whose terms are folded away (kept while the panel is open)
   let editing = null;
   let focusNext = null;
   let focusPick = false;
@@ -347,16 +349,25 @@ export function createTermsPanel({ current, persist, countLists }) {
     if (childrenOf(terms, t.id).length) parent = h("p", { class: "hint" }, `Base term with ${childrenOf(terms, t.id).length} branch${childrenOf(terms, t.id).length === 1 ? "" : "es"}.`);
     else {
       const bases = terms.filter((x) => canBranch(terms, t.id, x.id)).sort((a, b) => a.text.localeCompare(b.text));
-      const sel = h("select", { "aria-label": "Branch of", style: "font-size:16px" },
-        h("option", { value: "" }, "None (a base term)"),
-        ...bases.map((b) => h("option", { value: b.id, selected: b.id === t.parentId }, b.text)));
+      // a type-to-filter box (term names are unique): empty = a base term
+      const listId = `tm-bases-${t.id}`;
+      const cur = bases.find((b) => b.id === t.parentId);
+      const sel = h("input", { type: "search", "aria-label": "Branch of", list: listId, placeholder: "None (a base term). Type to search", value: cur?.text ?? "", autocomplete: "off", style: "font-size:16px" });
+      const opts = h("datalist", { id: listId }, ...bases.map((b) => h("option", { value: b.text })));
       sel.addEventListener("change", () => {
-        if (sel.value) t.parentId = sel.value;
+        const v = sel.value.trim().toLowerCase();
+        const hit = v ? bases.find((b) => b.text.toLowerCase() === v) : null;
+        if (v && !hit) {
+          toast(`No base term named "${sel.value.trim()}".`, "error");
+          sel.value = cur?.text ?? "";
+          return;
+        }
+        if (hit) t.parentId = hit.id;
         else delete t.parentId;
         save();
         draw();
       });
-      parent = field("Branch of", sel);
+      parent = field("Branch of", h("div", {}, sel, opts));
     }
     const lvl = h("select", { "aria-label": "Level", style: "font-size:16px" },
       ...Array.from({ length: MAX_LEVEL + 1 }, (_, n) => h("option", { value: n, selected: (t.level ?? 0) === n }, n === 0 ? "0 (default)" : String(n))));
@@ -449,7 +460,9 @@ export function createTermsPanel({ current, persist, countLists }) {
       draw();
     });
     const branch = t.parentId && r.parent ? `Branch of ${r.parent.text}` : null;
-    const meta = branch || r.definition ? h("span", { class: "tm-meta" }, branch, branch && r.definition ? " · " : null, ...r.definition ? definitionNodes(r.definitionParts, { max: 90 }) : []) : null;
+    // always its own line under the name; wraps or rolls as Settings > Long titles says (CSS + rollMeta)
+    const metaText = [branch, branch && r.definition ? " · " : null, ...r.definition ? definitionNodes(r.definitionParts) : []].filter(Boolean);
+    const meta = metaText.length ? h("div", { class: "tm-meta", title: [branch, r.definition].filter(Boolean).join(" · ") }, h("span", { class: "tm-meta-text" }, ...metaText)) : null;
     const kids = childrenOf(terms, t.id).length;
     const badge = r.isGroup || r.level
       ? h("span", { class: `tm-badge${r.isGroup ? " is-group" : ""}`, title: r.isGroup ? `Group of ${t.members.length}` : "Level" }, r.isGroup ? ico("layers") : null, ` ${groupBadgeText(r)}`)
@@ -521,11 +534,23 @@ export function createTermsPanel({ current, persist, countLists }) {
     const names = categoryNames(terms);
     const body = [];
     for (const g of groups) {
-      body.push(h("h4", { class: "tm-cat" }, g.category ? [ico("tags"), ` ${g.category}`] : "No category"));
+      // each category folds open / closed from its heading (a search shows every match)
+      const catKey = g.category || "";
+      const inner = [];
+      const cat = h("details", { class: "tm-catgroup", open: !!query.trim() || !foldedCats.has(catKey) },
+        h("summary", { class: "tm-cat" }, g.category ? [ico("tags"), ` ${g.category}`] : "No category",
+          h("span", { class: "tm-cat-count" }, `(${g.subs.reduce((n, x) => n + x.items.length, 0)})`)));
+      cat.addEventListener("toggle", () => {
+        if (query.trim()) return;
+        if (cat.open) foldedCats.delete(catKey);
+        else foldedCats.add(catKey);
+      });
+      body.push(cat);
+      const push = (...els) => inner.push(...els);
       for (const s of g.subs) {
-        if (s.sub) body.push(h("h5", { class: "tm-sub" }, s.sub));
+        if (s.sub) push(h("h5", { class: "tm-sub" }, s.sub));
         for (const { term, depth } of s.items) {
-          body.push(row(term, depth));
+          push(row(term, depth));
           if (isGroup(term) && term.members.length) {
             const det = h("details", { class: "tm-tree", open: !collapsed.has(term.id), "data-tree-of": term.text },
               h("summary", {}, `${term.members.length} member${term.members.length === 1 ? "" : "s"}`), tree(term));
@@ -533,11 +558,12 @@ export function createTermsPanel({ current, persist, countLists }) {
               if (det.open) collapsed.delete(term.id);
               else collapsed.add(term.id);
             });
-            body.push(det);
+            push(det);
           }
-          if (editing === term.id) body.push(editor(term));
+          if (editing === term.id) push(editor(term));
         }
       }
+      cat.append(...inner);
     }
     panel.replaceChildren(...[
       h("p", { class: "hint rs-help" }, "Name a word once, use it anywhere in this repository. Type ", h("code", {}, "@name"), " or ", h("code", {}, "/Term"), " in text for a bold chip. Edit it here and every chip updates."),
@@ -545,6 +571,7 @@ export function createTermsPanel({ current, persist, countLists }) {
       defaults(names),
       h("div", { class: "tm-list", role: "list", "aria-label": "Terms" }, ...body.length ? body : [h("div", { class: "ip-empty" }, terms.length ? "No terms match." : "No terms yet.")])
     ].filter(Boolean));
+    requestAnimationFrame(() => panel.isConnected && rollOverflowing(panel.querySelectorAll(".tm-meta")));
     if (focusPick) {
       focusPick = false;
       panel.querySelector(".tm-pick-in")?.focus();

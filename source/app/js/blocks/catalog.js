@@ -21,7 +21,7 @@ export const CATALOG = [
   E("code", "Code", "Basic", "snippet monospace", plain("code"), { turn: true }),
   E("divider", "Divider", "Basic", "rule line hr separator", plain("divider")),
   E("table", "Table", "Layout", "grid rows cols", (a) => newBlock("table", { rows: a.rows ?? 3, cols: a.cols ?? 3 }), { sized: "table" }),
-  ...[2, 3, 4, 5].map((n) => E(
+  ...[2, 3, 4].map((n) => E(
     `columns${n}`,
     `${n} columns`,
     "Layout",
