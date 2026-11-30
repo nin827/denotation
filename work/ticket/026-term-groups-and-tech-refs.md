@@ -1,6 +1,6 @@
 # 026 Term groups, `@#` technical references, `!@@` embeds
 
-Status: open
+Status: resolved (follow-ups planned for 0.3, group D)
 Raised: 2026-11-29
 
 Built with the defaults below (all five items), confirm or change. Known gaps: typing `!@@` doesn't open the page picker; pasted `!@@`/`@#` text isn't converted; level has a filter but no sort; typed `@Name` in definitions isn't converted (use the `@` picker).
@@ -24,3 +24,11 @@ Built with the defaults below (all five items), confirm or change. Known gaps: t
 - Should groups instead be a separate kind (not Terms), e.g. without colour or without being usable as a chip?
 - What should the group level drive (ordering, which levels a picker shows, export depth)?
 - Which `@#` kinds next: `@#col.<Column>.description`? page properties?
+
+## Resolution (2026-11-30)
+- Groups stay **Terms**.
+- Level drives **sort order** only (panel and pickers); nothing else for now.
+- Next `@#` kinds: owner asked for clarification first (see 028 question 3).
+- Typing `!@` opens the page picker like `@` (picking writes `!@@page`; Esc or not picking leaves plain text).
+- Duplicate names (027 item 9): Terms get an optional **domain**; references read `@#term.<domain>:<name>.description`
+  (e.g. `@#term.stat:Block.description`), so the same name may exist once per domain.

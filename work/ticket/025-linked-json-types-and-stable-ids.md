@@ -1,6 +1,6 @@
 # 025: Linked JSON types and stable internal IDs (Custom JSON columns)
 
-Status: open (design proposed, not built)
+Status: resolved (planned for 0.3, group G)
 Raised: 2026-11-29
 
 ## Request
@@ -49,3 +49,8 @@ never dropped.
 
 On the owner's go-ahead: one Opus agent for B + C (schema tree, translation layer, migration, tests), then a Sonnet agent for
 A (library UI in repository settings, column editor "Linked type" picker).
+
+## Resolution (2026-11-30)
+1. Type library **per repository**.
+2. Raw files (JSON backup, sync files) may hold **internal ids** in JSON cells; CSV / Markdown / MCP show names.
+3. Dotted-path filters / sorts and formulas keep using **names**, translated through the schema.

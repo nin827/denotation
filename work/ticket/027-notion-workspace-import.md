@@ -29,3 +29,9 @@ Data (19 databases), Game, Internal, Project; 199 pages, 5,215 rows, 285 Terms.
 11. **Map `adjacent` rollup** differs from Notion's CSV in 61 rows (e.g. Default Map). Check the relation it rolls up.
 12. The "one of" exclusive filter on Action views is stored as several "is not" rules; a new exclusive option would
     pass the filter.
+
+## Answers (2026-11-30)
+- 9: solved by Term domains (ticket 026 resolution), not by renaming or merging.
+- 10: yes, add Notion view sorts and grouping. Needs the Notion export and the workspace folder on the owner's computer.
+- 11, 12: not now.
+- 3, 7: unchanged (owner names formula columns; export folder notes stand).

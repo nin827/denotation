@@ -1,6 +1,6 @@
 # 023: Two-way relations
 
-Status: open
+Status: resolved (planned for 0.3, group B)
 Raised: 2026-11-29
 
 ## Question
@@ -22,3 +22,7 @@ that, and how?
 
 Decision needed before the Notion import (19 tables with many relations): with option 1 or 3 the importer keeps one
 side of each pair.
+
+## Resolution (2026-11-30)
+Relations stay **one-way by default**. A relation column gets a **Two-way** switch; when on, the target database shows
+a **read-only computed column** listing the rows that link to it (option 1). Editing happens only on the relation's side.
