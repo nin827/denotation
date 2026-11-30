@@ -39,7 +39,7 @@ function unzip(buf) {
 (async () => {
   await new Promise((r) => setTimeout(r, 700));
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, acceptDownloads: true });
   const page = await ctx.newPage();
   const fails = [];
   const errs = [];
@@ -271,6 +271,51 @@ function unzip(buf) {
   if (pngOut.dl) check(Object.keys(unzip(fs.readFileSync(await pngOut.dl.path()))).some((n) => /\.png$/.test(n)), "zip lacks a .png entry");
   else check(pngOut.err, `PNG: ${await p2.locator(".modal-error").textContent().catch(() => "?")}`);
   errs.splice(0, errs.length, ...errs.filter((e) => !/pdf\/export|404|Failed to load/.test(e)));
+  // Individually: separate downloads, one per file; disabled for one file; a preset keeps it
+  await p2.reload();
+  await p2.waitForSelector(".side-item");
+  await p2.locator(".side-item", { hasText: "Column type demo" }).first().click();
+  await p2.waitForSelector(".db-toolbar");
+  const openExport = async () => {
+    await p2.locator("button[aria-label='Page options']").click();
+    await p2.locator(".menu-item", { hasText: /^Export/ }).click();
+    await p2.waitForSelector(".export-dialog");
+  };
+  await openExport();
+  await p2.locator(".ex-items-head button", { hasText: "Add" }).click();
+  await p2.fill("input[aria-label='Search pages and databases']", "Welcome");
+  await p2.locator(".ex-pick", { hasText: "Welcome" }).first().click();
+  const ind = p2.locator(".ex-output button", { hasText: "Individually" });
+  check(await ind.count() === 1 && !(await ind.isDisabled()) && /each file downloads separately/.test((await ind.getAttribute("title")) ?? ""), "Individually enabled with 2 files");
+  await ind.click();
+  check((await ind.getAttribute("aria-pressed")) === "true", "Individually pressed");
+  await p2.fill("input[aria-label='New preset name']", "Separate");
+  await p2.locator(".ex-save button").click();
+  await p2.waitForFunction(() => [...document.querySelectorAll("select[aria-label='Export preset'] option")].some((o) => /Separate/.test(o.textContent)), null, { timeout: 3000 }).catch(() => fails.push("Separate preset not listed"));
+  const got = [];
+  p2.on("download", (d) => got.push(d.suggestedFilename()));
+  await p2.locator(".modal-actions .primary").click();
+  await p2.waitForTimeout(1500);
+  check(got.length >= 2 && got.every((n) => !/\.zip$/.test(n)) && got.some((n) => /^Column type demo.*\.(md|csv)$/.test(n)) && got.some((n) => /^Welcome.*\.(md|png|pdf)$/.test(n)), `individual downloads: ${got}`);
+  await p2.screenshot({ path: `${SHOTS}/export-individual-done.png` });
+  // the preset restores the choice
+  await p2.reload();
+  await p2.waitForSelector(".side-item");
+  await p2.locator(".side-item", { hasText: "Column type demo" }).first().click();
+  await p2.waitForSelector(".db-toolbar");
+  await openExport();
+  await p2.selectOption("select[aria-label='Export preset']", { label: "Separate (2 items)" });
+  await p2.waitForFunction(() => document.querySelectorAll(".ex-item").length === 2).catch(() => {});
+  check((await p2.locator(".ex-output button", { hasText: "Individually" }).getAttribute("aria-pressed")) === "true", "preset did not restore Individually");
+  await p2.locator(".ex-output").screenshot({ path: `${SHOTS}/export-individual.png` });
+  // one file: the button is disabled and an Individually choice falls back to normal output
+  const one = await p2.evaluate(async () => {
+    const { outputControls } = await import("/source/app/js/ui/exportMulti.js");
+    const el = outputControls({ output: { kind: "individual" } }, () => {}, 1);
+    const b = [...el.querySelectorAll("button")].find((x) => /Individually/.test(x.textContent));
+    return { disabled: b.disabled, title: b.title, pressed: b.getAttribute("aria-pressed") };
+  });
+  check(one.disabled && one.title === "Needs more than one file" && one.pressed === "false", `single file: ${JSON.stringify(one)}`);
   // only pages: CSV is greyed out (button and per-item choice), not hidden
   await p2.reload();
   await p2.waitForSelector(".side-item");

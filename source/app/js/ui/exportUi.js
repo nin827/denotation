@@ -258,7 +258,7 @@ export function openExportDialog(src, { format = null } = {}) {
         refresh();
       } })),
       preview,
-      multi ? outputControls(state, draw) : null,
+      multi ? outputControls(state, draw, plan.length) : null,
       h("div", { class: "ex-save" }, presetName, h("button", { type: "button", onClick: () => {
         if (!presetName.value.trim()) {
           presetName.focus();

@@ -1339,7 +1339,8 @@ span.row-icon-cell { display: inline-flex; max-width: 100%; }
 .ex-add-panel { display: grid; gap: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-6); }
 .ex-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
 .ex-pick { width: 100%; text-align: left; }
-.ex-output .ex-formats { flex: 0 1 auto; }
+.ex-output .ex-formats { flex: 0 1 auto; flex-wrap: wrap; }
+.ex-output .ex-formats button { white-space: nowrap; }
 /* export: per-item format, Custom mode */
 .ex-custom { display: grid; gap: var(--sp-6); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-6) var(--sp-8); margin: 0; min-width: 0; }
 .ex-custom legend { font-size: var(--fs-sm); color: var(--muted); padding: 0 4px; }

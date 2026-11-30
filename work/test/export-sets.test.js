@@ -125,3 +125,10 @@ test("png options are cleaned and kept in presets; PNG works for pages and datab
   assert.deepEqual(sanitizeStore(JSON.parse(JSON.stringify(store))).presets[0].options.png, { scale: 3, jpeg: true, quality: 60 });
   assert.deepEqual(sanitizeStore({ presets: [{ name: "Old", options: { format: "pdf" } }] }).presets[0].options.png, { scale: 2, jpeg: false, quality: 85 });
 });
+
+test("cleanOutput accepts folder, zip and individual; anything else is a folder", () => {
+  for (const k of ["folder", "zip", "individual"]) assert.equal(cleanOutput({ kind: k }).kind, k);
+  for (const bad of [null, "zip", {}, { kind: "x" }, { kind: 3 }]) assert.equal(cleanOutput(bad).kind, "folder");
+  let store = withPreset(sanitizeStore({}), "Sep", { format: "csv" }, { items: [{ pageId: "p1" }], output: { kind: "individual" } });
+  assert.equal(sanitizeStore(JSON.parse(JSON.stringify(store))).presets[0].output.kind, "individual");
+});

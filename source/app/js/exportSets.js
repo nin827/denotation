@@ -27,8 +27,8 @@ export function cleanItems(v, { self = false } = {}) {
   }
   return out;
 }
-/** Where several files go: a folder (when the browser can) or a ZIP download. */
-export const cleanOutput = (o) => ({ kind: isObj(o) && o.kind === "zip" ? "zip" : "folder" });
+/** Where several files go: a folder (when the browser can), a ZIP download or separate downloads. */
+export const cleanOutput = (o) => ({ kind: isObj(o) && (o.kind === "zip" || o.kind === "individual") ? o.kind : "folder" });
 
 /** Names made unique within one export: a repeat becomes "name (2).ext", "name (3).ext" (ignoring case). */
 export function uniqueFileNames(names) {

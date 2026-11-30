@@ -6,7 +6,7 @@ import { toast } from "./dialogs.js";
 import { watchMarquee } from "./cellEditors.js";
 import { openAnchoredEditor } from "./anchoredEditor.js";
 import { createZip } from "../zip.js";
-import { saveBinaryFile } from "./files.js";
+import { saveBinaryFile, saveTextFile } from "./files.js";
 import { databaseToCsv } from "../csv.js";
 import { resolveSource } from "../sources.js";
 import { isHidden } from "../workspace.js";
@@ -263,6 +263,7 @@ async function writeFiles(dir, files) {
     }
   }
 }
+const INDIVIDUAL_DELAY_MS = 250; // browsers drop downloads that start back to back
 /**
  * Deliver `files`: into `state.dir` (asking for permission again if needed) or, when the browser has no folder access, the
  * folder was refused or the output is ZIP, as one ZIP download. Returns the toast text.
@@ -284,15 +285,26 @@ export async function deliver(files, state, zipName) {
       toast(`Could not write to the folder (${e?.message ?? e}), so a ZIP is downloaded instead.`, "error");
     }
   }
+  if (state.output.kind === "individual") {
+    for (let i = 0; i < files.length; i++) {
+      if (i) await new Promise((r) => setTimeout(r, INDIVIDUAL_DELAY_MS));
+      const f = files[i];
+      if (f.data) await saveBinaryFile(f.name, f.data, f.name.endsWith(".pdf") ? "application/pdf" : f.name.endsWith(".png") ? "image/png" : "image/jpeg");
+      else await saveTextFile(f.name, f.text, f.name.endsWith(".csv") ? "text/csv;charset=utf-8" : "text/markdown;charset=utf-8");
+    }
+    return files.length === 1 ? `Exported ${files[0].name}.` : `Exported ${n} individually.`;
+  }
   const bytes = await createZip(files.map((f) => ({ path: f.name, data: f.data ?? new TextEncoder().encode(f.text) })), { compress: true });
   await saveBinaryFile(zipName, bytes);
   return `Exported ${n} as ${zipName}.`;
 }
 
-/** The output controls (only with several items): Folder or ZIP, and the folder chosen for this export set. */
-export function outputControls(state, onChange) {
+/** The output controls (only with several items): Folder, ZIP or Individually (`count` = planned files), and the folder chosen for this export set. */
+export function outputControls(state, onChange, count = 2) {
   const can = folderSupported();
-  const kind = can ? state.output.kind : "zip";
+  const several = count > 1;
+  let kind = can ? state.output.kind : state.output.kind === "individual" ? "individual" : "zip";
+  if (kind === "individual" && !several) kind = can ? "folder" : "zip"; // one file: exported normally
   const btn = (k, label, extra = {}) => h("button", { type: "button", class: kind === k ? "primary" : "", "aria-pressed": String(kind === k), ...extra, onClick: () => {
     state.output = { kind: k };
     onChange();
@@ -301,7 +313,8 @@ export function outputControls(state, onChange) {
     h("div", { class: "ex-items-head" }, h("strong", {}, "Output"),
       h("div", { class: "ex-formats", role: "group", "aria-label": "Output" },
         btn("folder", [ico("folder-output"), " Folder"], can ? {} : { disabled: true, title: "Folders need Chrome or Edge on a computer. Use ZIP instead." }),
-        btn("zip", [ico("file-archive"), " ZIP download"]))),
+        btn("zip", [ico("file-archive"), " ZIP download"]),
+        btn("individual", [ico("files"), " Individually"], several ? { title: "Export Individually: each file downloads separately", "aria-label": "Export Individually: each file downloads separately" } : { disabled: true, title: "Needs more than one file" }))),
     kind === "folder" ? h("div", { class: "ex-row" },
       h("button", { type: "button", onClick: async () => {
         try {
@@ -311,5 +324,5 @@ export function outputControls(state, onChange) {
           if (!aborted(e)) toast(e.message, "error");
         }
       } }, ico("folder"), state.dir ? " Change folder…" : " Choose folder…"),
-      h("span", { class: "hint ex-dir" }, state.dir ? `Folder: ${state.dir.name}. Files with the same name are overwritten.` : "No folder yet. You are asked when you export.")) : h("p", { class: "hint" }, "One ZIP file with a file per item and format."));
+      h("span", { class: "hint ex-dir" }, state.dir ? `Folder: ${state.dir.name}. Files with the same name are overwritten.` : "No folder yet. You are asked when you export.")) : kind === "individual" ? h("p", { class: "hint" }, "Your browser may ask to allow multiple downloads.") : h("p", { class: "hint" }, "One ZIP file with a file per item and format."));
 }

@@ -86,7 +86,7 @@ There is one **Export** window. **⋯ Page options → Export…** opens it with
 - **Print setup** (paper size, orientation, paper colour, margins) belongs to the repository: every export in it shares it, and changes in the Paper group are saved when the Export window closes. Tick **Temporarily Unlink Print Setup** to change the paper for this export only. Presets keep paper settings only when saved while unlinked (applying one ticks Unlink). **Print…** and Print Mode use the repository's page size and paper colour.
 - PDF and PNG use the standard PDF fonts: Western European text is fine, other scripts (CJK, emoji, Greek, Cyrillic) show as "?". Charts, graphs, flowcharts, pivot tables, previews and images other than JPEG / simple PNG show as labelled boxes; math shows its source.
 - File name tokens: `{title}`, `{view}`, `{date}`, `{time}`; names that repeat get (2), (3)….
-- **Output** (several items): a **Folder** you choose (Chrome / Edge; remembered per preset; files of the same name are replaced; your storage folder is refused) or a **ZIP download**.
+- **Output** (several items): a **Folder** you choose (Chrome / Edge; remembered per preset; files of the same name are replaced; your storage folder is refused), a **ZIP download**, or **Individually** (each file as its own download, handy for giving several files to an AI tool at once; needs more than one file; your browser may ask to allow multiple downloads). Presets keep the choice.
 - **Presets** also save the items, views and output, so a saved preset is a one-click repeatable export. Presets are kept in this browser.
 
 The options per format:
