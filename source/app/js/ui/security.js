@@ -703,7 +703,7 @@ export function securitySection(ctx = {}) {
       draw();
       ctx.onPinChange?.();
     };
-    el.replaceChildren(
+    el.replaceChildren(...[
       h("h4", {}, "Security"),
       h("p", { class: "pin-state", role: "status" },
         ico(record ? "lock-keyhole" : "lock-open"),
@@ -741,7 +741,7 @@ export function securitySection(ctx = {}) {
         class: "danger reset-open",
         onClick: () => openResetDialog({ getStatus: ctx.getStatus, onExport: ctx.onExport, prepare: ctx.prepareReset })
       }, ico("rotate-ccw"), " Reset local cache…")
-    );
+    ].filter(Boolean));
   }
   draw();
   return el;
