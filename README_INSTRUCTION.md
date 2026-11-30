@@ -516,7 +516,7 @@ Click a cell to edit it in a form (number fields with sliders, pickers for choic
 
 **Type library.** Types you reuse can live in the repository: **⋯ → Repository → Types…** lists them, and you add, rename, edit, delete or see where each is used. In the column editor, **Type source** is **Own** (a type written in this column) or **Linked** (a library type; edit it once and every linked column follows). **Save as a library type** keeps a column's own type in the library. In type text, `@Name` uses a library type inside another. Values are stored with internal ids and shown with names everywhere (cells, CSV, Markdown, AI access, formulas, filter paths), so renaming a field or option never breaks a value. If a type text edit removes a key or option that values still use, Denotation asks for each one whether it was **removed or renamed to…** something, so nothing is lost by accident. Columns made before this are converted once, when the repository loads.
 
-**Edit columns as JSON** (column header menu, or **Properties → Edit columns as JSON…**) edits the whole column setup as `{ columns, columnGroups }`. It's checked before saving, with a message for each problem. Keep each column's `id` so its values survive; removing a column asks first.
+**Edit columns as JSON** (column header menu, or **Properties → Edit columns as JSON…**) edits the whole column setup as `{ columns, columnGroups }`. It's checked before saving, with a message for each problem. Keep each column's `id` so its values survive; removing a column asks first. For a Custom (JSON) column, a pasted new type keeps existing values: fields and choices are matched by name, and unmatched ones are kept as extra keys.
 
 ### Column groups
 

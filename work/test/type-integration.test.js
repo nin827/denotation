@@ -269,3 +269,93 @@ test("fromText keeps what the names cannot show (prev), CSV import converts once
   assert.equal(ws.skippedJsonColumns().length, 1);
   assert.equal(ws.skippedJsonColumns()[0].name, "x");
 });
+
+// ---- a json column that stays json with a hand-replaced tree (new ids): values move by name ----
+const tstruct = (...fs) => ({ kind: "struct", fields: fs.map(([id, key, spec]) => ({ id, key, spec: spec ?? { kind: "string" } })) });
+const tenum = (...cs) => ({ kind: "enum", choices: cs.map(([id, label]) => ({ id, label })) });
+async function reidSetup(schema, values) {
+  const ws = createWorkspace(createMemoryAdapter());
+  const db = await ws.createPage({ type: "database", title: "D" });
+  await ws.updateColumns(db, [...db.columns, { id: "cj", name: "s", type: "json", schema, config: {} }]);
+  const rows = [];
+  for (const v of values) rows.push(await ws.createRow(db, { cj: v }));
+  const page = (await ws.listPages()).find((p) => p.id === db.id);
+  return { ws, db: page, rows };
+}
+const withSchema = (db, schema) => db.columns.map((c) => c.id === "cj" ? { ...c, schema } : c);
+
+test("hand-replaced schema with new ids: values stay readable by names", async () => {
+  const old = tstruct(["f_old1111", "name"], ["f_old2222", "kind", tenum(["c_old1111", "fire"], ["c_old2222", "ice"])]);
+  const { ws, db } = await reidSetup(old, [{ f_old1111: "Ava", f_old2222: "c_old2222" }]);
+  const next = tstruct(["f_new1111", "name"], ["f_new2222", "kind", tenum(["c_new1111", "fire"], ["c_new2222", "ice"])]);
+  await ws.updateColumns(db, withSchema(db, next));
+  const page = (await ws.listPages()).find((p) => p.id === db.id);
+  const v = (await ws.listRows(db.id))[0].values.cj;
+  assert.deepEqual(v, { f_new1111: "Ava", f_new2222: "c_new2222" });
+  assert.deepEqual(jsonView(page.columns.find((c) => c.id === "cj")).toNames(v), { name: "Ava", kind: "ice" });
+});
+
+test("same ids: no row writes", async () => {
+  const s = tstruct(["f_a111111", "name"]);
+  const { ws, db, rows } = await reidSetup(s, [{ f_a111111: "Ava" }]);
+  const before = (await ws.listRows(db.id))[0];
+  await new Promise((r) => setTimeout(r, 5));
+  await ws.updateColumns(db, withSchema(db, structuredClone(s)));
+  const after = (await ws.listRows(db.id))[0];
+  assert.equal(after.updatedAt, before.updatedAt);
+  assert.deepEqual(after.values, before.values);
+  void rows;
+});
+
+test("unmatched names stay as extras, matched ones move", async () => {
+  const old = tstruct(["f_old1111", "name"], ["f_old2222", "gone"]);
+  const { ws, db } = await reidSetup(old, [{ f_old1111: "Ava", f_old2222: "x" }]);
+  await ws.updateColumns(db, withSchema(db, tstruct(["f_new1111", "name"])));
+  const v = (await ws.listRows(db.id))[0].values.cj;
+  assert.equal(v.f_new1111, "Ava");
+  assert.equal(v.gone, "x", "the unmatched name is kept as an extra");
+});
+
+test("switching typeRef to another library type moves values by name", async () => {
+  const ws = createWorkspace(createMemoryAdapter());
+  const repo = await ws.createPage({ type: "repo", title: "R" });
+  const a = addType([], "A", "Dictionary{name: String}");
+  const b = addType(a.types, "B", "Dictionary{name: String, extra: String}");
+  repo.types = b.types;
+  await ws.savePage(repo);
+  setTypesProvider(() => b.types);
+  try {
+    const db = await ws.createPage({ type: "database", title: "D", parentId: repo.id });
+    await ws.updateColumns(db, [...db.columns, { id: "cj", name: "u", type: "json", typeRef: a.type.id, config: {} }]);
+    const key = Object.keys(a.type.schema.fields).length ? a.type.schema.fields[0].id : null;
+    await ws.createRow(db, { cj: { [key]: "Ava" } });
+    const page = (await ws.listPages()).find((p) => p.id === db.id);
+    await ws.updateColumns(page, page.columns.map((c) => c.id === "cj" ? { ...c, typeRef: b.type.id } : c));
+    const v = (await ws.listRows(db.id))[0].values.cj;
+    const col = (await ws.listPages()).find((p) => p.id === db.id).columns.find((c) => c.id === "cj");
+    assert.deepEqual(jsonView(col, b.types).toNames(v), { name: "Ava" });
+  } finally { setTypesProvider(null); }
+});
+
+test("a row edited during conversion is not overwritten", async () => {
+  const adapter = createMemoryAdapter();
+  const ws = createWorkspace(adapter);
+  const db0 = await ws.createPage({ type: "database", title: "D" });
+  await ws.updateColumns(db0, [...db0.columns, { id: "cj", name: "s", type: "json", schema: tstruct(["f_old1111", "name"]), config: {} }]);
+  await ws.createRow(db0, { cj: { f_old1111: "Ava" } });
+  const db = (await ws.listPages()).find((p) => p.id === db0.id);
+  const rowId = (await ws.listRows(db.id))[0].id;
+  // another device writes the row right when the conversion re-reads it
+  const realGet = adapter.get.bind(adapter);
+  let hit = 0;
+  adapter.get = async (store, id) => {
+    if (store === "rows" && id === rowId && !hit++) {
+      const r = await realGet(store, id);
+      await adapter.set("rows", id, { ...r, values: { ...r.values, cj: { f_old1111: "Bob" } } });
+    }
+    return realGet(store, id);
+  };
+  await ws.updateColumns(db, withSchema(db, tstruct(["f_new1111", "name"])));
+  assert.ok(hit >= 1, "the conversion re-read the row");
+  assert.deepEqual((await ws.listRows(db.id))[0].values.cj, { f_old1111: "Bob" }, "left as the other writer saved it");
+});

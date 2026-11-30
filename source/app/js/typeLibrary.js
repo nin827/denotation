@@ -333,6 +333,47 @@ export function relinkColumn(col, rows, typeId, types = currentTypes()) {
   }
   return { status: "ok", column, rows: changed };
 }
+/** Ids (fields and choices, refs followed) of a column's tree. */
+function resolvedIds(tree, types, seen = new Set(), out = new Set()) {
+  treeIds(tree, out);
+  for (const r of treeRefs(tree)) {
+    if (seen.has(r)) continue;
+    seen.add(r);
+    const t = typeById(types, r);
+    if (t) resolvedIds(t.schema, types, seen, out);
+  }
+  return out;
+}
+const mentions = (v, ids, depth = 0) => {
+  if (depth > 200 || v == null) return false;
+  if (typeof v === "string") return ids.has(v);
+  if (Array.isArray(v)) return v.some((x) => mentions(x, ids, depth + 1));
+  if (isObj(v)) return Object.keys(v).some((k) => ids.has(k) || mentions(v[k], ids, depth + 1));
+  return false;
+};
+/**
+ * A json column that stays json but whose tree was replaced (a hand-edited schema, another typeRef) with ids the old tree did not
+ * have: a stored value is read by names under the old tree and written by names under the new one. Only values that mention an
+ * id the new tree no longer has are touched, so a same-ids schema (and a value the column editor already brought along) is a
+ * no-op; names the new tree does not know stay as extras. Returns [{ id, from, to }] (row id, old stored value, new one).
+ */
+export function reidentifyValues(oldCol, newCol, rows, oldTypes = currentTypes(), newTypes = oldTypes) {
+  const from = columnTree(oldCol, oldTypes);
+  const to = columnTree(newCol, newTypes);
+  if (!from || !to || (oldCol.typeRef === newCol.typeRef && jsonEqual(from, to))) return [];
+  const newIds = resolvedIds(to, newTypes);
+  const stale = new Set([...resolvedIds(from, oldTypes)].filter((i) => !newIds.has(i)));
+  if (!stale.size) return [];
+  const out = [];
+  for (const r of rows ?? []) {
+    const v = r.values?.[newCol.id];
+    if (v == null || !mentions(v, stale)) continue;
+    const next = valueToIds(valueToNames(v, from, oldTypes), to, newTypes);
+    if (!jsonEqual(next, v)) out.push({ id: r.id, from: v, to: next });
+  }
+  return out;
+}
+
 /**
  * Bring rows through a confirmed edit: `change` is the ok-result of setTypeText / setColumnText (its `dropped` entries lose their
  * values, its `converted` positions are re-read by name). `col` is the column as it was, `oldTypes` / `newTypes` the library before

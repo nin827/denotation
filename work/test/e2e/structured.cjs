@@ -97,7 +97,9 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.waitForSelector(".side-item");
   await page.locator(".side-item", { hasText: "Column type demo" }).first().click();
   await page.waitForSelector(".db-table");
-  if (!(await page.locator(".st-cell", { hasText: "Thing: Apple." }).count())) fails.push("value lost after reload");
+  // rows render after the table shell: wait for the cell instead of counting at once
+  const kept = await page.locator(".st-cell", { hasText: "Thing: Apple." }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+  if (!kept) fails.push("value lost after reload");
   // stored as data (lines by id, the Term by id), not as text
   const stored = await page.evaluate(() => new Promise((resolve) => {
     const req = indexedDB.open("denotation-data");

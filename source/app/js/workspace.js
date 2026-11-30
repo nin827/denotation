@@ -16,7 +16,7 @@ import { termsOf, definitionText, termLabel, termDisplayOf } from "./terms.js";
 import { constantById, formatConstant, statusById } from "./constants.js";
 import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
 import { columnNamesPending, migrateColumnNames, columnsFromHeaders, followColumnRenames } from "./columnNames.js";
-import { needsTreeMigration, migrateColumnToTree, jsonView, inlineColumnTypes, remapTypeIds } from "./typeLibrary.js";
+import { needsTreeMigration, migrateColumnToTree, jsonView, reidentifyValues, inlineColumnTypes, remapTypeIds } from "./typeLibrary.js";
 import { repoNamesPending, migrateRepoNames, newRepoName, repoNameProblem, repoLabelProblem } from "./repoNames.js";
 import { dbNamesPending, planDbNames, newDbName, dbNameProblem, primaryKeyProblem, cleanPrimaryKey } from "./dbNames.js";
 import { renameDatabaseRefs, renameDbColumnRefs } from "./formula.js";
@@ -534,6 +534,18 @@ export function createWorkspace(store) {
       }
     }
     await saveRows(changed);
+    // a Custom (JSON) column that stays json with a replaced tree (new ids): values move by name; each row is re-read first
+    for (const c of columns) {
+      const o = before.get(c.id);
+      if (c.type !== "json" || o?.type !== "json") continue;
+      for (const m of reidentifyValues(o, c, rows)) {
+        const fresh = await store.get("rows", m.id);
+        if (!fresh || JSON.stringify(fresh.values?.[c.id]) !== JSON.stringify(m.from)) continue; // edited meanwhile: left as it is
+        fresh.values = { ...fresh.values, [c.id]: m.to };
+        fresh.updatedAt = Date.now();
+        await put("rows", fresh.id, fresh);
+      }
+    }
     // last, so a failure part-way leaves rules that lag behind the data (as before this feature) rather than ahead of it
     await followNamesInText(db, oldColumns, edits);
   };
