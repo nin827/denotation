@@ -17,7 +17,7 @@ import { manifestStamp } from "../sync.js";
 import { gdriveProvider, sanitizeGdriveHandle } from "./gdrive.js";
 import { onedriveProvider, sanitizeOnedriveHandle } from "./onedrive.js";
 import { clientId } from "./oauth.js";
-import { tokenLockFor } from "./tokenLock.js";
+import { tokenLockFor, isTokenKey } from "./tokenLock.js";
 
 export const LOCATIONS_KEY = "denotion:storage-locations";
 export const SYNC_MODE_KEY = "denotion:folder-sync";
@@ -242,6 +242,50 @@ export function createLocationRegistry({ storage, handles } = {}) {
       return list;
     }
   };
+}
+
+// ---------- boot sweep of left-over sign-in tokens ----------
+const PENDING_MAX_MS = 10 * 60_000; // oauth.js keeps a pending sign-in for at most 10 minutes
+/**
+ * Delete sign-in tokens ("tok:google:*", "tok:microsoft:*") that nothing uses any more: a Drive folder browser or a
+ * sign-in abandoned by closing or reloading the tab. Uses key names and plain descriptors only (never reads or
+ * decrypts a token), so it works while the tokens are PIN-locked. A token is kept when
+ *   - any "loc:*" handle names it (configured or not: when in doubt, keep),
+ *   - a pending redirect sign-in younger than 10 minutes names it (purpose.tokenKey),
+ *   - it is in `keep` (e.g. the pick token of a redirect sign-in finished on this load),
+ *   - any open tab claims it (tokenLock.js: written there and not removed; Web Locks),
+ *   - or anything about the store can't be read (then nothing is deleted).
+ * Stale pending sign-ins ("oauth:*" older than 10 minutes) are removed too. Run once at boot, after handleRedirect
+ * and finishDeferredRedirect. deps (tests): { handles, locks, now }. -> { removed: [token keys], stale: n }
+ */
+export async function sweepOrphanTokens({ handles, keep = [], locks, now = Date.now() } = {}) {
+  const hs = handles ?? sharedHandles();
+  const none = { removed: [], stale: 0 };
+  if (typeof hs.keys !== "function") return none;
+  const strict = (k) => (hs.strictGet ? hs.strictGet(k) : hs.get(k)); // a failed read must not look like "missing"
+  let keys;
+  const refs = new Set((Array.isArray(keep) ? keep : [keep]).filter(isTokenKey));
+  const stale = [];
+  try {
+    keys = (await hs.keys()).filter((k) => typeof k === "string");
+    if (!keys.some(isTokenKey) && !keys.some((k) => k.startsWith("oauth:"))) return none;
+    for (const k of keys) {
+      if (k.startsWith("loc:")) {
+        const h = await strict(k);
+        if (h && typeof h === "object" && typeof h.tokenKey === "string") refs.add(h.tokenKey);
+      } else if (k.startsWith("oauth:")) {
+        const p = await strict(k);
+        const fresh = Number(p?.createdAt) > now - PENDING_MAX_MS;
+        if (fresh && typeof p?.purpose?.tokenKey === "string") refs.add(p.purpose.tokenKey);
+        if (!fresh) stale.push(k);
+      }
+    }
+  } catch {
+    return none; // couldn't read everything: keep it all
+  }
+  for (const k of stale) await hs.delete(k).catch(() => {});
+  const removed = await tokenLockFor(hs, locks ? { locks } : undefined).dropOrphans(keys.filter(isTokenKey), refs).catch(() => []);
+  return { removed, stale: stale.length };
 }
 
 // ---------- folder provider (File System Access) ----------

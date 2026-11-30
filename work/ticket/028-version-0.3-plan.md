@@ -45,6 +45,13 @@ Work for 0.3 is split into groups. Each group = one or a few tested commits, pus
 1. Per-repository type library; columns link by `typeRef`.
 2. Schema tree with internal ids; cells store ids; names in filters, formulas and exports; lazy, verified migration.
 
+## Group H: Repository folders and `files/` (ticket 029, data-sensitive)
+1. Layout v2: one folder per repository (title), `repo.json`, `pages/`, `rows/`, `tombstones/`, `files/` with sidecars.
+2. File store: originals + `.json` sidecar (original name, type, size, sha256, …); `file:<id>` references; IndexedDB
+   blob cache; export restores names.
+3. Migration from the flat layout and embedded images, verified before old files are removed; manifest `layout: 2`.
+4. Folder, Drive (resumable, ≤ 25 MB) and the MCP server read and write the new layout.
+
 ## Optional (only if asked)
 CSV import preview with type fixing; timeline view; flowchart box link picker (ticket 021).
 

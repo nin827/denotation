@@ -4,6 +4,9 @@
 
 - This browser's copy of the workspace now lives in IndexedDB instead of localStorage, so large workspaces (tens of MB) fit; existing data moves over by itself on the next start.
 - Folders on this computer get **Change folder…** in Storage, like Google Drive locations.
+- Fixed: **Reset local cache** in one tab could be undone by another open tab (locked or not) writing its old data back; other tabs now stop saving and reload.
+- Fixed: a stray word "null" in Settings → Security (no PIN set) and in a page's AI access dialog (folder connected).
+- Left-over Google Drive / OneDrive sign-ins from closed tabs or abandoned sign-ins are cleaned up at start.
 
 ## 0.2 (2026-11-29)
 

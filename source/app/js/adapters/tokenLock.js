@@ -21,10 +21,17 @@
 //   rekey(pin)   PIN change: TK wrapped for the new PIN (the record is overwritten; tokens stay as they are).
 //   disable()    PIN removed: every token is decrypted in place, then the record is deleted.
 //   discard()    no PIN but a record (localStorage was cleared): the unreadable tokens and the record are deleted.
+//
+// Claims: every token this tab writes is "claimed" until this tab removes it or closes: a shared Web Lock named
+// "denotation-tok:<token key>" (released by the browser when the tab goes away) plus an in-memory set. The boot
+// sweep (locations.js sweepOrphanTokens -> dropOrphans) never deletes a claimed token, so a sign-in another tab
+// is still using (folder browser open, location being added) survives; one left by a closed tab does not.
 import { pinKek, toB64, fromB64, KDF_ITERATIONS, KDF_MIN_ITERATIONS, KDF_MAX_ITERATIONS } from "../crypto.js";
 
 export const VAULT_KEY = "tokvault";
 export const TOK_TAG = "denotation-tok";
+/** Web Lock name prefix of a claimed token ("denotation-tok:<token key>"). */
+export const CLAIM_PREFIX = "denotation-tok:";
 const AAD_WRAP = "denotation:token-key:pin:v1";
 const TOKEN_KEY_RE = /^tok:(google|microsoft):[a-z0-9]{16,40}$/;
 /** True for a stored token's key ("tok:<provider>:<hex>"). */
@@ -85,8 +92,10 @@ async function unseal(open, name, env) {
 }
 
 /** The token lock over one handle store. Use tokenLockFor() so every caller of a store shares the key in memory. */
-export function createTokenLock(handles) {
+export function createTokenLock(handles, { locks: webLocks } = {}) {
   let open = null; // { kid, tk } while unlocked
+  const getLocks = () => webLocks ?? globalThis.navigator?.locks ?? null;
+  const claims = new Map(); // token key -> release()
   let chain = Promise.resolve();
   /** Reads, writes and switches run one at a time, so a token can't slip past a switch half done. */
   const serial = (fn) => {
@@ -130,8 +139,57 @@ export function createTokenLock(handles) {
     for (const k of await tokenKeys()) if (isTokenEnvelope(await handles.get(k))) await handles.delete(k);
   }
 
+  /** Claim a token key for this tab: resolves once the shared Web Lock is held (or after 2 s, never blocking a write). */
+  function claim(name) {
+    if (claims.has(name)) return Promise.resolve();
+    let release = null;
+    let released = false;
+    claims.set(name, () => {
+      released = true;
+      release?.();
+    });
+    const l = getLocks();
+    if (typeof l?.request !== "function") return Promise.resolve();
+    return new Promise((granted) => {
+      const timer = setTimeout(granted, 2000);
+      const done = () => {
+        clearTimeout(timer);
+        granted();
+      };
+      try {
+        Promise.resolve(l.request(`${CLAIM_PREFIX}${name}`, { mode: "shared" }, () => {
+          done();
+          return released ? undefined : new Promise((r) => (release = r));
+        })).catch(done);
+      } catch {
+        done();
+      }
+    });
+  }
+  function unclaim(name) {
+    claims.get(name)?.();
+    claims.delete(name);
+  }
+  /** Token keys some tab claims now (Web Locks held or waiting), or null when Web Locks are missing or fail. */
+  async function claimedAnywhere() {
+    const l = getLocks();
+    if (typeof l?.query !== "function") return null;
+    try {
+      const snap = await l.query();
+      const out = new Set();
+      for (const x of [...(snap?.held ?? []), ...(snap?.pending ?? [])]) {
+        if (typeof x?.name === "string" && x.name.startsWith(CLAIM_PREFIX)) out.add(x.name.slice(CLAIM_PREFIX.length));
+      }
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
   const lock = {
     state,
+    /** Token keys this tab has claimed (written and not removed). */
+    claimed: () => new Set(claims.keys()),
     isOpen: () => !!open,
     /** Open (or create) the token key with a verified PIN and encrypt any plain token. -> { created, discarded } */
     open: (pin) => serial(async () => {
@@ -202,19 +260,45 @@ export function createTokenLock(handles) {
     write: (name, value) => serial(async () => {
       const st = await state();
       if (st === "locked") throw tokensLockedError();
-      await handles.put(name, st === "open" ? await seal(open, name, value) : value);
+      const fresh = !claims.has(name);
+      await claim(name); // before the put, so a sweep in another tab that sees the key also sees the claim
+      try {
+        await handles.put(name, st === "open" ? await seal(open, name, value) : value);
+      } catch (e) {
+        if (fresh) unclaim(name);
+        throw e;
+      }
     }),
-    remove: (name) => serial(() => handles.delete(name))
+    remove: (name) => serial(async () => {
+      await handles.delete(name);
+      unclaim(name);
+    }),
+    /**
+     * Delete the tokens in `candidates` that are not in `keep` and not claimed by any tab. Only key names are used:
+     * nothing is read or decrypted, so it works while locked. Without Web Locks other tabs can't be asked, so
+     * nothing is deleted. -> the deleted keys
+     */
+    dropOrphans: (candidates, keep = new Set()) => serial(async () => {
+      const anywhere = await claimedAnywhere();
+      if (!anywhere) return [];
+      const gone = [];
+      for (const k of candidates) {
+        if (!isTokenKey(k) || keep.has(k) || claims.has(k) || anywhere.has(k)) continue;
+        await handles.delete(k);
+        gone.push(k);
+      }
+      return gone;
+    })
   };
   return lock;
 }
 
 const locks = new WeakMap();
-/** The shared token lock of a handle store. */
-export function tokenLockFor(handles) {
+/** The shared token lock of a handle store. opts ({ locks }: a Web Locks stand-in, tests) apply on first use only. */
+export function tokenLockFor(handles, opts) {
   let l = locks.get(handles);
   if (!l) {
-    l = createTokenLock(handles);
+    l = createTokenLock(handles, opts);
     locks.set(handles, l);
   }
   return l;

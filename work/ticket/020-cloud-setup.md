@@ -69,7 +69,7 @@ Then paste both IDs in chat (they are public) and they go into `source/app/js/co
 
 ## Folder browser (2026-11-28)
 - Full access now picks a folder by id via an in-house browser (`gdriveFolderBrowser`, `openFolderBrowser` in vaultUi).
-- To do: closing or reloading the tab while the browser is open leaves the pick token in IndexedDB; sweep unreferenced `tok:google:*` keys at boot.
+- Done (0.3 group A): unreferenced `tok:google:*` / `tok:microsoft:*` keys and stale `oauth:*` records are swept at boot (`sweepOrphanTokens`).
 - To do: add the `.gd-*` folder-browser styles to `work/design/`.
 - Not checked in a real browser yet (needs real Google sign-in); Playwright e2e not run (not installed).
 

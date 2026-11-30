@@ -9,7 +9,7 @@ import { saveTextFile, saveBinaryFile } from "./files.js";
 import { createZip, readZip } from "../zip.js";
 import { toJsonFiles, toMarkdownFiles, importFiles } from "../vault.js";
 import { folderSupported } from "../adapters/folder.js";
-import { LOCATION_TYPES, PUSH_MINUTES, locationTypeConfigured, cloudProvider } from "../adapters/locations.js";
+import { LOCATION_TYPES, PUSH_MINUTES, locationTypeConfigured, cloudProvider, sweepOrphanTokens } from "../adapters/locations.js";
 import { connectGdrive, gdriveName, cleanFolderName, signInGdrivePick, takePendingGdrivePick, gdriveFolderBrowser, gdrivePickedHandle, pathSegment } from "../adapters/gdrive.js";
 import { connectOnedrive, onedriveName } from "../adapters/onedrive.js";
 import { tokenStore, onCloudWarning, takeRedirectNotice } from "../adapters/oauth.js";
@@ -921,6 +921,8 @@ export function createVaultUi(ctx) {
     } finally {
       if (pick?.locId) resumeChangePick(pick); // "Change folder" signed in in this tab
       else if (pick) openFolderBrowser(pick);
+      // Sign-in tokens left by a tab closed mid-pick or mid-sign-in (never one a location, this pick or an open tab uses).
+      sweepOrphanTokens({ keep: pick ? [pick.tokenKey] : [] }).catch(() => {});
     }
   }
 

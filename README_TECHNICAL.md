@@ -46,10 +46,19 @@ escaping doubles backslashes) and block `{type:"math", text}` (≤ 4000). `js/ma
   `retryLocked()` resumes after unlock. A redirect sign-in that returns while locked finishes after unlock
   (`finishDeferredRedirect`). PIN set encrypts, change re-wraps TK, remove decrypts. PIN records and `tokvault`
   accept 1,000–10,000,000 PBKDF2 iterations only.
+- Startup token sweep: `vaultUi.init()` calls `sweepOrphanTokens()` (`adapters/locations.js`) after `store.init()`. It
+  deletes `tok:google:*` / `tok:microsoft:*` tokens that no `loc:*` record, fresh (< 10 min) `oauth:*` sign-in record,
+  `keep` entry or open tab references, plus `oauth:*` records older than 10 minutes. Key names and plain location
+  records only (never decrypts), so it works while locked; any failed read, or no Web Locks, deletes nothing. Token
+  claims: a tab takes a shared Web Lock `denotation-tok:<key>` before writing a token and releases it on remove (the
+  browser drops it when the tab closes); claimed tokens are never swept. Tests: `token-sweep.test.js`.
 
-- `js/lockSync.js` broadcasts `lock`, `pin-set`, `pin-changed`, `pin-removed` and a throttled `active` ping over
+- `js/lockSync.js` broadcasts `lock`, `pin-set`, `pin-changed`, `pin-removed`, `reset` and a throttled `active` ping over
   BroadcastChannel `denotation-lock` (fallback: `storage` event on `denotion:lock-signal`); `reaction()` is pure; boot
-  and remote locks are never re-broadcast. Tests: `lock-sync.test.js`, `e2e/lock-tabs.cjs`.
+  and remote locks are never re-broadcast. `reset`: `resetBrowser()` (`ui/security.js`) sends it before wiping;
+  receivers run `followReset()`: `persistence.dispose({ drop: true })` discards pending saves, unload flushes are
+  blocked, `RESET_FLAG` makes the next start wipe again, then reload after 400 ms (locked tabs too).
+  Tests: `lock-sync.test.js`, `e2e/lock-tabs.cjs`.
 - `prefs.remoteImages` (`auto` | `click`): `imageUtil.deferImage` decides, `ui/remoteImage.js` draws the placeholder;
   used by the image block, inline image chips and embed images. Tests: `remote-images.test.js`, `e2e/remote-images.cjs`.
 
