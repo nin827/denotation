@@ -577,6 +577,8 @@ Add a view with **+** and choose **Graph**, or switch a view with **Show as:**. 
 
 ### Filter, sort, group
 
+A Table or Sheet on its own page scrolls inside its box: the title, the toolbar and the column header row stay in place, and the scroll bars sit at the bottom and right of the window.
+
 The toolbar above the data has:
 
 - **Filter:** add one or more rules, such as "Status is Done" or "Amount greater than 100". Choose whether **all** or **any** rules must match. The available conditions depend on the column type (contains, is, before, after, is empty, checked, and so on). **Clear Filters** removes them.
@@ -724,7 +726,7 @@ The first one creates a database called **Feedback** in your repository, with th
 
 ### Where it lives
 
-Denotation has no server. In a normal browser, everything is stored in that browser's own database (**IndexedDB**), for the exact address you opened. The sidebar footer says **Storage: this browser**. After updating from an older version, your data moves there from the old localStorage by itself on the next start (close other Denotation tabs first); if the move can't finish, the app keeps using the old storage and shows a note.
+Denotation has no server. In a normal browser, everything is stored in that browser's own database (**IndexedDB**), for the exact address you opened. The sidebar footer says **Storage: this browser**. Its **Refresh** button (circular arrows) reads the latest changes from storage now and redraws the open page: with a main folder it syncs right away, for example after the AI assistant changed files. After updating from an older version, your data moves there from the old localStorage by itself on the next start (close other Denotation tabs first); if the move can't finish, the app keeps using the old storage and shows a note.
 
 - It stays after you close the tab or restart your computer.
 - It is **not** shared between browsers, devices, profiles, or between `localhost` and `127.0.0.1`.
@@ -851,7 +853,7 @@ claude mcp add denotation -- node <path to Denotation>/source/mcp/denotation-mcp
 
 It needs [Node.js](https://nodejs.org) on your computer. Other assistants and options are in [source/mcp/README.md](source/mcp/README.md).
 
-**3. Use it.** Ask the assistant to list, read, search, create, edit or delete pages and rows. Anything not allowed is refused, and pages it can't read stay invisible, titles included. Archived pages are hidden from its page list and search unless it asks to include them. Its changes show up in Denotation when you switch back to the window, or within 30 seconds: the assistant marks the folder as changed and Denotation then pulls (in manual mode use **Pull**).
+**3. Use it.** Ask the assistant to list, read, search, create, edit or delete pages and rows. Anything not allowed is refused, and pages it can't read stay invisible, titles included. Archived pages are hidden from its page list and search unless it asks to include them. Its changes show up in Denotation when you switch back to the window, or within 30 seconds: the assistant marks the folder as changed and Denotation then pulls (in manual mode use **Pull**). Press **Refresh** in the sidebar footer to pull at once. If an assistant edits the folder's files directly instead of through its tools, it should call its **refresh** tool afterwards so Denotation notices.
 
 > **Keep the folder private to the connector.** Permissions are checked by the connector. An assistant that can also open files directly (for example one started inside that folder) could get around them.
 

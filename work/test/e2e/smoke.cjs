@@ -786,6 +786,36 @@ const idbRecords = (page, re) =>
     await ctx.close();
   }
   {
+    // Refresh button (sidebar footer) and a full-page table that scrolls inside its own box with a pinned header row
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 700 } });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on("pageerror", (e) => errs.push(e.message));
+    await page.goto(`http://127.0.0.1:${PORT}/source/app/index.html`);
+    await page.waitForSelector(".side-item");
+    await page.locator(".side-refresh").click();
+    await page.locator(".toast", { hasText: "Refreshed." }).waitFor({ timeout: 3000 }).catch(() => errs.push("refresh: no Refreshed toast"));
+    await page.locator(".side-item", { hasText: "Column type demo" }).click();
+    await page.waitForSelector(".db-wrap.fill .db-table");
+    for (let i = 0; i < 20; i++) await page.locator(".add-row").click();
+    const box = await page.evaluate(() => {
+      const w = document.querySelector(".db-wrap.fill");
+      const m = document.querySelector("#main").getBoundingClientRect();
+      return { scrolls: w.scrollHeight > w.clientHeight, bottom: w.getBoundingClientRect().bottom, mainBottom: m.bottom, th: getComputedStyle(document.querySelector(".db-table thead th")).position };
+    });
+    if (!box.scrolls) errs.push("table: the full-page table box does not scroll");
+    if (box.bottom > box.mainBottom + 1) errs.push(`table: box ends at ${box.bottom}, below the window (${box.mainBottom})`);
+    if (box.th !== "sticky") errs.push("table: header row is not pinned");
+    await page.mouse.move(640, 500);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(200);
+    if (!(await page.evaluate(() => document.querySelector(".db-wrap.fill").scrollTop > 0))) errs.push("table: the mouse wheel over the table does not scroll it");
+    const ok = errs.length === 0;
+    failed ||= !ok;
+    console.log(`${ok ? "ok  " : "FAIL"} refresh button, pinned table header and wheel scrolling${errs.length ? "\n  " + errs.join("\n  ") : ""}`);
+    await ctx.close();
+  }
+  {
     // PWA: manifest, service worker, offline reload, install row, toast icons
     const ctx = await browser.newContext();
     const page = await ctx.newPage();

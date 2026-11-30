@@ -68,6 +68,7 @@ Any client that starts stdio servers works. For example, in Claude Desktop's `cl
 | `add_row` | create on the database | New row with values (by column id, name or label, in that order) and an optional Markdown body. |
 | `update_row` | edit on the row | Change values and/or the body. |
 | `delete_row` | delete on the row | Deletes the row permanently. |
+| `refresh` | edit on each id (none without ids) | Tells the open app to pick up folder changes: bumps the manifest stamp (every write tool already does). After editing files directly, pass their page / row `ids`: they are re-stamped (`updatedAt` = now) so the app takes the files instead of its own copy. The app pulls on its next check (~30 s), on focus, or on **Refresh**. |
 
 ### `read_page` options
 

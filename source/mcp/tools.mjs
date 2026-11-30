@@ -464,6 +464,13 @@ export const TOOLS = [
     write: true
   },
   {
+    name: "refresh",
+    description: "Tell the open app to pick up changes in the workspace folder. Every write tool already does this; call it after editing the folder's files directly. With ids, those pages and rows are first re-stamped (updatedAt = now) so the app takes the files as they are instead of its own copy (needs edit permission on each). The app pulls on its next check (about 30 s), when its window regains focus, or when the owner presses Refresh.",
+    inputSchema: obj({ ids: { type: "array", items: ID, maxItems: 1000 } }, []),
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    write: true
+  },
+  {
     name: "delete_row",
     description: "Delete a database row permanently. Needs delete permission on the row (rows inherit from their database).",
     inputSchema: obj({ id: ID }, ["id"]),
@@ -834,6 +841,22 @@ const handlers = {
     withFormulas(db, s.rowsOf(db.id), row, s);
     await store.writeRecord("rows", row);
     return json({ updated: { id: row.id } });
+  },
+
+  async refresh(store, args) {
+    const ids = idList(args, "ids") ?? [];
+    const s = await snapshot(store);
+    const now = Date.now();
+    const todo = ids.map((x) => {
+      const page = s.pageMap.get(x);
+      const rec = page ?? s.rowMap.get(x);
+      if (!rec || !s.isLive(x)) fail(`Denotation: no page or row with id ${x}.`);
+      s.need(x, "edit");
+      return [page ? "pages" : "rows", rec];
+    });
+    for (const [col, rec] of todo) await store.writeRecord(col, { ...rec, updatedAt: now });
+    if (!todo.length) await store.bumpStamp();
+    return json({ refreshed: todo.length, note: "The app pulls on its next check (about 30 s), on focus, or when Refresh is pressed." });
   },
 
   async delete_row(store, args) {

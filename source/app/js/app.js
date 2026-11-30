@@ -705,9 +705,33 @@ async function trashPage(p) {
   if (view === "trash") return route();
   if (currentId && isTrashed(pages, pages.find((x) => x.id === currentId))) env.leave([p.id]);
 }
+/**
+ * Refresh button: save pending edits, merge with the main location now (picks up changes the AI connector or another
+ * device wrote; no cooldown), then reload the sidebar and the open page.
+ */
+let refreshing = false;
+async function refreshNow() {
+  if (refreshing || !ws) return;
+  refreshing = true;
+  try {
+    await persistence.flush();
+    const main = store?.status?.().locations?.find((l) => l.role === "main");
+    if (store?.syncNow && main && main.state !== "needs-permission" && main.state !== "locked") await store.syncNow();
+    ws.links.invalidateRows();
+    await refresh();
+    await route();
+    toast("Refreshed.");
+  } catch (e) {
+    toast(`Refresh failed. ${e.message}`, "error");
+  } finally {
+    refreshing = false;
+  }
+}
 function buildFooter() {
   const where = `Storage: ${store.cache?.label ?? store.label ?? store.name}${user ? ` \xB7 ${user.name}` : ""}`;
   const { lines, buttons, input } = vaultUi.footer({ where, user: user?.name });
+  const first = lines[0];
+  if (first?.classList?.contains("side-store-line")) first.append(h("button", { class: "icon side-refresh", title: "Refresh: read the latest changes from storage", "aria-label": "Refresh", onClick: refreshNow }, ico("refresh-cw")));
   return h(
     "div",
     { class: "side-footer" },

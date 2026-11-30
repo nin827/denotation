@@ -759,7 +759,15 @@ main.loading { opacity: .6; transition: opacity 0s linear .15s; }
    --kb is the on-screen keyboard height (set by ui/layout.js from visualViewport), 0 when no keyboard. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { overscroll-behavior-y: none; }
-.side-list, .menu, .modal, .rp-pop, .board, .db-wrap, .tbl-wrap, .tbl-scroll, .pivot-wrap, .rp-wrap { overscroll-behavior: contain; }
+.side-list, .menu, .modal, .rp-pop { overscroll-behavior: contain; }
+/* sideways scrollers contain only sideways: an up/down wheel or swipe over them still scrolls the page */
+.board, .db-wrap, .tbl-wrap, .tbl-scroll, .pivot-wrap, .rp-wrap { overscroll-behavior-x: contain; }
+/* full-page table / sheet: the box scrolls both ways, sized by fitToMain (ui/dbView.js); header row stays pinned */
+.db-wrap.fill { overflow: auto; max-height: var(--db-fill, calc(100dvh - 160px)); }
+.db-wrap.fill .tbl-scroll { overflow: visible; max-width: none; }
+.db-wrap.fill .db-table thead th { position: sticky; top: 0; z-index: 3; }
+.db-wrap.fill .db-table thead th.frozen { z-index: 5; }
+.db-wrap.fill .add-row { position: sticky; left: 0; }
 #main { padding-bottom: max(48px, env(safe-area-inset-bottom, 0px)); }
 
 /* Phones: text never below 16px, so iOS does not zoom into a focused field */
@@ -1493,6 +1501,7 @@ span.row-icon-cell { display: inline-flex; max-width: 100%; }
 /* sidebar footer storage line: icon, "Main: name" (ellipsis when long) and the signed-in user; the sync state sits on its own note line */
 .side-store-line { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
 .side-store-line > .icon-svg, .side-store-line > .icon { flex: none; }
+.side-store-line .side-refresh { margin-left: auto; flex: none; padding: var(--sp-2); }
 .side-store-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-store-user { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

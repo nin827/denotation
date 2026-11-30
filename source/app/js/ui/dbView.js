@@ -48,7 +48,8 @@ import {
   displayClass,
   displayItems,
   openWidthDialog,
-  keyState
+  keyState,
+  stackHeadRows
 } from "./dbCols.js";
 import { resolveDisplay, orderColumns, gridColumns, cleanGroups, headerRows, toggleCollapsed } from "../columns.js";
 import { groupMenuItems, columnGroupItems, openColumnsJson, groupHeaderCell } from "./dbGroups.js";
@@ -63,6 +64,26 @@ import { sortOnly, sortDir, clearSort, hideColumn, tidyMenu } from "../dbMenuLog
 import { windowedRows } from "./bigLists.js";
 
 const activeView = new Map();
+/**
+ * Sizes a full-page table box (.db-wrap.fill) to end at the bottom of #main's visible area, so its header row, both
+ * scroll bars and the toolbar above stay on screen while the rows scroll inside it. Kept up to date on resize.
+ */
+function fitToMain(box) {
+  const fit = () => {
+    const main = box.closest("#main");
+    if (!main || !box.isConnected) return;
+    const top = box.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+    box.style.setProperty("--db-fill", `${Math.max(240, Math.floor(main.clientHeight - top - 16))}px`);
+  };
+  requestAnimationFrame(fit);
+  if (typeof ResizeObserver !== "function") return;
+  const ro = new ResizeObserver(() => box.isConnected ? fit() : ro.disconnect());
+  requestAnimationFrame(() => {
+    const main = box.closest("#main");
+    if (main) ro.observe(main);
+    if (box.previousElementSibling) ro.observe(box.previousElementSibling);
+  });
+}
 /**
  * Renders a database view (toolbar + layout) into `root`. `link` holds the views (a database page, a linked view, or a
  * pseudo page `{ id, title, sourceId, views }` for a view block); rows and columns come from `link.sourceId`'s page.
@@ -701,10 +722,20 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       }
     });
     table.append(h("colgroup", {}, cg, h("col", { style: `width:${ACTIONS}px` })), h("thead", {}, groupRows, head), tbody);
+    stackHeadRows(table);
     return h("div", { class: "tbl-scroll" }, table);
   }
+  let shownView = null;
   function drawBody() {
     const a = api();
+    // a full-page table or sheet scrolls inside its own box (header row pinned, scroll bars on screen); see fitToMain
+    const fill = !embed && (a.view.type === "table" || a.view.type === "sheet");
+    body.classList.toggle("fill", fill);
+    if (fill || embed) body.dataset.vscroll = "";
+    else delete body.dataset.vscroll;
+    // another view starts at its top-left (a redraw of the same view keeps its place)
+    if (shownView !== a.view.id) body.scrollTop = body.scrollLeft = 0;
+    shownView = a.view.id;
     let content;
     switch (a.view.type) {
       case "board":
@@ -753,7 +784,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     drawBody();
   }
   draw();
-  if (embed) body.dataset.vscroll = "";
+  if (!embed) fitToMain(body);
   root.replaceChildren(...embed ? [bar, body] : [
     src ? h(
       "p",

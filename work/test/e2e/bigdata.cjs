@@ -43,7 +43,8 @@ export async function createStore() { const s = createMemoryAdapter(); const d =
   await page.goto(`http://127.0.0.1:${PORT}/index.html#page-db`);
   await page.waitForSelector(".db-table tbody tr:not(.vspacer)");
   const tab = (name) => page.locator(".view-tab .vt-main", { hasText: new RegExp(`^${name}$`) }).click();
-  const scrollMain = (frac) => page.evaluate((f) => { const m = document.querySelector("#main"); m.scrollTop = f === 1 ? m.scrollHeight : m.scrollHeight * f; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(m.scrollTop)))); }, frac);
+  // a full-page table / sheet scrolls inside its own box (.db-wrap.fill); other layouts scroll #main
+  const scrollMain = (frac) => page.evaluate((f) => { const m = document.querySelector(".db-wrap.fill") ?? document.querySelector("#main"); m.scrollTop = f === 1 ? m.scrollHeight : m.scrollHeight * f; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(m.scrollTop)))); }, frac);
   const names = (sel) => page.$$eval(sel, (els) => els.map((e) => e.value ?? e.textContent));
 
   // ---- table: windowed
@@ -82,7 +83,7 @@ export async function createStore() { const s = createMemoryAdapter(); const d =
   await scrollMain(1); await page.waitForTimeout(200); await scrollMain(1);
   const wrapNames = await names(".db-table tbody tr:not(.vspacer) td:first-child textarea");
   if (!wrapNames.includes(`Item ${N - 1}`)) fail("wrapped table: the last row is not drawn at the bottom");
-  const gap = await page.evaluate(() => { const t = document.querySelector(".db-table").getBoundingClientRect(); const m = document.querySelector("#main").getBoundingClientRect(); return m.bottom - t.bottom; });
+  const gap = await page.evaluate(() => { const t = document.querySelector(".db-table").getBoundingClientRect(); const m = (document.querySelector(".db-wrap.fill") ?? document.querySelector("#main")).getBoundingClientRect(); return m.bottom - t.bottom; });
   if (gap > 400) fail(`wrapped table: ${gap}px of blank space below the last row`);
 
   // column groups (collapsed subgroup), marquee and obfuscate stay cheap in a windowed table
@@ -115,7 +116,7 @@ export async function createStore() { const s = createMemoryAdapter(); const d =
   for (let i = 0; i < 150; i++) await page.keyboard.press("ArrowDown");
   const focusR = await page.evaluate(() => document.querySelector(".sheet td.focus")?.dataset.r);
   if (focusR !== "150") fail(`after 150 ArrowDown the focus cell is row ${focusR}`);
-  const inView = await page.evaluate(() => { const td = document.querySelector(".sheet td.focus"); const m = document.querySelector("#main").getBoundingClientRect(); const r = td.getBoundingClientRect(); return r.top >= m.top - 1 && r.bottom <= m.bottom + 1; });
+  const inView = await page.evaluate(() => { const td = document.querySelector(".sheet td.focus"); const m = (document.querySelector(".db-wrap.fill") ?? document.querySelector("#main")).getBoundingClientRect(); const r = td.getBoundingClientRect(); return r.top >= m.top - 1 && r.bottom <= m.bottom + 1; });
   if (!inView) fail("the focus cell was not scrolled into view");
   await page.keyboard.press("Control+a");
   const lastFocus = await page.evaluate(() => document.querySelector(".sheet td.focus")?.dataset.r);

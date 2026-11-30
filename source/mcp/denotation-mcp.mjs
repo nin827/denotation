@@ -19,7 +19,8 @@ const INSTRUCTIONS = "Denotation is a personal notes workspace (repositories > p
   "Start with list_pages or search; get_reference gives a repository's constants, statuses and Terms, get_links a page's links " +
   "and backlinks, export many pages at once (inline or to a folder). What you can read, create, edit and delete is set by the owner in the app " +
   "(AI access); a 'permission denied' result means the owner has not allowed that action, so do not retry it. " +
-  "Changes appear in the app on its next folder sync (it also syncs when its window regains focus).";
+  "Changes appear in the app on its next folder sync (it also syncs when its window regains focus). " +
+  "After editing the folder's files directly, call refresh with their ids so the app picks them up.";
 
 const log = (...a) => process.stderr.write(`[denotation-mcp] ${a.join(" ")}\n`);
 

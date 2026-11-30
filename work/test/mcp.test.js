@@ -90,7 +90,7 @@ test("initialize, ping, tools/list and protocol errors", async (t) => {
   s.send({ jsonrpc: "2.0", method: "notifications/initialized" });
   assert.deepEqual((await s.request("ping")).result, {});
   const names = (await s.request("tools/list")).result.tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ["add_row", "create_page", "delete_page", "delete_row", "evaluate_formula", "export", "get_links", "get_reference", "list_files", "list_pages", "read_page", "search", "update_page", "update_row"]);
+  assert.deepEqual(names, ["add_row", "create_page", "delete_page", "delete_row", "evaluate_formula", "export", "get_links", "get_reference", "list_files", "list_pages", "read_page", "refresh", "search", "update_page", "update_row"]);
   for (const tool of (await s.request("tools/list")).result.tools) assert.equal(tool.inputSchema.type, "object");
   assert.equal((await s.request("nope/method")).error.code, -32601);
   assert.equal((await s.request("tools/call", { name: "rm_rf" })).error.code, -32602);
@@ -206,6 +206,18 @@ test("writes with and without permission; permissions.json never modified", asyn
   const updRow = await s.call("update_row", { id: "row-milk", values: { Qty: 2 } });
   assert.equal(updRow.error, false, updRow.text);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "rows", "row-milk.json"), "utf8")).values["c-dbl"], 4);
+  // refresh: no ids bumps the manifest stamp; ids re-stamp the records (a file edited by hand wins the app's merge)
+  const stamp0 = JSON.stringify(manifest());
+  const ref = await s.call("refresh");
+  assert.equal(ref.error, false, ref.text);
+  assert.equal(ref.data.refreshed, 0);
+  assert.notEqual(JSON.stringify(manifest()), stamp0, "refresh bumps the stamp");
+  const milkFile = path.join(dir, "rows", "row-milk.json");
+  fs.writeFileSync(milkFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(milkFile, "utf8")), updatedAt: NOW }, null, 2));
+  const ref2 = await s.call("refresh", { ids: ["row-milk"] });
+  assert.equal(ref2.data.refreshed, 1, ref2.text);
+  assert.ok(JSON.parse(fs.readFileSync(milkFile, "utf8")).updatedAt > NOW);
+  assert.match((await s.call("refresh", { ids: ["no-such"] })).text, /no page or row/);
   const delRow = await s.call("delete_row", { id: "row-eggs" });
   assert.equal(delRow.error, false, delRow.text);
   assert.ok(!fs.existsSync(path.join(dir, "rows", "row-eggs.json")));
