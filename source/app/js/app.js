@@ -90,22 +90,22 @@ if (prefs.printMode) setPrintMode(true, () => togglePrint(false));
 const layout = createLayout({ appEl, getLocked: () => prefs.sidebarLocked, onChange: () => {
   if (ws) drawSidebar();
 }, onPin: () => {
-  prefs = { ...prefs, sidebarLocked: true };
-  savePrefs(prefs);
+  setPrefs({ sidebarLocked: true });
   layout.apply();
 } });
 // Structured columns find Terms through their database's repository
+const repoOfDb = (dbId) => (dbId ? findRepo(pages, dbId) : null);
 setStructuredEnv({
   terms: (dbId) => {
-    const repo = dbId ? findRepo(pages, dbId) : null;
+    const repo = repoOfDb(dbId);
     return repo ? termsOf(repo) : null;
   },
   termDisplay: (dbId) => {
-    const repo = dbId ? findRepo(pages, dbId) : null;
+    const repo = repoOfDb(dbId);
     return repo ? termDisplayOf(repo) : "full";
   },
   term: (dbId, id) => {
-    const repo = dbId ? findRepo(pages, dbId) : null;
+    const repo = repoOfDb(dbId);
     return repo ? resolveIn(repo, id) : null;
   },
   ctx: (dbId) => (dbId && ws ? { ws, pageId: dbId, livePages: () => pages.filter((p) => p.type !== "sync" && !isHidden(pages, p)) } : null)
@@ -162,6 +162,12 @@ const parseHash = () => {
   return location.hash === "#trash" ? { kind: "trash" } : location.hash === "#archive" ? { kind: "archive" } : null;
 };
 const firstLive = () => pages.find((p) => p.type !== "sync" && !isHidden(pages, p) && !inTemplate(pages, p));
+const activeRepoId = () => activeRepo(pages, currentId)?.id ?? null;
+/** Go to a hash, or re-render when it is already the current one (setting the same hash fires no hashchange). */
+const goTo = (hash) => {
+  if (location.hash === hash) route();
+  else location.hash = hash;
+};
 // PIN lock: locking flushes saves and clears the rendered workspace; unlocking renders the current page again.
 const resetCtx = () => ({
   getStatus: () => store?.status?.() ?? null,
@@ -226,8 +232,7 @@ async function main() {
   // The PIN opened the lock but not this browser's key file (should not happen): the recovery key opens it.
   while (keyring.file() && !keyring.unlocked()) {
     const ok = await openUnlockKeyDialog({ keyFile: keyring.file(), keyring, title: "Open the encryption key", intro: "Your PIN didn't open this browser's encryption key. Enter your recovery key." });
-    if (!ok) showMessage("The encrypted data stays locked. Reload to try again.");
-    if (!ok) return;
+    if (!ok) return showMessage("The encrypted data stays locked. Reload to try again.");
   }
   try {
     store = await createStore({ ...config, keyring });
@@ -276,7 +281,7 @@ async function start(u) {
     ws,
     persistence,
     pages: () => pages,
-    activeRepoId: () => activeRepo(pages, currentId)?.id ?? null,
+    activeRepoId,
     create: (type, parentId, opts) => createPage(type, parentId, opts),
     refresh,
     rerender: () => route(),
@@ -285,8 +290,7 @@ async function start(u) {
     open: async (id) => {
       layout.afterNavigate(); // get an overlay sidebar out of the way on the tap, not after the async flush + hashchange
       await persistence.flush();
-      if (location.hash === hashFor(id)) route();
-      else location.hash = hashFor(id);
+      goTo(hashFor(id));
     },
     openRow: async (id) => {
       await persistence.flush();
@@ -296,10 +300,8 @@ async function start(u) {
       await refresh();
       const target = dbId ? pages.find((p) => p.id === dbId) : null;
       const next = target && !isHidden(pages, target) ? target : firstLive();
-      if (next) {
-        if (location.hash === hashFor(next.id)) route();
-        else location.hash = hashFor(next.id);
-      } else {
+      if (next) goTo(hashFor(next.id));
+      else {
         location.hash = "";
         route();
       }
@@ -310,7 +312,7 @@ async function start(u) {
     store,
     ws: () => ws,
     flush: () => persistence.flush(),
-    activeRepoId: () => activeRepo(pages, currentId)?.id ?? null,
+    activeRepoId,
     redraw: () => drawSidebar(),
     openExport: () => openExportWindow(env),
     onRemote: async () => {
@@ -410,21 +412,20 @@ async function route() {
   drawSidebar();
   mainEl.scrollTop = 0;
   followLocalGraph(env, page.id);
-  const fresh = page;
-  shownPage = fresh;
-  if (fresh.type === "database") {
-    const header = renderHeader(env, fresh, { titleValue: fresh.title, setTitle: (v) => {
-      fresh.title = v;
+  shownPage = page;
+  if (page.type === "database") {
+    const header = renderHeader(env, page, { titleValue: page.title, setTitle: (v) => {
+      page.title = v;
     } });
     const body = h("div", { class: "db-body" });
     mainEl.classList.remove("doc-wide", "doc-small");
     mainEl.replaceChildren(header, body);
     // an archived (or trashed) database is read-only until restored
-    const frozen = isHidden(pages, fresh);
-    await renderDatabase(body, ws, fresh, { onOpenRow: (id) => env.openRow(id), onOpenPage: (id) => env.open(id), frozen });
+    const frozen = isHidden(pages, page);
+    await renderDatabase(body, ws, page, { onOpenRow: (id) => env.openRow(id), onOpenPage: (id) => env.open(id), frozen });
   } else {
-    renderDocPage(mainEl, env, fresh);
-    if (target?.box) showBox(target.box, fresh.id);
+    renderDocPage(mainEl, env, page);
+    if (target?.box) showBox(target.box, page.id);
   }
 }
 /** Scroll to and highlight a flowchart box once the page body is drawn (a few tries: blocks may render a frame late). */
@@ -469,8 +470,7 @@ function drawSidebar() {
       toast(p.hidden ? `"${p.title || "Untitled"}" is shown in the sidebar again` : `"${p.title || "Untitled"}" is hidden from the sidebar. It still opens by link and search; Show: Hidden Files lists it.`);
     },
     onToggleLock: () => {
-      prefs = { ...prefs, sidebarLocked: !prefs.sidebarLocked };
-      savePrefs(prefs);
+      setPrefs({ sidebarLocked: !prefs.sidebarLocked });
       layout.apply();
     },
     onClose: () => layout.close(),
@@ -519,19 +519,15 @@ function drawSidebar() {
     onSearch: () => openQuickFind(env),
     onOpenTrash: async () => {
       await persistence.flush();
-      if (location.hash === "#trash") route();
-      else location.hash = "#trash";
+      goTo("#trash");
     },
     onOpenArchive: async () => {
       await persistence.flush();
-      if (location.hash === "#archive") route();
-      else location.hash = "#archive";
+      goTo("#archive");
     },
     onOpenGraph: async (repoId = null) => {
       await persistence.flush();
-      const hash = repoId ? `#graph-${repoId}` : "#graph";
-      if (location.hash === hash) route();
-      else location.hash = hash;
+      goTo(repoId ? `#graph-${repoId}` : "#graph");
     },
     onArchive: async (p) => {
       await persistence.flush();
@@ -543,7 +539,7 @@ function drawSidebar() {
   });
 }
 async function createPage(type = "doc", parentId = null, opts = {}) {
-  if (type !== "repo" && !parentId) parentId = activeRepo(pages, currentId)?.id ?? null;
+  if (type !== "repo" && !parentId) parentId = activeRepoId();
   const source = opts.sourceId ? pages.find((x) => x.id === opts.sourceId) : null;
   await persistence.flush();
   const p = type === "template" ? await ws.createFromTemplate(opts.templateId, parentId) : await ws.createPage({

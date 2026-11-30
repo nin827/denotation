@@ -7,12 +7,12 @@
 import { walk, tableColIds } from "./blocks/model.js";
 import { isHidden, isTrashed } from "./workspace.js";
 
-export const TABLE_PREFIX = "tbl-";
+const TABLE_PREFIX = "tbl-";
 export const NAME_MAX = 80;
 
 export const isTableSourceId = (id) => typeof id === "string" && id.startsWith(TABLE_PREFIX) && id.length > TABLE_PREFIX.length;
 export const tableSourceId = (blockId) => `${TABLE_PREFIX}${blockId}`;
-export const blockIdOf = (id) => (isTableSourceId(id) ? id.slice(TABLE_PREFIX.length) : null);
+const blockIdOf = (id) => (isTableSourceId(id) ? id.slice(TABLE_PREFIX.length) : null);
 
 /** Marks (or unmarks) a database page as a data source; returns the page. Only databases that are not linked views can be one. */
 export function setDataSource(page, on) {
@@ -130,5 +130,5 @@ export function resolveSource(pages, id) {
   if (!host.sourceId) return { state: "ok", host, data: host };
   const data = all.find((p) => p.id === host.sourceId && p.type === "database");
   if (!data) return { state: "missing", host, data: null };
-  return { state: isHidden(all, data) ? "trashed" : "ok", host, data: isHidden(all, data) ? null : data };
+  return isHidden(all, data) ? { state: "trashed", host, data: null } : { state: "ok", host, data };
 }

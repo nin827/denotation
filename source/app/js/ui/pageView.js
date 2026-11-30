@@ -78,15 +78,15 @@ export function makePersistence(ws, { win = null, afterFlush = null } = {}) {
   };
 }
 /** "trashed", "archived" or "ok" (trash wins). */
-export const pageState = (pages, p) => (isTrashed(pages, p) ? "trashed" : isArchived(pages, p) ? "archived" : "ok");
+const pageState = (pages, p) => (isTrashed(pages, p) ? "trashed" : isArchived(pages, p) ? "archived" : "ok");
 function makeCtx(env, container, { pageId, locked, crumbs }) {
-  const { ws: ws } = env;
+  const { ws } = env;
   const listeners = new Set();
   const syncs = new Map();
   const recordFor = (page) => ({ page: Object.assign(page, { blocks: normalizeBlocks(page.blocks) }), editors: new Set() });
   const lookup = (id) => env.pages().find((p) => p.id === id);
   const ctx = {
-    ws: ws,
+    ws,
     locked,
     pageId,
     persist: env.persistence.persist,
@@ -209,7 +209,7 @@ const pickablePages = (env) => {
   return all.filter((p) => p.type !== "sync" && p.type !== "repo" && !isHidden(all, p));
 };
 export function renderHeader(env, target, opts = {}) {
-  const { ws: ws } = env;
+  const { ws } = env;
   const isRow = !!opts.row;
   const pages = env.pages();
   const trashed = !isRow && isTrashed(pages, target);
@@ -363,7 +363,7 @@ function archiveBanner(env, page) {
     } }, "Move to trash")
   );
 }
-export async function restoreArchived(env, page) {
+async function restoreArchived(env, page) {
   const r = await env.ws.unarchivePage(page.id);
   await env.refresh();
   if (r?.row) {
@@ -383,7 +383,7 @@ function templateBanner(env, page) {
   );
 }
 /** A page (or, for a row template, a row) made from this template. */
-export async function useTemplate(env, t) {
+async function useTemplate(env, t) {
   await env.persistence.flush();
   if (t.templateFor) {
     const db = env.pages().find((p) => p.id === t.templateFor && p.type === "database");
@@ -423,7 +423,7 @@ export async function archiveWithConfirm(env, page) {
  * Row pages on/off for a database. Turning it off when rows have written bodies asks where those bodies go:
  * Move to Archive or Delete (to Trash). Nothing changes on Cancel.
  */
-export async function toggleRowPages(env, db) {
+async function toggleRowPages(env, db) {
   const { ws } = env;
   await env.persistence.flush();
   const on = db.rowPages === false;
@@ -483,7 +483,7 @@ function editRules(env, holder) {
   });
 }
 function pageMenuItems(env, target, opts) {
-  const { ws: ws } = env;
+  const { ws } = env;
   const isRow = !!opts.row;
   const all = env.pages();
   if (!isRow && !isTrashed(all, target) && isArchived(all, target)) {
@@ -509,18 +509,18 @@ function pageMenuItems(env, target, opts) {
       const n = target.autoCallouts?.length ?? 0;
       items.push({ label: "Automatic callouts…", icon: ico("wand-sparkles"), hint: n ? `${n} rule${n === 1 ? "" : "s"}` : null, onSelect: () => editRules(env, target) });
     }
-    if (target.type === "database" && !target.sourceId) items.push({
-      label: target.dataSource ? "Data source (on)" : "Data source",
-      icon: ico("database-zap"),
-      hint: target.dataSource ? "listed first in pickers" : null,
-      onSelect: async () => {
-        setDataSource(target, !target.dataSource);
-        await ws.savePage(target);
-        await env.refresh();
-        env.rerender();
-      }
-    });
     if (target.type === "database" && !target.sourceId) {
+      items.push({
+        label: target.dataSource ? "Data source (on)" : "Data source",
+        icon: ico("database-zap"),
+        hint: target.dataSource ? "listed first in pickers" : null,
+        onSelect: async () => {
+          setDataSource(target, !target.dataSource);
+          await ws.savePage(target);
+          await env.refresh();
+          env.rerender();
+        }
+      });
       const on = target.rowPages !== false;
       items.push({ label: on ? "Row pages (on)" : "Row pages (off)", icon: ico(on ? "square-check" : "square"), hint: on ? "rows open as pages" : "rows are data only", onSelect: () => toggleRowPages(env, target) });
       const rowTemplates = all.filter((p) => p.template && p.templateFor === target.id && !isHidden(all, p));
@@ -572,16 +572,15 @@ function pageMenuItems(env, target, opts) {
           ...[["cards", "Cards"], ["list", "List"], ["hidden", "Hidden"]].map(([k, label]) => ({ label, checked: home.contents === k, onSelect: () => setHome({ contents: k }) })),
           { separator: true },
           ...[["above", "Above the page text"], ["below", "Below the page text"]].map(([k, label]) => ({ label, checked: home.position === k, disabled: home.contents === "hidden", onSelect: () => setHome({ position: k }) }))
-        ] },
-        { label: `${target.fullWidth ? "Full width (on)" : "Full width"}`, icon: ico("maximize-2"), onSelect: () => pick("fullWidth") },
-        { label: `${target.smallText ? "Small text (on)" : "Small text"}`, icon: ico("a-large-small"), onSelect: () => pick("smallText") },
-        { label: `${target.locked ? "Lock page (on)" : "Lock page"}`, icon: ico("lock"), onSelect: () => pick("locked") }
+        ] }
       );
     }
+    items.push(
+      { label: target.fullWidth ? "Full width (on)" : "Full width", icon: ico("maximize-2"), onSelect: () => pick("fullWidth") },
+      { label: target.smallText ? "Small text (on)" : "Small text", icon: ico("a-large-small"), onSelect: () => pick("smallText") },
+      { label: target.locked ? "Lock page (on)" : "Lock page", icon: ico("lock"), onSelect: () => pick("locked") }
+    );
     if (target.type !== "repo") items.push(
-      { label: `${target.fullWidth ? "Full width (on)" : "Full width"}`, icon: ico("maximize-2"), onSelect: () => pick("fullWidth") },
-      { label: `${target.smallText ? "Small text (on)" : "Small text"}`, icon: ico("a-large-small"), onSelect: () => pick("smallText") },
-      { label: `${target.locked ? "Lock page (on)" : "Lock page"}`, icon: ico("lock"), onSelect: () => pick("locked") },
       { label: target.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(target.hidden ? "eye" : "eye-off"), hint: target.hidden ? "now hidden" : null, onSelect: () => setHiddenFlag(env, target, !target.hidden) },
       { label: "Duplicate", icon: ico("copy"), onSelect: async () => {
         const c = await ws.duplicatePage(target.id);
@@ -590,9 +589,9 @@ function pageMenuItems(env, target, opts) {
         env.open(c.id);
       } }
     );
-    const banned = descendantIds(all, target.id);
-    const homes = all.filter((p) => ["doc", "repo"].includes(p.type) && !banned.has(p.id) && !isHidden(all, p) && !inTemplate(all, p) && p.id !== target.parentId).slice(0, 40);
-    if (homes.length && target.type !== "repo") {
+    const banned = target.type === "repo" ? null : descendantIds(all, target.id);
+    const homes = banned ? all.filter((p) => ["doc", "repo"].includes(p.type) && !banned.has(p.id) && !isHidden(all, p) && !inTemplate(all, p) && p.id !== target.parentId).slice(0, 40) : [];
+    if (homes.length) {
       items.push({
         label: "Move to:",
         icon: ico("corner-up-right"),

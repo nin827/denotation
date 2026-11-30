@@ -119,8 +119,8 @@ export function findRepoByRef(pages, ref) {
 
 // ---------- home page settings ----------
 
-export const HOME_CONTENTS = ["cards", "list", "hidden"];
-export const HOME_POSITIONS = ["below", "above"];
+const HOME_CONTENTS = ["cards", "list", "hidden"];
+const HOME_POSITIONS = ["below", "above"];
 export const HOME_DEFAULT = Object.freeze({ contents: "cards", position: "below" });
 /** The home settings of a repository, cleaned (unknown or missing values -> defaults). */
 export function repoHomeOf(repo) {

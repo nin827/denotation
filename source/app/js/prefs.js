@@ -1,8 +1,8 @@
 export const MODES = Object.freeze(["neutral", "light", "dark", "adapt"]);
 export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2, showHidden: false, printMode: false, favOpen: true });
 // Sidebar titles too long for one line: roll as a marquee, or wrap onto up to `titleLines` (1-4) lines and cut off after.
-export const LONG_TITLES = Object.freeze(["marquee", "wrap"]);
-export const TITLE_LINES = Object.freeze({ min: 1, max: 4 });
+const LONG_TITLES = Object.freeze(["marquee", "wrap"]);
+const TITLE_LINES = Object.freeze({ min: 1, max: 4 });
 // Linked (http/https) pictures in pages: "auto" loads them, "click" shows a placeholder until each one is clicked.
 export const REMOTE_IMAGES = Object.freeze(["auto", "click"]);
 export const sanitizeRemoteImages = (v) => REMOTE_IMAGES.includes(v) ? v : DEFAULTS.remoteImages;
@@ -31,8 +31,8 @@ const clampInt = (v, lim, fallback) => {
   return Number.isFinite(n) ? Math.min(lim.max, Math.max(lim.min, n)) : fallback;
 };
 export const ACCENT_HUES = Object.freeze(Array.from({ length: 24 }, (_, i) => i * 15));
-export const ACCENT_SAT = 0.8;
-export const ACCENT_VAL = 0.8;
+const ACCENT_SAT = 0.8;
+const ACCENT_VAL = 0.8;
 // HSV (h in degrees, s and v in 0..1) to a "#rrggbb" string.
 export function hsvToRgb(h, s, v) {
   const hh = (((h % 360) + 360) % 360) / 60;
@@ -83,21 +83,20 @@ export function resolveMode(mode, systemDark = false) {
   if (m !== "adapt") return m;
   return systemDark ? "dark" : "light";
 }
-export const sanitizeMode = (v) => v === "variable" ? "adapt" : MODES.includes(v) ? v : DEFAULTS.mode; // "variable" was the old name
+const sanitizeMode = (v) => v === "variable" ? "adapt" : MODES.includes(v) ? v : DEFAULTS.mode; // "variable" was the old name
 // Neutral and light are light values; only dark uses the dark accent variant.
 export const isDarkMode = (resolved) => resolved === "dark";
 const FAMILY = /^[A-Za-z0-9][A-Za-z0-9 \-]{0,39}$/;
 export const sanitizeFamily = (v) => typeof v === "string" && FAMILY.test(v.trim()) ? v.trim() : "";
 export function sanitizePrefs(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
-  const size = Math.round(Number(r.fontSize));
   const customFont = sanitizeFamily(r.customFont);
   const font = r.font === LOCAL_FONT || r.font === "custom" ? (customFont ? LOCAL_FONT : DEFAULTS.font) : FONTS.some((f) => f.id === r.font) ? r.font : DEFAULTS.font;
   return {
     mode: sanitizeMode(r.mode),
     font,
     customFont,
-    fontSize: Number.isFinite(size) ? Math.min(FONT_SIZE.max, Math.max(FONT_SIZE.min, size)) : DEFAULTS.fontSize,
+    fontSize: clampInt(r.fontSize, FONT_SIZE, DEFAULTS.fontSize),
     headingStep: clampInt(r.headingStep, HEADING_STEP, DEFAULTS.headingStep),
     headingIntercept: clampInt(r.headingIntercept, HEADING_INTERCEPT, DEFAULTS.headingIntercept),
     accent: sanitizeAccent(r.accent),

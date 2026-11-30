@@ -1,18 +1,15 @@
-import { validate, defaultValue, reconcile } from "./schema.js";
+import { validate, defaultValue, reconcile, summarize, isComposite } from "./schema.js";
 import { newId } from "./ids.js";
-import { newView, remapFilterValues } from "./dbviews.js";
-import { newBlock, walk, plainText } from "./blocks/model.js";
+import { newView, remapFilterValues, toText } from "./dbviews.js";
+import { newBlock, walk, plainText, cloneBlock } from "./blocks/model.js";
 import { markdownToBlocks } from "./blocks/markdown.js";
 import { tableFromCsv, parseCsv, rowsFromCsv } from "./csv.js";
 import { tableData } from "./sources.js";
-import { cloneBlock } from "./blocks/model.js";
 import { cleanProps, propsFromRow, valuesFromProps, propsSearchText, remapPropOptions } from "./pageProps.js";
 import { diffOptions, optionEdit, isOptionEdit, remapOptionValue, takeColumnEdit } from "./choice.js";
 import { choiceSlots, remapStructuredChoices } from "./structured.js";
 import { cleanRules } from "./autoCallouts.js";
-import { summarize, isComposite } from "./schema.js";
 import { formulaShown } from "./formula.js";
-import { toText } from "./dbviews.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
 import { termsOf, definitionText, termLabel, termDisplayOf } from "./terms.js";
 import { constantById, formatConstant, statusById } from "./constants.js";
@@ -172,7 +169,6 @@ export function createWorkspace(store) {
     const changed = [...cols, ...migrateRepoNames(list)];
     if (!changed.length) return 0;
     const now = Date.now();
-    // referring pages first, renamed databases last (see migrateColumnNames)
     for (const p of changed) {
       p.updatedAt = now;
       await store.set("pages", p.id, p);
@@ -336,18 +332,18 @@ export function createWorkspace(store) {
   const deleteRow = (id) => del("rows", id);
   /**
    * New columns for a database: every row is reconciled to them. Renamed columns (by name) are followed by LOOKUP strings in other
- * databases, row-template properties and automatic-callout rules (the caller renames this database's own formula references). Option renames (and clears the column editor confirmed) are
+   * databases, row-template properties and automatic-callout rules (the caller renames this database's own formula references). Option renames (and clears the column editor confirmed) are
    * applied first, to row values, this database's view filters, linked views of it and its row templates, so nothing is lost.
    */
   const updateColumns = async (db, columns) => {
     const rows = await listRows(db.id);
-    const before = new Map((Array.isArray(db.columns) ? db.columns : []).map((c) => [c.id, c]));
+    const oldColumns = Array.isArray(db.columns) ? db.columns : [];
+    const before = new Map(oldColumns.map((c) => [c.id, c]));
     const edits = new Map();
     for (const c of columns) {
       const e = columnEditFor(before.get(c.id), c);
       if (e) edits.set(c.id, e);
     }
-    const oldColumns = Array.isArray(db.columns) ? db.columns : [];
     db.columns = columns;
     for (const [id, e] of edits) remapFilterValues(db.views, id, e);
     // renamed columns: LOOKUP strings in other databases, row templates and rules follow (the editor renames this database's formulas)
@@ -696,14 +692,14 @@ export function createWorkspace(store) {
     if (!q) return [];
     const pages = (await listPages()).filter((p) => p.type !== "sync");
     const live = pages.filter((p) => !isTrashed(pages, p) && (includeArchived || !isArchived(pages, p)));
-    const titleOf = (id) => pages.find((x) => x.id === id)?.title || "Untitled";
+    const byId = new Map(pages.map((x) => [x.id, x]));
+    const titleOf = (id) => byId.get(id)?.title || "Untitled";
     const snippetOf = (text) => {
       const i = text.toLowerCase().indexOf(q);
       if (i < 0) return "";
       return (i > 30 ? "\u2026" : "") + text.slice(Math.max(0, i - 30), i + 60).replace(/\n/g, " ");
     };
     // term chips are searched by their text and definition (the repository of each page holds its terms)
-    const byId = new Map(pages.map((x) => [x.id, x]));
     const repoOf = (p) => {
       for (let q = p, n = 0; q && n <= byId.size; q = byId.get(q.parentId), n++) if (q.type === "repo") return q;
       return null;
@@ -770,7 +766,7 @@ export function createWorkspace(store) {
     if (!db) {
       const repo = pages.find((p) => p.type === "repo" && !p.trashedAt) ?? await ensureRepository();
       db = await createPage({ type: "database", title: "Feedback", parentId: repo?.id ?? null });
-      const col = (name, label, type, config = {}) => ({ id: newId(), name, label, type, config: config });
+      const col = (name, label, type, config = {}) => ({ id: newId(), name, label, type, config });
       db.columns = [
         col("title", "Title", "text"),
         col("type", "Type", "select", { options: TICKET_KINDS }),
@@ -783,8 +779,7 @@ export function createWorkspace(store) {
       db.views = [newView("table", db, "All feedback"), newView("board", db, "By status")];
       db.views[1].groupBy = db.columns[2].id;
       await savePage(db);
-    }
-    else if (db.title === "Tickets") {
+    } else if (db.title === "Tickets") {
       // Earlier versions called this database "Tickets": rename it, data and columns stay as they are.
       db.title = "Feedback";
       if (db.icon === "icon:ticket") db.icon = "icon:message-square-text";
@@ -819,26 +814,24 @@ export function createWorkspace(store) {
     return { pages: data.pages.length, rows: data.rows.length };
   };
   return {
-    store: store,
+    store,
     listPages,
     renameRepo,
     getPage,
     savePage,
-    createPage: createPage,
+    createPage,
     deletePage,
     ensureRepository,
     fileFeedback,
-    fileTicket: fileFeedback,
-    importCsv: importCsv,
+    importCsv,
     createDatabaseFromTable,
     appendCsv,
-    trashPage: trashPage,
+    trashPage,
     restorePage,
     archivePage,
     unarchivePage,
     listArchive,
     archiveToTrash,
-    rowBodyToPage,
     rowsWithBodies,
     setRowPages,
     setTemplate,
