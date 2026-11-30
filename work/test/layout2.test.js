@@ -833,3 +833,174 @@ test("registered flush hooks run before another tab's database upgrade closes th
     a.close();
   }
 });
+
+// ---------- the folders the app manages (manifest `folders`) ----------
+const snapshotOf = (dir, prefix) => dir.files().filter((f) => f.startsWith(prefix)).map((f) => [f, [...dir.readBytes(f)].join(",")]);
+const copyFolder = (dir, from, to) => {
+  for (const f of dir.files().filter((x) => x.startsWith(`${from}/`))) dir.put(`${to}/${f.slice(from.length + 1)}`, dir.readBytes(f));
+};
+
+test("folders: the app records its repository folders; a user's copy with repo.json made later is never read, changed or brought back", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Intro v1", "r1", { blocks: [imgBlock("f1")] }));
+  await a.cache.set("pages", "d2", doc("d2", "Old page", "r1"));
+  await addFile(a.files, { id: "f1", bytes: PNG, name: "photo.png", type: "image/png" });
+  await a.adapter.connect(dir);
+  assert.deepEqual(manifest(dir).folders, { r1: "Notes" });
+  // the user copies the folder in the file manager (repo.json and all), and adds a page there
+  copyFolder(dir, "Notes", "Notes backup");
+  dir.put("Notes backup/pages/extra.json", json(doc("extra", "Only in the copy", "r1", { updatedAt: T0 + 9000 })));
+  const copy = snapshotOf(dir, "Notes backup/");
+  assert.ok(copy.length >= 5);
+  // d2 is deleted and d1 edited
+  await a.adapter.remove("pages", "d2");
+  await a.adapter.set("pages", "d1", { ...(await a.cache.get("pages", "d1")), title: "Intro v2", updatedAt: T0 + 500 });
+  await a.adapter.syncNow();
+  await a.adapter.syncNow();
+  assert.equal(readJson(dir, "Notes/pages/d1.json").title, "Intro v2");
+  assert.equal(dir.exists("Notes/pages/d2.json"), false);
+  assert.deepEqual(snapshotOf(dir, "Notes backup/"), copy, "the copy is byte-identical");
+  assert.deepEqual(manifest(dir).folders, { r1: "Notes" }, "the copy is not recorded");
+  assert.equal(await a.cache.get("pages", "extra"), null, "the copy's pages are not workspace data");
+  // a fresh device sees only the managed folder
+  const b = device();
+  await b.adapter.connect(dir);
+  assert.deepEqual((await b.cache.list("pages")).map((p) => p.id).sort(), ["d1", "r1"]);
+  assert.equal((await b.cache.get("pages", "d1")).title, "Intro v2");
+  // 91 days on, d2's tombstone has expired: the old copy of d2 in the user's folder still doesn't come back
+  const real = Date.now;
+  Date.now = () => real() + 91 * 24 * 3600 * 1000;
+  try {
+    await a.adapter.syncNow();
+    await a.adapter.syncNow();
+    assert.equal(dir.files().some((f) => f.startsWith("Notes/") && f.includes("tombstones/d2")), false, "the tombstone was pruned");
+    const c = device();
+    await c.adapter.connect(dir);
+    await b.adapter.syncNow();
+    for (const d of [a, b, c]) {
+      assert.equal(await d.cache.get("pages", "d2"), null);
+      assert.equal(await d.cache.get("pages", "extra"), null);
+    }
+    assert.deepEqual(snapshotOf(dir, "Notes backup/"), copy, "still byte-identical");
+  } finally {
+    Date.now = real;
+  }
+  // its name is never given to a repository
+  await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), title: "Notes backup", updatedAt: T0 + 9_999_999_999_999 });
+  await a.adapter.syncNow();
+  assert.equal(readJson(dir, "Notes backup (r1)/repo.json").title, "Notes backup");
+  assert.deepEqual(snapshotOf(dir, "Notes backup/"), copy);
+  assert.deepEqual(manifest(dir).folders, { r1: "Notes backup (r1)" });
+});
+
+test("folders: an interrupted rename keeps both names recorded; every record is still found, the next sync finishes it", async () => {
+  for (const stopAt of ["Journal/repo.json", "Journal/pages/"]) {
+    const dir = fakeFs("Vault");
+    const a = device();
+    await a.cache.set("pages", "r1", repo("r1", "Notes"));
+    await a.cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+    await a.cache.set("pages", "d2", doc("d2", "Two", "r1"));
+    await a.adapter.connect(dir);
+    await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), title: "Journal", updatedAt: T0 + 100 });
+    dir.hooks.beforeWrite = (p) => {
+      if (p.startsWith(stopAt)) throw new Error("crash");
+    };
+    await assert.rejects(a.adapter.syncNow(), /crash/);
+    dir.hooks.beforeWrite = null;
+    if (dir.read("Journal/repo.json") === "") dir.remove("Journal/repo.json"); // the fake leaves an empty file; a real write is atomic
+    assert.deepEqual(manifest(dir).folders, { r1: ["Journal", "Notes"] }, "the new name was recorded before anything moved");
+    assert.equal(dir.exists("Journal/repo.json"), stopAt !== "Journal/repo.json");
+    const b = device();
+    await b.adapter.connect(dir);
+    for (const id of ["r1", "d1", "d2"]) assert.ok(await b.cache.get("pages", id), `${id} found (${stopAt})`);
+    await a.adapter.syncNow();
+    assert.equal(readJson(dir, "Journal/pages/d1.json").title, "Intro");
+    assert.equal(readJson(dir, "Journal/pages/d2.json").title, "Two");
+    assert.equal(dir.dirs().includes("Notes"), false);
+    assert.deepEqual(manifest(dir).folders, { r1: "Journal" }, "the old name leaves the record once its folder is gone");
+    const c = device();
+    await c.adapter.connect(dir);
+    for (const id of ["r1", "d1", "d2"]) assert.ok(await c.cache.get("pages", id));
+  }
+});
+
+test("folders: a location from the earlier build (no record) keeps all its data; duplicates there are both recorded, later copies are not", async () => {
+  const dir = fakeFs("Vault");
+  dir.put("denotation.json", JSON.stringify({ app: "denotation", format: "json", version: 1, layout: 2, rev: 3, writer: "old", updatedAt: T0, extra: "kept" }));
+  dir.put("Notes/repo.json", json(repo("r1", "Notes")));
+  dir.put("Notes/pages/d1.json", json(doc("d1", "Intro", "r1")));
+  dir.put("Notes copy/repo.json", json(repo("r1", "Notes")));
+  dir.put("Notes copy/pages/c1.json", json(doc("c1", "Only in the copy", "r1")));
+  dir.put("Work/repo.json", json(repo("r2", "Work")));
+  dir.put("Work/pages/w1.json", json(doc("w1", "Plan", "r2")));
+  dir.put("_workspace/pages/loose.json", json(doc("loose", "Loose", null)));
+  const a = device();
+  const written = [];
+  dir.hooks.beforeWrite = (p, data) => {
+    if (p === "denotation.json") written.push(JSON.parse(new TextDecoder().decode(data)));
+  };
+  await a.adapter.connect(dir);
+  dir.hooks.beforeWrite = null;
+  assert.deepEqual((await a.cache.list("pages")).map((p) => p.id).sort(), ["c1", "d1", "loose", "r1", "r2", "w1"], "nothing is hidden");
+  const first = written.find((m) => m.folders);
+  assert.deepEqual(first.folders, { r1: ["Notes", "Notes copy"], r2: "Work" }, "both claims recorded first: nobody can tell which is the copy");
+  assert.equal(first.rev, 3, "recording folders is not a change of records");
+  // both were live, so (as before) the duplicate's records were gathered into the repository's folder and it was tidied away
+  assert.equal(readJson(dir, "Notes/pages/c1.json").title, "Only in the copy");
+  const m = manifest(dir);
+  assert.equal(m.extra, "kept");
+  assert.deepEqual(m.folders, { r1: "Notes", r2: "Work" });
+  await a.adapter.syncNow();
+  // a copy made from now on is the user's
+  copyFolder(dir, "Work", "Work 2");
+  dir.put("Work 2/pages/w2.json", json(doc("w2", "Copy only", "r2")));
+  const copy = snapshotOf(dir, "Work 2/");
+  await a.adapter.syncNow();
+  const b = device();
+  await b.adapter.connect(dir);
+  assert.equal(await b.cache.get("pages", "w2"), null);
+  assert.ok(await b.cache.get("pages", "c1"));
+  assert.deepEqual(snapshotOf(dir, "Work 2/"), copy);
+});
+
+test("folders: a folder renamed by hand is adopted; a deleted repository is recorded as deleted so a copy of it stays out", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+  await a.adapter.connect(dir);
+  copyFolder(dir, "Notes", "Notes old");
+  await a.adapter.remove("pages", "d1");
+  await a.adapter.remove("pages", "r1");
+  await a.adapter.syncNow();
+  assert.deepEqual(manifest(dir).folders, { r1: [] });
+  const b = device();
+  await b.adapter.connect(dir);
+  assert.equal(await b.cache.get("pages", "r1"), null);
+  assert.equal(await b.cache.get("pages", "d1"), null);
+  assert.ok(dir.exists("Notes old/pages/d1.json"), "the user's copy stays");
+});
+
+test("folders: an encrypted location (folders named by id) leaves a user's copy alone as well", async () => {
+  const enc = await encSetup();
+  const dir = fakeFs("Vault");
+  const a = encDevice(enc);
+  await a.cache.set("pages", "r1", repo("r1", "Secret"));
+  await a.cache.set("pages", "d1", doc("d1", "Page v1", "r1"));
+  await a.adapter.connect(dir);
+  assert.equal((await a.adapter.setEncryption(true))[0].error, undefined);
+  await a.adapter.syncNow();
+  assert.deepEqual(manifest(dir).folders, { r1: "r1" });
+  copyFolder(dir, "r1", "r1 copy");
+  const copy = snapshotOf(dir, "r1 copy/");
+  await a.adapter.set("pages", "d1", { ...(await a.cache.get("pages", "d1")), title: "Page v2", updatedAt: T0 + 500 });
+  await a.adapter.syncNow();
+  await a.adapter.syncNow();
+  assert.deepEqual(snapshotOf(dir, "r1 copy/"), copy);
+  const b = encDevice(enc);
+  await b.adapter.connect(dir);
+  assert.equal((await b.cache.get("pages", "d1")).title, "Page v2");
+  assert.deepEqual(manifest(dir).folders, { r1: "r1" });
+});

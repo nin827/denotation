@@ -20,7 +20,7 @@ export function makeFetch(...backends) {
   const calls = [];
   const fn = async (url, init = {}) => {
     const u = String(url);
-    calls.push({ url: u, method: init.method ?? "GET", auth: bearer(init) });
+    calls.push({ url: u, method: init.method ?? "GET", auth: bearer(init), ifMatch: header(init, "If-Match") });
     for (const b of backends) if (b.handles(u)) return b.handle(u, init);
     throw new TypeError(`no route for ${u}`);
   };
@@ -246,6 +246,14 @@ export function fakeGraph({ tokens = ["mtoken"] } = {}) {
       if (!items.has(d)) items.set(d, { folder: true, eTag: `"d${++n}"` });
     }
   };
+  // like OneDrive: a folder's eTag changes when its children change (an item added, replaced or removed below it)
+  const touchParents = (p) => {
+    const parts = p.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      const d = items.get(parts.slice(0, i).join("/"));
+      if (d?.folder) d.eTag = `"d${++n}"`;
+    }
+  };
   const api = {
     items,
     stats,
@@ -254,6 +262,8 @@ export function fakeGraph({ tokens = ["mtoken"] } = {}) {
     grant: (t) => valid.add(t),
     failNext: (match, status, headers = {}, times = 1) => failures.push({ match, status, headers, times }),
     handles: (u) => u.startsWith(PREFIX),
+    /** Tests: called before each Graph request is handled (another device acting in between). */
+    before: null,
     async handle(u, init) {
       if (!valid.has(bearer(init))) return json(401, { error: { code: "InvalidAuthenticationToken" } });
       const f = failures.find((x) => x.times > 0 && x.match(u, init));
@@ -262,6 +272,7 @@ export function fakeGraph({ tokens = ["mtoken"] } = {}) {
         return json(f.status, { error: { code: "fail" } }, f.headers);
       }
       const method = init.method ?? "GET";
+      if (api.before) await api.before(u, method);
       const rest = u.slice(PREFIX.length);
       const m = /^:\/(.+?):(\/content|\/children)?(\?.*)?$/.exec(rest);
       if (!m) return json(400, { error: { code: "bad path" } });
@@ -291,13 +302,21 @@ export function fakeGraph({ tokens = ["mtoken"] } = {}) {
         ensureParents(path);
         const next = { content: init.body, eTag: `"e${++n}"`, folder: false };
         items.set(path, next);
+        touchParents(path);
         return json(it ? 200 : 201, { id: path, name: path.split("/").pop(), eTag: next.eTag, file: {} });
       }
-      if (!m[2] && method === "GET") return it ? json(200, { id: path, eTag: it.eTag, ...(it.folder ? { folder: {} } : { file: {} }) }) : json(404, { error: { code: "itemNotFound" } });
+      const childCount = (p) => [...items.keys()].filter((k) => k.startsWith(`${p}/`) && !k.slice(p.length + 1).includes("/")).length;
+      if (!m[2] && method === "GET") return it ? json(200, { id: path, eTag: it.eTag, ...(it.folder ? { folder: { childCount: childCount(path) } } : { file: {} }) }) : json(404, { error: { code: "itemNotFound" } });
       if (!m[2] && method === "DELETE") {
         stats.del++;
         if (!it) return json(404, { error: { code: "itemNotFound" } });
+        const ifMatch = header(init, "If-Match");
+        if (ifMatch && it.eTag !== ifMatch) {
+          stats.conflicts++;
+          return json(412, { error: { code: "preconditionFailed" } });
+        }
         for (const k of [...items.keys()]) if (k === path || k.startsWith(`${path}/`)) items.delete(k);
+        touchParents(path);
         return new Response(null, { status: 204 });
       }
       return json(400, { error: { code: `unhandled ${method}` } });
@@ -306,6 +325,7 @@ export function fakeGraph({ tokens = ["mtoken"] } = {}) {
       const p = `${folder}/${path}`;
       ensureParents(p);
       items.set(p, { content, eTag: `"e${++n}"`, folder: false });
+      touchParents(p);
     },
     read: (folder, path) => items.get(`${folder}/${path}`)?.content,
     tree(folder) {

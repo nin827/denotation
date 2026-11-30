@@ -51,9 +51,7 @@ tickets in `work/ticket/`.
 
 ## Open / waiting on the owner
 
-- **0.3 known gaps:** OneDrive `removeDir` lists then deletes (a file written in between goes to the recycle bin; an
-  If-Match would fix it). A hand-made duplicate repository folder that has its own `repo.json` is still read as data.
-  A json column whose schema is hand-replaced in Columns-as-JSON leaves old id values as unknown keys (kept, not lost).
+- **Known limits:** Google Drive `removeDir` has no conditional delete (a file written at that moment goes with the folder; trash in drive/full spaces, permanent in appdata). The encrypt / decrypt job also rewrites files in a user's copy of a repository folder.
 - **033 defaults taken:** databases got an identifier name; `#column` ignores view filters. Confirm with the owner.
 - **020 cloud:** Google client ID is in; sign-in and sync work against real Drive (drive.file). Still to try with the real service: full access, folder browser, Change folder. Azure app ID still missing. Follow-ups listed in the ticket.
 - The Notion import of the owner's game database was dropped at the owner's request (2026-11-30).

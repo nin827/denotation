@@ -59,7 +59,7 @@ import { planSync, applyPlan, summarize, conflictCount, keyOf, stamp, isNoop, TO
 import { createLocationRegistry, asProvider, sameCloudFolder, loadSyncSettings, saveSyncSettings, clampPushMinutes, loadWriterId } from "./locations.js";
 import { KEYS_FILE, isEnvelope, encryptText, decryptText, sanitizeKeyFile, encFields, manifestEncrypted, sealBytes, openBytes, isSealedBytes } from "../crypto.js";
 import { LAYOUT_VERSION, WORKSPACE_DIR, LEGACY_DIRS, manifestLayout, recordPath, placer, repoIdOf, ownerOf, filePath, assignFolders } from "../layout.js";
-import { readLocation, planFolders, settleRecord, settleTombstone, settleFile, relocateFile, readFileBytes, pruneEmpty, migrateFlat, removeCopy, dropOldRepoFiles, moveTombstones, samePath } from "./layoutIo.js";
+import { readLocation, planFolders, settleRecord, settleTombstone, settleFile, relocateFile, readFileBytes, pruneEmpty, migrateFlat, removeCopy, dropOldRepoFiles, moveTombstones, samePath, isKept, nextFolderRecord, recordedFolders, FOLDERS_KEY } from "./layoutIo.js";
 import { registerFlushHook } from "./indexeddb.js";
 import { MAX_CLOUD_ORIGINAL_BYTES, cloudWarning } from "./oauth.js";
 import { collectFileRefs, sha256Hex, bytesName, parseFileName } from "../fileMeta.js";
@@ -613,6 +613,24 @@ export function createFolderAdapter(cache, {
     for (const c of plan.deleteLocal) if (c.collection === "pages") byId.delete(c.id);
     return [...byId.values()];
   }
+  /**
+   * Record in the manifest the folders this location's repositories use (`folders`, see layoutIo nextFolderRecord): before
+   * a repo.json goes into a new folder, and again once the old folders are gone. Not a change of records, so the stamp
+   * stays as it is. A manifest that is missing or can't be read is never rewritten (nothing is recorded: every folder
+   * that claims a repository stays live).
+   */
+  async function recordFolders(l, loc, folders) {
+    if (loc.recorded && !nextFolderRecord({ [FOLDERS_KEY]: Object.fromEntries(loc.recorded) }, loc, folders)) return; // nothing to change: no read
+    const cur = await readManifestFile(l.provider);
+    if (!cur || typeof cur !== "object" || !Object.keys(cur).length) return;
+    const next = nextFolderRecord(cur, loc, folders);
+    if (!next) {
+      loc.recorded = recordedFolders(cur);
+      return;
+    }
+    await writeFile(l, MANIFEST, JSON.stringify({ ...cur, [FOLDERS_KEY]: next }, null, 2));
+    loc.recorded = recordedFolders({ [FOLDERS_KEY]: next });
+  }
   const noteRepo = (loc, id, path, folder) => {
     const prev = loc.repoCopies.get(id) ?? [];
     loc.repoCopies.set(id, [{ path, folder }, ...prev.filter((c) => !samePath(c.path, path))]);
@@ -650,7 +668,7 @@ export function createFolderAdapter(cache, {
       },
       async removeTombstone(t, legacyOnly) {
         const k = keyOf(t.collection, t.id);
-        for (const p of loc.tombs.get(k)?.paths ?? []) await ctx.remove(p);
+        for (const p of loc.tombs.get(k)?.paths ?? []) if (!isKept(ctx, p)) await ctx.remove(p); // the user's copies keep theirs
         loc.tombs.delete(k);
         void legacyOnly;
       }
@@ -783,8 +801,10 @@ export function createFolderAdapter(cache, {
         if (sent.has(id)) continue;
         const folder = ownerFolder(id);
         if (!claimedFolder(folder)) continue;
-        const bPaths = e.bytes.map((b) => b.path);
-        if (e.folder === folder && e.copies.length === 1 && e.bytes.length <= 1 && bPaths.every((p) => p.startsWith(`${folder}/`))) continue;
+        // copies in the user's own folders don't count: they are never moved or removed
+        const mine = e.copies.filter((c) => !isKept(ctx, c.path));
+        const bPaths = e.bytes.map((b) => b.path).filter((p) => !isKept(ctx, p));
+        if (e.folder === folder && mine.length === 1 && bPaths.length <= 1 && bPaths.every((p) => p.startsWith(`${folder}/`))) continue;
         if (copyOnly && !localById.has(id)) continue;
         if (e.meta.size > limit) continue;
         if (!e.bytes.length) continue; // a sidecar without bytes: nothing to move
@@ -835,9 +855,12 @@ export function createFolderAdapter(cache, {
     }
     const place = placer(placePages, folders);
     ctx.own = new Set([...folders.values(), WORKSPACE_DIR]); // places the app manages: anywhere else only an identical copy is removed
+    ctx.keep = loc.userCopies; // the user's copies of a repository folder: never written, moved or removed
     const claimed = loc.claimed;
     const io = remoteIo(l, ctx, loc, place, claimed);
     const writes = direction !== "pull";
+    // the folders first: a repo.json in a new folder (a new or renamed repository) is only live once the manifest names it
+    if (writes) await recordFolders(l, loc, folders);
     const skip = new Set([...plan.toRemote, ...plan.deleteRemote].map((c) => keyOf(c.collection, c.id)));
     let moved = { moved: 0, touched: new Set() };
     if (writes) await settleRepos(ctx, loc, pagesFinal, folders, claimed, skip);
@@ -874,6 +897,7 @@ export function createFolderAdapter(cache, {
       // last: an old repo.json (and its folder) goes only once its records, tombstones and files have all moved
       await pruneEmpty(ctx, [...moved.touched, ...snapOldFolders(loc, folders), ...loc.shells]);
       await dropOldRepoFiles(ctx, loc, folders);
+      await recordFolders(l, loc, folders); // the old names whose repo.json is gone leave the record
     }
     l.v2 = { loc, folders };
     l.fileProblems = fileCounts.errors ?? [];
@@ -1084,6 +1108,12 @@ export function createFolderAdapter(cache, {
     const { loc } = l.v2;
     const ctx = ctxFor(l);
     ctx.own = new Set([...loc.repos.values(), WORKSPACE_DIR]);
+    ctx.keep = loc.userCopies;
+    // a repo.json goes into a folder only once the manifest records that folder for it
+    const recordFolder = async (rid, folder) => {
+      if (loc.recorded?.get(rid)?.some((n) => samePath(n, folder))) return;
+      await recordFolders(l, loc, new Map([...loc.repos, [rid, folder]]));
+    };
     const key = keyOf(col, id);
     void key;
     const rec = await cache.get(col, id);
@@ -1105,6 +1135,7 @@ export function createFolderAdapter(cache, {
         if (!repoRec) folder = WORKSPACE_DIR;
         else {
           folder = await safeFolder(repoRec, assignFolders([repoRec], { opaque: wantsEnc(l), reserved: [...loc.repos.values(), ...loc.foreign, ...loc.claimed] }).get(rid));
+          await recordFolder(rid, folder);
           if (col !== "pages" || rec.id !== rid) {
             const e0 = loc.recs.pages.get(rid);
             const path0 = await settleRecord(ctx, "pages", repoRec, folder, e0?.copies ?? [], loc.claimed, []);
@@ -1115,6 +1146,7 @@ export function createFolderAdapter(cache, {
         }
       } else if (rid && col === "pages" && rec.id === rid) {
         folder = await safeFolder(rec, folder);
+        await recordFolder(rid, folder);
       }
       const e = loc.recs[col].get(id);
       if (e && e.folder !== folder && col === "pages") l.v2.needMerge = true; // a page moved to another repository: its subtree follows in a full merge

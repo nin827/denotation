@@ -103,6 +103,68 @@ test("retries: 429 with Retry-After and 503 are retried", async () => {
   assert.equal(await p.readText("pages/a.json"), "{}");
 });
 
+test("removeDir: only an empty folder goes, with If-Match; a file another device writes in between is never deleted", async () => {
+  const graph = fakeGraph();
+  const { p, fetch } = await device(graph);
+  graph.put(F, "Old/pages/a.json", "{}");
+  await p.removeDir("Old/pages"); // not empty: left alone, no DELETE
+  assert.equal(graph.read(F, "Old/pages/a.json"), "{}");
+  assert.equal(graph.stats.del, 0);
+  await p.remove("Old/pages/a.json");
+  // empty: deleted, and the DELETE is conditional
+  await p.removeDir("Old/pages");
+  assert.equal(graph.items.has(`${F}/Old/pages`), false);
+  const del = fetch.calls.filter((c) => c.method === "DELETE" && /Old\/pages:$/.test(c.url));
+  assert.equal(del.length, 1);
+  assert.ok(del[0].ifMatch);
+  // another device writes into the folder after our listing, just before the DELETE: 412, folder and file stay
+  graph.put(F, "Old/tombstones/.keep", "x");
+  await p.remove("Old/tombstones/.keep");
+  let raced = false;
+  graph.before = (u, method) => {
+    if (method === "DELETE" && !raced && /Old\/tombstones:$/.test(u)) {
+      raced = true;
+      graph.put(F, "Old/tombstones/t.json", '{"id":"t"}');
+    }
+  };
+  await p.removeDir("Old/tombstones");
+  graph.before = null;
+  assert.ok(raced);
+  assert.equal(graph.read(F, "Old/tombstones/t.json"), '{"id":"t"}');
+  assert.ok(graph.stats.conflicts >= 1);
+  // a write between the eTag read and the second listing: no DELETE is sent at all
+  graph.put(F, "Old/rows/.keep", "x");
+  await p.remove("Old/rows/.keep");
+  let metaSeen = false;
+  graph.before = (u, method) => {
+    if (method === "GET" && !metaSeen && /Old\/rows:\?/.test(u)) {
+      metaSeen = true;
+      graph.put(F, "Old/rows/r.json", "{}");
+    }
+  };
+  const dels = graph.stats.del;
+  await p.removeDir("Old/rows");
+  graph.before = null;
+  assert.ok(metaSeen);
+  assert.equal(graph.read(F, "Old/rows/r.json"), "{}");
+  assert.equal(graph.stats.del, dels);
+  // missing folder: nothing happens
+  await p.removeDir("Nope");
+});
+
+test("a manifest conflict keeps the folders both writers recorded (layout 2)", async () => {
+  const graph = fakeGraph();
+  graph.put(F, "denotation.json", JSON.stringify({ app: "denotation", layout: 2, rev: 1, folders: { r1: "Notes" } }));
+  const { p } = await device(graph);
+  const cur = JSON.parse(await p.readText("denotation.json"));
+  // another device records a new repository's folder meanwhile
+  graph.put(F, "denotation.json", JSON.stringify({ app: "denotation", layout: 2, rev: 2, folders: { r1: "Notes", r2: "Work" } }));
+  await p.writeText("denotation.json", JSON.stringify({ ...cur, folders: { r1: ["Journal", "Notes"] } }));
+  const m = JSON.parse(graph.read(F, "denotation.json"));
+  assert.deepEqual(m.folders, { r1: ["Journal", "Notes"], r2: "Work" });
+  assert.equal(m.rev, 3);
+});
+
 test("lost updates: denotation.json uses If-Match; a concurrent change makes every reader merge", async () => {
   const graph = fakeGraph();
   graph.put(F, "denotation.json", json({ app: "denotation", rev: 4, writer: "w-a" }));

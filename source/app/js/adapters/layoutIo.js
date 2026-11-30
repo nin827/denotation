@@ -13,7 +13,11 @@
 //   - a record is found by its id wherever it is; its expected place is derived (layout.js) and a copy in the wrong place
 //     is moved: written at the right place, read back, and only then the other copies are removed;
 //   - a file that can't be read or parsed is never removed or overwritten (it is reported in `skipped`);
-//   - a repository folder is "claimed" by its repo.json, which is always written before anything else goes into the folder.
+//   - a repository folder is "claimed" by its repo.json, which is always written before anything else goes into the folder;
+//   - the app records the folder names it manages in the manifest (`folders: { <repoId>: name | [names] }`, written before
+//     a repo.json goes into a new folder). A folder whose repo.json claims a recorded repository under a name that isn't
+//     recorded (the user's copy of "Notes" as "Notes backup") is the user's: only its tombstones and files are read, and
+//     nothing in it is ever written, moved or removed (see liveClaims).
 import { validPage, validRow } from "../vault.js";
 import { stableJson, stamp, keyOf } from "../sync.js";
 import { WORKSPACE_DIR, TEMP_DIR, REPO_FILE, FILES_DIR, SUBDIRS, LEGACY_DIRS, recordPath, tombstonePath, filePath, assignFolders, placer } from "../layout.js";
@@ -34,13 +38,18 @@ const better = (a, b) => {
   if (ja !== jb) return ja > jb;
   return cmpStr(a.path, b.path) < 0;
 };
-const sidecarBetter = (a, b) => {
+/** Is sidecar copy a better than b? Newest, then the larger stable JSON; equal ones: a copy in a managed folder before one in `kept`, then the smaller path. */
+const sidecarBetter = (a, b, kept = null) => {
   const sa = a.meta.updatedAt;
   const sb = b.meta.updatedAt;
   if (sa !== sb) return sa > sb;
   const ja = stableJson(a.meta);
   const jb = stableJson(b.meta);
-  return ja !== jb ? ja > jb : cmpStr(a.path, b.path) < 0;
+  if (ja !== jb) return ja > jb;
+  const ka = !!kept?.has(a.folder);
+  const kb = !!kept?.has(b.folder);
+  if (ka !== kb) return kb;
+  return cmpStr(a.path, b.path) < 0;
 };
 
 /** Paths compared the way case-insensitive and normalising file systems (macOS, Windows, Drive, OneDrive) compare them. */
@@ -70,23 +79,126 @@ export async function removeIfUnchanged(ctx, copy, col) {
  * when it is exactly the same record: older or different copies there are the user's, and are left alone.
  */
 export async function removeCopy(ctx, copy, col, winner) {
+  if (isKept(ctx, copy.path)) return false;
   const own = ctx.own;
   if (own && copy.folder != null && !own.has(copy.folder) && stableJson(copy.rec) !== stableJson(winner)) return false;
   return removeIfUnchanged(ctx, copy, col);
 }
 const isOurName = (n) => FILE_RE.test(n) || n === REPO_FILE || !!parseFileName(n);
+/** Is `path` inside one of the user's folders (ctx.keep: copies of a repository folder the app doesn't manage)? Never touched. */
+export const isKept = (ctx, path) => !!ctx?.keep?.size && ctx.keep.has(String(path).split("/")[0]);
+
+// ---------- the folders the app manages (manifest `folders`) ----------
+export const FOLDERS_KEY = "folders";
+const ID_RE = /^[A-Za-z0-9-]{1,100}$/;
+const okName = (n) => typeof n === "string" && n.length > 0 && n.length <= 255 && !n.includes("/") && n !== "." && n !== "..";
+/**
+ * The folder record of a manifest: Map(repoId -> [folder names]) or null when there is none (a location written by an
+ * earlier build: every folder that claims a repository is then live and is recorded at the next write). An empty list
+ * means the repository was deleted: no folder holds it any more. Damaged entries are ignored (as if not recorded).
+ */
+export function recordedFolders(manifest) {
+  const f = manifest?.[FOLDERS_KEY];
+  if (!f || typeof f !== "object" || Array.isArray(f)) return null;
+  const out = new Map();
+  for (const [id, v] of Object.entries(f)) {
+    if (!ID_RE.test(id)) continue;
+    if (typeof v === "string") {
+      if (okName(v)) out.set(id, [v]);
+      continue;
+    }
+    if (!Array.isArray(v) || v.length > 64) continue;
+    const names = v.filter(okName);
+    if (names.length === v.length) out.set(id, names);
+  }
+  return out;
+}
+/**
+ * Which of the folders that claim one repository (their repo.json has its id) hold its live data.
+ *   claims: [{ folder, rec }] (rec = that folder's repo.json); names: the recorded folder names (undefined = not recorded);
+ *   deletedAt: the repository's tombstone, if any.
+ * Not recorded -> all (an earlier build or another writer made them; they are recorded at the next write, duplicates too,
+ * since nobody can tell which is the copy). Recorded -> the claims under a recorded name, plus a claim whose repo.json is
+ * newer than all of those (a writer that doesn't record folders moved the repository). None of the recorded names left
+ * (the folder was renamed by hand) -> all, adopted. Recorded as deleted (empty list) -> only a claim newer than the delete.
+ */
+export function liveClaims(claims, names, deletedAt) {
+  if (names === undefined) return claims;
+  const listed = claims.filter((c) => names.some((n) => samePath(n, c.folder)));
+  let top;
+  if (!names.length) top = Number(deletedAt) > 0 ? Number(deletedAt) : Infinity;
+  else if (!listed.length) return claims;
+  else top = Math.max(...listed.map((c) => stamp(c.rec)));
+  return claims.filter((c) => listed.includes(c) || stamp(c.rec) > top);
+}
+const recordJson = (m) => stableJson(Object.fromEntries([...(m ?? new Map())].sort(([a], [b]) => cmpStr(a, b))));
+/**
+ * The folder record to store after (or before) moving repositories to `folders` (Map repoId -> folder name), or null
+ * when `manifest` already holds it. Each repository lists its folder and every folder that still claims it (an unfinished
+ * move keeps the old name listed until its repo.json is gone); a repository that has a tombstone and no folder is
+ * recorded as deleted (empty list, so a copy of it never comes back); names another writer recorded since `loc` was read
+ * are kept, and so is every entry this device knows nothing about.
+ */
+export function nextFolderRecord(manifest, loc, folders) {
+  const cur = recordedFolders(manifest);
+  const was = loc.recorded ?? null;
+  const out = new Map(cur ?? []);
+  const add = (list, n) => {
+    if (okName(n) && !list.some((x) => samePath(x, n))) list.push(n);
+  };
+  const ids = new Set([...folders.keys(), ...loc.repoCopies.keys(), ...(was?.keys() ?? [])]);
+  for (const id of ids) {
+    if (!ID_RE.test(id)) continue;
+    const list = [];
+    if (folders.has(id)) add(list, folders.get(id));
+    for (const c of loc.repoCopies.get(id) ?? []) add(list, c.folder);
+    const seen = was?.get(id) ?? [];
+    for (const n of cur?.get(id) ?? []) if (!seen.some((x) => samePath(x, n))) add(list, n);
+    if (!list.length && !loc.tombs.has(keyOf("pages", id))) continue; // nothing known: the stored entry stays as it is
+    out.set(id, list);
+  }
+  if (cur && recordJson(cur) === recordJson(out)) return null;
+  return Object.fromEntries([...out].sort(([a], [b]) => cmpStr(a, b)).map(([id, l]) => [id, l.length === 1 ? l[0] : l]));
+}
+/**
+ * Two folder records written at the same time (a manifest conflict): every name either one lists, so no folder is hidden.
+ * A repository deleted in one (empty list) and live in the other keeps the live names. -> object | undefined (neither has one)
+ */
+export function unionFolderRecords(a, b) {
+  const ra = recordedFolders({ [FOLDERS_KEY]: a });
+  const rb = recordedFolders({ [FOLDERS_KEY]: b });
+  if (!ra && !rb) return undefined;
+  const out = new Map(ra ?? []);
+  for (const [id, names] of rb ?? []) {
+    const list = [...(out.get(id) ?? [])];
+    for (const n of names) if (!list.some((x) => samePath(x, n))) list.push(n);
+    out.set(id, list);
+  }
+  return Object.fromEntries([...out].sort(([x], [y]) => cmpStr(x, y)).map(([id, l]) => [id, l.length === 1 ? l[0] : l]));
+}
+const readManifestJson = async (ctx) => {
+  try {
+    const text = await ctx.readText("denotation.json");
+    const m = text == null ? null : JSON.parse(text);
+    return m && typeof m === "object" && !Array.isArray(m) ? m : null;
+  } catch (e) {
+    if (isPermission(e) || e?.code === "locked") throw e;
+    return null;
+  }
+};
 
 /**
  * Read a whole location (layout v2, plus flat strays from older app versions). Never writes.
  * -> { recs: { pages: Map(id -> Entry), rows }, tombs: Map("<col>/<id>" -> { collection, id, deletedAt, paths }),
  *      repos: Map(repoId -> folder name of its winning repo.json), folderRepo: Map(folder -> repoId it holds),
- *      claimed: Set(folder), foreign: Set(folder),
+ *      claimed: Set(folder), foreign: Set(folder), userCopies: Set(folder), recorded: Map | null,
  *      files: Map(id -> { meta, path, folder, bytes: [{ name, path, folder }] }), skipped: [path], strays: n }
  *   Entry = { rec, path, folder, copies: [{ path, folder, rec }] }   (rec/path/folder = the winning copy; folder null = flat)
+ * userCopies: folders with a repo.json that are not live (liveClaims): their tombstones and files are read, nothing else;
+ * they are also in `foreign` (their names are never given to a repository).
  */
 export async function readLocation(ctx, { withFiles = true } = {}) {
-  const snap = { recs: { pages: new Map(), rows: new Map() }, tombs: new Map(), repos: new Map(), folderRepo: new Map(), claimed: new Set(), unclaimed: new Set(), foreign: new Set(), shells: new Set(), repoCopies: new Map(), files: new Map(), skipped: [], strays: 0 };
-  const repoCopies = new Map(); // repoId -> [{ path, folder, rec }]
+  const snap = { recs: { pages: new Map(), rows: new Map() }, tombs: new Map(), repos: new Map(), folderRepo: new Map(), claimed: new Set(), unclaimed: new Set(), foreign: new Set(), userCopies: new Set(), shells: new Set(), repoCopies: new Map(), files: new Map(), skipped: [], strays: 0, recorded: null };
   const addRec = (col, rec, path, folder, text) => {
     const copy = { path, folder, rec, text };
     const cur = snap.recs[col].get(rec.id);
@@ -121,7 +233,7 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
       }
     }
   };
-  const readTombDir = async (dir, folder) => {
+  const readTombDir = async (dir) => {
     for (const ent of await ctx.list(dir)) {
       const m = FILE_RE.exec(ent.name);
       if (!m || ent.kind !== "file") continue;
@@ -136,7 +248,6 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
         snap.skipped.push(path);
       }
     }
-    void folder;
   };
   const readFilesDir = async (folder) => {
     const dir = `${folder}/${FILES_DIR}`;
@@ -163,7 +274,7 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
         else {
           cur.copies.push(copy);
           cur.bytes.push(...copy.bytes);
-          if (sidecarBetter(copy, cur)) Object.assign(cur, { meta, path, folder });
+          if (sidecarBetter(copy, cur, snap.userCopies)) Object.assign(cur, { meta, path, folder });
         }
       } catch (e) {
         if (isPermission(e) || e?.code === "locked") throw e;
@@ -173,64 +284,90 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
   };
 
   const root = await ctx.list("");
+  // the record is read after the listing: a writer records a folder before creating it, so every folder listed is covered
+  snap.recorded = recordedFolders(await readManifestJson(ctx));
+  // 1. what each folder is: _workspace, a repository claim (repo.json), what a deleted repository left, or not ours
+  const dirs = []; // { folder, has, claim?: { path, folder, rec, text } }
   for (const ent of root) {
     if (ent.kind !== "directory" || ent.name === TEMP_DIR || LEGACY_DIRS.includes(ent.name)) continue;
     const entries = await ctx.list(ent.name);
     const folder = ent.name;
     const has = (n, kind) => entries.some((e) => e.name === n && e.kind === kind);
-    let claimedFolder = true;
-    if (folder !== WORKSPACE_DIR) {
-      if (!has(REPO_FILE, "file")) {
-        // an empty shell (what a stopped rename leaves) is nobody's: it may be tidied away and its name used again
-        let shell = entries.every((e) => e.kind === "directory" && SUBDIRS.includes(e.name));
-        let ours = shell;
-        if (shell) {
-          for (const e of entries) {
-            const inner = await ctx.list(`${folder}/${e.name}`);
-            if (inner.length) shell = false;
-            if (inner.some((x) => x.kind !== "file" || !isOurName(x.name))) ours = false;
-          }
-        }
-        if (shell) {
-          snap.shells.add(folder);
-          continue;
-        }
-        if (!ours) {
-          snap.foreign.add(folder); // not ours (the user's own folder): left alone, and its name is never given to a repository
-          continue;
-        }
-        // what a deleted or half-moved repository leaves: only our own files and no repo.json. Its records, tombstones and
-        // files are still data (a deleted repository's tombstones must keep its pages deleted) and are moved to where they belong.
-        snap.unclaimed.add(folder);
-        claimedFolder = false;
-      } else {
-        const path = `${folder}/${REPO_FILE}`;
-        let rec = null;
-        const text = await ctx.readText(path); // a failure here (permission, network) aborts the read: never guess
-        if (text != null) rec = await ctx.decode(text, "pages", null);
-        if (!rec || !validPage(rec) || rec.type !== "repo") {
-          throw Object.assign(new Error(`${path} can't be read (the file is damaged, or the location didn't return it). Nothing was changed; fix or remove that file and sync again.`), { code: "unreadable" });
-        }
-        snap.claimed.add(folder);
-        snap.folderRepo.set(folder, rec.id);
-        (repoCopies.get(rec.id) ?? repoCopies.set(rec.id, []).get(rec.id)).push({ path, folder, rec });
-        addRec("pages", rec, path, folder, text);
-      }
+    if (folder === WORKSPACE_DIR) {
+      dirs.push({ folder, has, live: true });
+      continue;
     }
-    if (has("pages", "directory")) await readRecDir(`${folder}/pages`, "pages", folder);
-    if (has("rows", "directory")) await readRecDir(`${folder}/rows`, "rows", folder);
-    if (has("tombstones", "directory")) await readTombDir(`${folder}/tombstones`, folder);
-    if (withFiles && has(FILES_DIR, "directory")) await readFilesDir(folder);
+    if (!has(REPO_FILE, "file")) {
+      // an empty shell (what a stopped rename leaves) is nobody's: it may be tidied away and its name used again
+      let shell = entries.every((e) => e.kind === "directory" && SUBDIRS.includes(e.name));
+      let ours = shell;
+      if (shell) {
+        for (const e of entries) {
+          const inner = await ctx.list(`${folder}/${e.name}`);
+          if (inner.length) shell = false;
+          if (inner.some((x) => x.kind !== "file" || !isOurName(x.name))) ours = false;
+        }
+      }
+      if (shell) {
+        snap.shells.add(folder);
+        continue;
+      }
+      if (!ours) {
+        snap.foreign.add(folder); // not ours (the user's own folder): left alone, and its name is never given to a repository
+        continue;
+      }
+      // what a deleted or half-moved repository leaves: only our own files and no repo.json. Its records, tombstones and
+      // files are still data (a deleted repository's tombstones must keep its pages deleted) and are moved to where they belong.
+      snap.unclaimed.add(folder);
+      dirs.push({ folder, has, live: true });
+      continue;
+    }
+    const path = `${folder}/${REPO_FILE}`;
+    let rec = null;
+    const text = await ctx.readText(path); // a failure here (permission, network) aborts the read: never guess
+    if (text != null) rec = await ctx.decode(text, "pages", null);
+    if (!rec || !validPage(rec) || rec.type !== "repo") {
+      throw Object.assign(new Error(`${path} can't be read (the file is damaged, or the location didn't return it). Nothing was changed; fix or remove that file and sync again.`), { code: "unreadable" });
+    }
+    dirs.push({ folder, has, live: false, claim: { path, folder, rec, text } });
   }
-  for (const [id, copies] of repoCopies) {
-    const win = copies.reduce((a, b) => (better(b, a) ? b : a));
+  const rootNames = new Set(root.map((e) => e.name));
+  // 2. tombstones, from every folder (the user's copies too: a delete is a delete wherever its mark is) and the flat strays
+  for (const d of dirs) if (d.has("tombstones", "directory")) await readTombDir(`${d.folder}/tombstones`);
+  if (rootNames.has("tombstones")) await readTombDir("tombstones");
+  // 3. which claims are live (the folder record); the others are the user's copies
+  const byRepo = new Map(); // repoId -> [claim]
+  for (const d of dirs) if (d.claim) (byRepo.get(d.claim.rec.id) ?? byRepo.set(d.claim.rec.id, []).get(d.claim.rec.id)).push(d.claim);
+  for (const [id, claims] of byRepo) {
+    const live = new Set(liveClaims(claims, snap.recorded?.get(id), snap.tombs.get(keyOf("pages", id))?.deletedAt));
+    for (const c of claims) {
+      const d = dirs.find((x) => x.claim === c);
+      if (!live.has(c)) {
+        snap.userCopies.add(c.folder);
+        snap.foreign.add(c.folder);
+        continue;
+      }
+      d.live = true;
+      snap.claimed.add(c.folder);
+      snap.folderRepo.set(c.folder, id);
+      addRec("pages", c.rec, c.path, c.folder, c.text);
+    }
+    const kept = claims.filter((c) => live.has(c));
+    if (!kept.length) continue;
+    const win = kept.reduce((a, b) => (better(b, a) ? b : a));
     snap.repos.set(id, win.folder);
-    snap.repoCopies.set(id, copies.map((c) => ({ path: c.path, folder: c.folder })));
+    snap.repoCopies.set(id, kept.map((c) => ({ path: c.path, folder: c.folder })));
+  }
+  // 4. records from the live folders; files from every folder
+  for (const d of dirs) {
+    if (d.live) {
+      if (d.has("pages", "directory")) await readRecDir(`${d.folder}/pages`, "pages", d.folder);
+      if (d.has("rows", "directory")) await readRecDir(`${d.folder}/rows`, "rows", d.folder);
+    }
+    if (withFiles && d.has(FILES_DIR, "directory")) await readFilesDir(d.folder);
   }
   // flat strays (layout 1 files an older app version wrote, or a migration that was stopped)
-  const rootNames = new Set(root.map((e) => e.name));
   for (const col of COLS) if (rootNames.has(col)) await readRecDir(col, col, null);
-  if (rootNames.has("tombstones")) await readTombDir("tombstones", null);
   for (const col of COLS) for (const e of snap.recs[col].values()) snap.strays += e.copies.filter((c) => c.folder === null).length;
   return snap;
 }
@@ -294,12 +431,13 @@ export async function dropOldRepoFiles(ctx, loc, folders) {
 export async function moveTombstones(ctx, loc, folders) {
   const live = new Set([...folders.values()].map(norm));
   for (const t of [...loc.tombs.values()]) {
-    const homes = t.paths.map((p) => (p.startsWith("tombstones/") ? null : p.split("/")[0]));
+    const mine = t.paths.filter((p) => !isKept(ctx, p)); // marks in the user's copies stay where they are, as they are
+    const homes = mine.map((p) => (p.startsWith("tombstones/") ? null : p.split("/")[0]));
     if (t.paths.some((p) => samePath(p, tombstonePath(WORKSPACE_DIR, t.id)))) continue; // already there (a leftover elsewhere may be the user's)
-    const stray = homes.some((h, i) => (h === null && !!t.paths[i]) || (h !== null && h !== WORKSPACE_DIR && !live.has(norm(h))));
+    const stray = homes.some((h) => h === null || (h !== WORKSPACE_DIR && !live.has(norm(h))));
     if (!stray) continue;
     const path = await settleTombstone(ctx, t, WORKSPACE_DIR, t.paths);
-    loc.tombs.set(keyOf(t.collection, t.id), { ...t, paths: [path] });
+    loc.tombs.set(keyOf(t.collection, t.id), { ...t, paths: [path, ...t.paths.filter((p) => isKept(ctx, p))] });
   }
 }
 
@@ -308,7 +446,7 @@ export async function settleTombstone(ctx, t, folder, paths = []) {
   const path = tombstonePath(folder, t.id);
   await ctx.writeText(path, await ctx.encode("tombstones", t.id, { id: t.id, collection: t.collection, deletedAt: t.deletedAt }));
   for (const p of paths) {
-    if (samePath(p, path)) continue;
+    if (samePath(p, path) || isKept(ctx, p)) continue;
     const home = p.startsWith("tombstones/") ? null : p.split("/")[0];
     if (home !== null && ctx.own && !ctx.own.has(home)) {
       // somebody else's folder: only a mark identical to the one just written goes
@@ -450,10 +588,10 @@ export async function settleFile(ctx, meta, bytes, folder, existing = null) {
     }
   }
   await ctx.writeText(sPath, await ctx.encode("files", meta.id, meta));
-  // anything else holding this file (another folder, an older copy of the sidecar): removed only now
+  // anything else holding this file (another folder, an older copy of the sidecar): removed only now; never in the user's copies
   for (const c of existing?.copies ?? []) {
-    if (!samePath(c.path, sPath)) await ctx.remove(c.path);
-    for (const b of c.bytes) if (!samePath(b.path, bPath)) await ctx.remove(b.path);
+    if (!samePath(c.path, sPath) && !isKept(ctx, c.path)) await ctx.remove(c.path);
+    for (const b of c.bytes) if (!samePath(b.path, bPath) && !isKept(ctx, b.path)) await ctx.remove(b.path);
   }
   return { bytesPath: bPath, sidecarPath: sPath };
 }

@@ -17,6 +17,7 @@
 //   { cloud: "onedrive", v: 1, tokenKey, folder, account: { id, hint } }
 import { authorize, tokenStore, authedFetch, permissionError, refreshAccess, cloudWarning, MAX_CLOUD_FILE_BYTES, onRedirectPurpose, registerLocationFromRedirect, newTokenKey, validTokenKey } from "./oauth.js";
 import { cleanFolderName } from "./gdrive.js";
+import { unionFolderRecords, FOLDERS_KEY } from "./layoutIo.js";
 
 export const GRAPH = "https://graph.microsoft.com/v1.0";
 const APPROOT = `${GRAPH}/me/drive/special/approot`;
@@ -127,7 +128,9 @@ export function onedriveProvider(handle, deps = {}) {
       const encOf = (m) => JSON.stringify([m?.encrypted ?? null, m?.keyId ?? null, m?.encryption?.state ?? null]);
       if (theirs && encOf(theirs) !== encOf(ours)) break;
       const rev = Math.max(Number(ours.rev) || 0, Number(theirs?.rev) || 0) + 1;
-      const res = await put("denotation.json", JSON.stringify({ ...ours, rev }, null, 2), true);
+      // the folders both writers recorded (layout 2): a folder the other one just named must not be dropped
+      const folders = unionFolderRecords(ours[FOLDERS_KEY], theirs?.[FOLDERS_KEY]);
+      const res = await put("denotation.json", JSON.stringify({ ...ours, rev, ...(folders ? { [FOLDERS_KEY]: folders } : {}) }, null, 2), true);
       if (res.ok) return remember("denotation.json", res);
       if (res.status !== 412 && res.status !== 409) throw fail("save denotation.json", res);
     }
@@ -205,11 +208,25 @@ export function onedriveProvider(handle, deps = {}) {
       }
       throw fail(`save ${path}`, res);
     },
-    /** Delete an EMPTY folder (one with anything in it is left alone). Original files (readBytes / writeBytes) are not copied to OneDrive yet. */
+    /**
+     * Delete an EMPTY folder (one with anything in it is left alone). Graph deletes a folder with everything in it, so a file
+     * another device writes between our check and the DELETE must not go with it: the folder's eTag (OneDrive changes it
+     * when its children change) is read, the folder is listed again, and the DELETE carries If-Match with that eTag. On 412
+     * (it changed) or without an eTag the folder stays; a later sync tidies it. Original files (readBytes / writeBytes) are
+     * not copied to OneDrive yet.
+     */
     async removeDir(path) {
-      const kids = await this.list(path);
-      if (kids.length) return;
-      const res = await http(item(path), { method: "DELETE" });
+      if (!path) return; // never the workspace folder itself
+      if ((await this.list(path)).length) return;
+      const res0 = await http(`${item(path)}?$select=id,eTag,folder`);
+      if (res0.status === 404) return;
+      if (!res0.ok) throw fail(`read ${path}`, res0);
+      const meta = await res0.json().catch(() => null);
+      if (!meta?.folder || typeof meta.eTag !== "string" || !meta.eTag) return;
+      if (meta.folder.childCount != null && Number(meta.folder.childCount) !== 0) return;
+      if ((await this.list(path)).length) return; // re-listed after the eTag was read: still empty
+      const res = await http(item(path), { method: "DELETE", headers: { "If-Match": meta.eTag } });
+      if (res.status === 412 || res.status === 409) return; // changed since: left for a later sync
       if (!res.ok && res.status !== 404) throw fail(`delete ${path}`, res);
     },
     async remove(path) {

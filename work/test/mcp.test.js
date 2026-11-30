@@ -505,3 +505,48 @@ test("layout 2: a hand-made copy of a repository folder doesn't pick the folder;
   assert.equal((await s.call("update_page", { id: "doc-a", title: "Alpha 2" })).error, false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "Archive/pages/doc-a.json"), "utf8")).title, "Alpha OLD", "the user's older copy is left alone");
 });
+
+test("layout 2: writes land in the folder the manifest records; a user's copy is not read; a new repository is recorded first", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "denotation-l2c-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const put = (p, v) => {
+    fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
+    fs.writeFileSync(path.join(dir, p), JSON.stringify(v));
+  };
+  const read = (p) => JSON.parse(fs.readFileSync(path.join(dir, p), "utf8"));
+  const NOW = Date.now();
+  const page = (id, type, title, parentId, extra = {}) => ({ id, type, title, parentId, createdAt: NOW, updatedAt: NOW, blocks: [], ...extra });
+  put("denotation.json", { app: "denotation", format: "json", version: 1, layout: 2, rev: 1, writer: "w-x", updatedAt: NOW, folders: { "repo-open": "Notes" } });
+  put("Notes/repo.json", page("repo-open", "repo", "Notes", null));
+  put("Notes/pages/doc-a.json", page("doc-a", "doc", "Alpha", "repo-open"));
+  // the user's copy, made after the app recorded "Notes": the same repo.json, a name that sorts first, a page only there
+  put("Notes backup/repo.json", page("repo-open", "repo", "Notes", null));
+  put("Notes backup/pages/doc-a.json", page("doc-a", "doc", "Alpha", "repo-open"));
+  put("Notes backup/pages/doc-copy.json", page("doc-copy", "doc", "Copy only", "repo-open"));
+  put("permissions.json", { v: 1, updatedAt: NOW, broad: { read: "yes", create: "yes", edit: "yes", delete: "yes" }, pages: {} });
+  const before = fs.readdirSync(path.join(dir, "Notes backup", "pages")).map((f) => [f, fs.readFileSync(path.join(dir, "Notes backup", "pages", f), "utf8")]);
+  const s = startServer(dir);
+  t.after(() => s.stop());
+  const ids = (await s.call("list_pages", {})).data.pages.map((p) => p.id).sort();
+  assert.deepEqual(ids, ["doc-a", "repo-open"], "the copy's pages are not read");
+  const made = await s.call("create_page", { title: "New doc", parentId: "repo-open" });
+  assert.equal(made.error, false, made.text);
+  const id = made.data.created?.id ?? made.data.id;
+  assert.ok(fs.existsSync(path.join(dir, "Notes/pages", `${id}.json`)), "written in the recorded folder");
+  assert.equal((await s.call("update_page", { id: "doc-a", title: "Alpha 2" })).error, false);
+  assert.equal(read("Notes/pages/doc-a.json").title, "Alpha 2");
+  const after = fs.readdirSync(path.join(dir, "Notes backup", "pages")).map((f) => [f, fs.readFileSync(path.join(dir, "Notes backup", "pages", f), "utf8")]);
+  assert.deepEqual(after, before, "the copy is untouched");
+  // a new repository: its folder is recorded (other fields and entries kept) and the stamp bumped
+  const repo = await s.call("create_page", { title: "Work", type: "repo" });
+  assert.equal(repo.error, false, repo.text);
+  const rid = repo.data.created?.id ?? repo.data.id;
+  const m = read("denotation.json");
+  const folder = m.folders[rid];
+  assert.equal(folder, "Work", JSON.stringify(m.folders));
+  assert.equal(read(`${folder}/repo.json`).id, rid);
+  assert.equal(m.folders["repo-open"], "Notes");
+  assert.ok(m.rev >= 2);
+  assert.equal(m.layout, 2);
+  assert.ok((await s.call("list_pages", {})).data.pages.some((p) => p.id === rid), "the new repository is read back");
+});
