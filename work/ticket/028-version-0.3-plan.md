@@ -18,6 +18,12 @@ Work for 0.3 is split into groups. Each group = one or a few tested commits, pus
    database listing the rows that link to it. Works in filters, sorts, rollups and `LOOKUP`.
 2. Tests in `relations.test.js`; user guide + technical doc.
 
+## Group B2: Database graph view (ticket 030)
+1. **Graph** layout for database views: rows as nodes, picked relation columns as edges (rows of other databases
+   shown too), styled from a chosen column.
+2. **Link mode:** drag (or tap-tap) node to node to add a link to a relation column of the source row; a menu picks the
+   column when two or more fit; tap an edge to remove it.
+
 ## Group C: Relations and database polish (ticket 024)
 1. Rollup / lookup picker shows a live preview.
 2. Relation cell picker: "+ New row" creates and links a row in the target database.
