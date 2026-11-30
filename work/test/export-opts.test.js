@@ -27,9 +27,9 @@ test("printCss and inkFor", () => {
 });
 test("presets: add, replace by name, remove, persist, corrupt storage", () => {
   let s = sanitizeStore(null);
-  s = withPreset(s, "  Letter dark ", { paper: "Letter", paperColor: "#101418" });
+  s = withPreset(s, "  Letter dark ", { paper: "Letter", paperColor: "#101418" }, { unlink: true });
   s = withPreset(s, "Plain", {});
-  s = withPreset(s, "letter DARK", { paper: "A3" });
+  s = withPreset(s, "letter DARK", { paper: "A3" }, { unlink: true });
   assert.deepEqual(s.presets.map((p) => [p.name, p.options.paper]), [["Plain", "A4"], ["letter DARK", "A3"]]);
   assert.equal(withPreset(s, "   ", {}), s);
   assert.equal(withoutPreset(s, s.presets[0].id).presets.length, 1);

@@ -2,6 +2,7 @@
 // and injectable), so Node tests import it. The last-used options and the named presets are kept on this device in
 // localStorage["denotion:export"]: { last, presets: [{ id, name, options }] }.
 import { cleanItems, cleanOutput, uniqueFileNames, formatsFor, isMixed } from "./exportSets.js";
+import { findRepo } from "./constants.js";
 export const FORMATS = ["pdf", "md", "csv", "png"];
 export const FORMAT_LABEL = { pdf: "PDF", md: "MD", csv: "CSV", png: "PNG" };
 /** Paper sizes in millimetres, portrait (width, height). */
@@ -100,6 +101,43 @@ export function printCss(opts) {
 }`;
 }
 
+// ---------- print setup (shared by a whole repository: repo.printSetup) ----------
+/** The option fields that make up the print setup. */
+export const PRINT_KEYS = ["paper", "orientation", "paperColor", "margin"];
+const marginOf = (m) => (typeof m === "number" || typeof m === "string" && m.trim() !== "" ? { top: m, right: m, bottom: m, left: m } : m);
+/** A complete, valid print setup { paper, orientation, paperColor, margin } from anything (junk and absent = the defaults). Pure. */
+export function cleanPrintSetup(v) {
+  const r = isObj(v) ? v : {};
+  const o = sanitizeOptions({ paper: r.paper, orientation: r.orientation, paperColor: r.paperColor, margin: marginOf(r.margin ?? r.margins) });
+  return { paper: o.paper, orientation: o.orientation, paperColor: o.paperColor, margin: o.margin };
+}
+/** The print setup stored on a repository page (the defaults when it has none). */
+export const printSetupOf = (repo) => cleanPrintSetup(repo?.printSetup);
+export const samePrintSetup = (a, b) => JSON.stringify(cleanPrintSetup(a)) === JSON.stringify(cleanPrintSetup(b));
+/** The print-setup fields of an options object. */
+export const printFieldsOf = (opts) => cleanPrintSetup(opts);
+/**
+ * The repository whose print setup an export uses: the repository of the first item (parent chain), else `fallbackId`
+ * (the repository shown in the sidebar), else the first live one. `items` = [{ pageId }]; `selfId` stands for "@self".
+ * Returns { repo, mixed } where mixed = the items span several repositories. Pure.
+ */
+export function repoForItems(pages, items, { selfId = null, fallbackId = null } = {}) {
+  const list = Array.isArray(pages) ? pages : [];
+  const ids = (Array.isArray(items) ? items : []).map((i) => (i?.pageId === "@self" ? selfId : i?.pageId)).filter(Boolean);
+  const repos = ids.map((id) => findRepo(list, id));
+  const first = repos[0] ?? list.find((p) => p.id === fallbackId && p.type === "repo" && !p.trashedAt) ?? findRepo(list, null);
+  return { repo: first ?? null, mixed: repos.some((r) => r && first && r.id !== first.id) };
+}
+const hasPaperFields = (o) => isObj(o) && PRINT_KEYS.some((k) => o[k] !== undefined);
+/** A saved preset applies its own paper fields (and unlinks the window) when saved unlinked, or when it is an older preset that has them. */
+export const presetUnlinks = (p) => (typeof p?.unlink === "boolean" ? p.unlink : hasPaperFields(p?.options));
+/** Options after choosing preset `p` over `current`: { options, unlink } (a linked preset leaves the paper fields and the link as they are: unlink = null). */
+export function applyPreset(current, p) {
+  const o = sanitizeOptions(p?.options);
+  if (presetUnlinks(p)) return { options: o, unlink: true };
+  return { options: { ...o, ...printFieldsOf(current) }, unlink: null };
+}
+
 // ---------- presets ----------
 const newPresetId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 /** A store from whatever was saved: { last, presets } with every part cleaned. */
@@ -112,7 +150,7 @@ export function sanitizeStore(v) {
     const id = typeof p.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(p.id) && !seen.has(p.id) ? p.id : newPresetId();
     seen.add(id);
     const items = cleanItems(p.items);
-    presets.push({ id, name: p.name.trim().slice(0, 40), options: sanitizeOptions(p.options), ...items.length ? { items, output: cleanOutput(p.output) } : {} });
+    presets.push({ id, name: p.name.trim().slice(0, 40), options: sanitizeOptions(p.options), unlink: presetUnlinks(p), ...items.length ? { items, output: cleanOutput(p.output) } : {} });
     if (presets.length >= PRESET_MAX) break;
   }
   return { last: sanitizeOptions(r.last), presets };
@@ -122,7 +160,11 @@ export function withPreset(store, name, options, extra = {}) {
   const n = String(name ?? "").trim().slice(0, 40);
   if (!n) return store;
   const same = (p) => p.name.toLowerCase() === n.toLowerCase();
-  const entry = { id: store.presets.find(same)?.id ?? newPresetId(), name: n, options: sanitizeOptions(options) };
+  // the repository owns the print setup: a preset keeps the paper fields only when it was saved with the setup unlinked
+  const unlink = extra.unlink === true;
+  const clean = sanitizeOptions(options);
+  if (!unlink) for (const k of PRINT_KEYS) clean[k] = structuredClone(DEFAULTS[k]);
+  const entry = { id: store.presets.find(same)?.id ?? newPresetId(), name: n, options: clean, unlink };
   const items = cleanItems(extra.items);
   if (items.length) Object.assign(entry, { items, output: cleanOutput(extra.output) });
   const rest = store.presets.filter((p) => !same(p));

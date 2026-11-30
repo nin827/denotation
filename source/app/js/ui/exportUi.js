@@ -9,7 +9,8 @@ import { ico } from "../icons/index.js";
 import { toCsv, csvSafeCell } from "../csv.js";
 import { toText } from "../dbviews.js";
 import {
-  FORMATS, FORMAT_LABEL, PAPER, sanitizeOptions, fileName, printCss, loadStore, saveStore, withPreset, withoutPreset
+  FORMATS, FORMAT_LABEL, PAPER, sanitizeOptions, fileName, printCss, loadStore, saveStore, withPreset, withoutPreset,
+  printSetupOf, cleanPrintSetup, samePrintSetup, repoForItems, applyPreset
 } from "../exportOpts.js";
 import { cleanItems, cleanOutput, SELF } from "../exportSets.js";
 import { folderSupported } from "../adapters/folder.js";
@@ -75,7 +76,25 @@ export function openExportDialog(src, { format = null } = {}) {
   let store = loadStore();
   let opts = sanitizeOptions(store.last);
   if (format && FORMATS.includes(format)) opts.format = format;
-  const state = { items: cleanItems(src.items, { self: true }), adding: false, output: cleanOutput({ kind: folderSupported() ? "folder" : "zip" }), dir: null };
+  const state = { items: cleanItems(src.items, { self: true }), unlink: false, adding: false, output: cleanOutput({ kind: folderSupported() ? "folder" : "zip" }), dir: null };
+  // The print setup (paper, orientation, colour, margins) belongs to the repository of the first item (or the one shown in the
+  // sidebar): the Paper group loads from it and saves back when the window closes, unless "Temporarily Unlink Print Setup" is ticked.
+  const selfId = src.selfPageId ?? src.pageId;
+  const repoId = repoForItems(src.pages(), state.items, { selfId, fallbackId: src.activeRepoId?.() ?? null }).repo?.id ?? null;
+  const repoNow = () => (repoId ? src.pages().find((p) => p.id === repoId && !p.trashedAt) ?? null : null);
+  if (repoNow()) Object.assign(opts, printSetupOf(repoNow()));
+  const spansRepos = () => !!repoId && state.items.some((i) => repoForItems(src.pages(), [i], { selfId }).repo?.id !== repoId);
+  const savePrintSetup = async () => {
+    const repo = repoNow();
+    if (state.unlink || !repo || samePrintSetup(opts, repo.printSetup)) return;
+    repo.printSetup = cleanPrintSetup(opts);
+    try {
+      await src.ws.savePage(repo);
+      await src.refresh?.();
+    } catch (e) {
+      toast(e?.message || "Could not save the print setup.", "error");
+    }
+  };
   const hasStructured = () => state.items.some((i) => src.pages().find((p) => p.id === (src.pages().find((x) => x.id === i.pageId)?.sourceId ?? i.pageId))?.columns?.some((c) => c.type === "structured"));
   /** The open page (or row) is the only item: the browser's print dialog is offered as well. */
   const printOk = () => state.items.length === 1 && (state.items[0].pageId === SELF || !!src.pageId && state.items[0].pageId === src.pageId);
@@ -129,7 +148,9 @@ export function openExportDialog(src, { format = null } = {}) {
     const presetSel = h("select", { "aria-label": "Export preset", onChange: async (e) => {
       const p = store.presets.find((x) => x.id === e.target.value);
       if (!p) return;
-      opts = sanitizeOptions(p.options);
+      const applied = applyPreset(opts, p); // a preset never overwrites the repository's setup: it unlinks to use its own paper
+      opts = applied.options;
+      if (applied.unlink) state.unlink = true;
       if (p.items) {
         state.items = cleanItems(p.items);
         state.output = cleanOutput(p.output);
@@ -152,6 +173,13 @@ export function openExportDialog(src, { format = null } = {}) {
     const optionsPanel = () => {
       const groups = [
         anyPdf || anyPng ? group("Paper", "ex-pdf",
+          repoNow() ? h("label", { class: "set-check ex-unlink" }, h("input", { type: "checkbox", checked: state.unlink, "aria-label": "Temporarily Unlink Print Setup", onChange: (e) => {
+            state.unlink = e.target.checked;
+            draw();
+          } }), " Temporarily Unlink Print Setup") : null,
+          repoNow() ? h("p", { class: "hint ex-linked" }, state.unlink
+            ? "Unlinked: these paper settings apply to this export only and are not saved to the repository."
+            : `${spansRepos() ? `Print setup of ${repoNow().title || "Untitled"}. ` : ""}Shared by every export in ${repoNow().title || "this repository"}: changes are saved when this window closes.`) : null,
           h("div", { class: "ex-row" },
             h("label", {}, "Paper size", h("select", { onChange: (e) => {
               opts.paper = e.target.value;
@@ -241,7 +269,7 @@ export function openExportDialog(src, { format = null } = {}) {
         // the opening page alone is not a set: such a preset keeps only the options, so it applies on any page
         const own = state.items.length === 1 && (state.items[0].pageId === SELF || state.items[0].pageId === src.pageId) && !state.items[0].viewId && !state.items[0].name && !state.items[0].format;
         const items = own ? [] : cleanItems(state.items);
-        store = withPreset(store, presetName.value, opts, { items, output: state.output });
+        store = withPreset(store, presetName.value, opts, { items, output: state.output, unlink: state.unlink });
         const saved = store.presets.find((p) => p.name.toLowerCase() === presetName.value.trim().toLowerCase());
         if (saved?.items && state.dir) sharedHandles().put(handleKey(saved.id), state.dir).catch(() => {});
         else if (saved) sharedHandles().delete(handleKey(saved.id));
@@ -256,6 +284,10 @@ export function openExportDialog(src, { format = null } = {}) {
   modal = openModal({
     title: src.title ? `Export \u201c${src.title}\u201d` : "Export",
     content: body,
+    onClose: () => {
+      opts = sanitizeOptions(opts);
+      savePrintSetup();
+    },
     actions: [{ label: "Cancel" }, { label: "Export", class: "primary", run: async () => {
       opts = sanitizeOptions(opts);
       persist();

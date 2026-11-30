@@ -178,6 +178,8 @@ ${blocksToMarkdown(blocks, ctx)}
 /** The workspace access the Export window needs (item list, rows, Markdown); `own` is the open page or row, kept live. */
 const exportSource = (env, own = null) => ({
   ws: env.ws,
+  refresh: env.refresh,
+  activeRepoId: env.activeRepoId,
   pages: () => env.pages(),
   getPage: async (id) => (own && id === own.id ? own : await env.ws.getPage(id)),
   listRows: (dbId) => env.ws.listRows(dbId),
@@ -190,6 +192,7 @@ const exportDialog = (env, target, { isRow, titleValue }) => {
     ...exportSource(env, isRow ? null : target),
     title,
     pageId: isRow ? null : target.id,
+    selfPageId: isRow ? target.dbId : target.id,
     rowId: isRow ? target.id : null,
     items: [{ pageId: isRow ? "@self" : target.id, viewId: null }],
     markdown: (o) => markdownFor(env, isRow ? target.dbId : target.id, title, target.blocks || [], isRow ? null : target.props, o.md)

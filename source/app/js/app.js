@@ -7,7 +7,7 @@ import { ico } from "./icons/index.js";
 import { renderSidebar, activeRepo } from "./ui/sidebar.js";
 import { createLayout } from "./ui/layout.js";
 import { openModal } from "./ui/modal.js";
-import { setPrintMode } from "./ui/printMode.js";
+import { setPrintMode, setPrintSetup } from "./ui/printMode.js";
 import { loadPrefs, applyPrefs, savePrefs, openSettings } from "./ui/appearance.js";
 import { toast } from "./ui/dialogs.js";
 import { pickCsv } from "./ui/csvFile.js";
@@ -39,6 +39,7 @@ import { setStructuredEnv } from "./ui/structuredEditor.js";
 import { setTermProvider } from "./structured.js";
 import { setRefProvider } from "./choice.js";
 import { findRepo } from "./constants.js";
+import { printSetupOf } from "./exportOpts.js";
 import { termsOf, resolveIn, termDisplayOf, termLabel, findTermByName } from "./terms.js";
 import "./ui/plugins/flowchart.js";
 import "./ui/plugins/math.js";
@@ -81,6 +82,7 @@ const setPrefs = (patch) => {
 const togglePrint = (on = !prefs.printMode) => {
   setPrefs({ printMode: on });
   setPrintMode(on, () => togglePrint(false));
+  if (ws) syncPrintSetup();
 };
 if (prefs.printMode) setPrintMode(true, () => togglePrint(false));
 const layout = createLayout({ appEl, getLocked: () => prefs.sidebarLocked, onChange: () => {
@@ -272,6 +274,7 @@ async function start(u) {
     ws,
     persistence,
     pages: () => pages,
+    activeRepoId: () => activeRepo(pages, currentId)?.id ?? null,
     create: (type, parentId, opts) => createPage(type, parentId, opts),
     refresh,
     rerender: () => route(),
@@ -439,8 +442,11 @@ async function refresh() {
   pages = await ws.listPages();
   drawSidebar();
 }
+/** Print mode prints with the print setup of the repository being shown (page size, margins, paper colour). */
+const syncPrintSetup = () => setPrintSetup(prefs.printMode ? printSetupOf(activeRepo(pages, currentId)) : null);
 function drawSidebar() {
   if (lockUi.isLocked() || !ws) return;
+  syncPrintSetup();
   renderSidebar(sidebarEl, {
     pages,
     currentId,
