@@ -2,7 +2,7 @@
 // dialog that edits one cell with live checking, header buttons and a Term picker. app.js tells this file where Terms live
 // through setStructuredEnv (a repository's terms are found from the database's id).
 import { h } from "./dom.js";
-import { groupTerms, isGroup, memberTerms, groupsOf } from "../terms.js";
+import { groupTerms, isGroup, memberTerms, groupsOf, termLabel } from "../terms.js";
 import { openMenu } from "./popover.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
@@ -10,16 +10,20 @@ import { chipKindPlugin } from "./inlineChips.js";
 import { termChipNode } from "./termsUi.js";
 import { cleanConfig, fromText, textOf, validateStructured, ITEM_TYPES, SEPARATORS, HEADER_ENDS, segments, summaryStructured } from "../structured.js";
 
-let env = { terms: () => null, ctx: () => null, term: () => null };
+let env = { terms: () => null, ctx: () => null, term: () => null, termDisplay: () => "full" };
 /** `terms(dbId)` -> [{ id, text, category }] of the database's repository (null when unknown); `ctx(dbId)` -> chip context
  *  for the Term picker; `term(dbId, termId)` -> the resolved Term (text, colour, icon) for coloured chips, or null. */
 export function setStructuredEnv(e) {
   env = { ...env, ...e };
 }
-/** The text a term token shows in a table cell: the term's text (null when unknown). */
+/** The text a term token shows in a table cell: the term's label in the repository's display mode (null when unknown). */
 export const termTextFor = (dbId) => {
   const list = env.terms(dbId);
-  return list ? (id) => list.find((t) => t.id === id)?.text ?? null : null;
+  const mode = env.termDisplay(dbId);
+  return list ? (id) => {
+    const t = list.find((x) => x.id === id);
+    return t ? termLabel(t, mode) : null;
+  } : null;
 };
 /** One-line cell text for a structured value, with Terms by name. */
 export const structuredCellText = (col, value, dbId, max = 400) => summaryStructured(value, col.config, max, termTextFor(dbId));

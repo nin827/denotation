@@ -1364,3 +1364,22 @@ test("change folder (local): a main moves to another folder in place; merges bot
   assert.equal(dirA.read("pages/r.json"), undefined);
   assert.deepEqual(await fs.changeLocation(added.id, dirB), { id: added.id, unchanged: true });
 });
+
+test("_temporary: files inside it are local only, never read, written or removed by sync", async () => {
+  const cache = createMemoryAdapter();
+  await cache.set("pages", "a", page("a", "A", 100));
+  const dir = fakeDir("W");
+  dir.put("_temporary/pages/x.json", json(page("x", "Local scratch", 200)));
+  dir.put("_temporary/backups/pages/a.json", json(page("a", "Old backup", 1)));
+  dir.put("_temporary/notes.txt", "keep me");
+  const snap = () => JSON.stringify([dir.read("_temporary/pages/x.json"), dir.read("_temporary/backups/pages/a.json"), dir.read("_temporary/notes.txt"), [...dir.tree.get("_temporary").tree.keys()]]);
+  const before = snap();
+  const fs = createFolderAdapter(cache, { debounceMs: 5 });
+  await fs.addLocation(dir, { role: "main" });
+  await fs.syncNow();
+  await cache.set("pages", "a", page("a", "A edited", 300));
+  await fs.syncNow();
+  assert.equal(await cache.get("pages", "x"), null, "a record under _temporary is not pulled");
+  assert.equal((await cache.get("pages", "a")).title, "A edited");
+  assert.equal(snap(), before, "_temporary is untouched");
+});

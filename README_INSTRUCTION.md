@@ -125,6 +125,8 @@ The menu has **Open**, **Add sub-page** (or **Add page or database** on a reposi
 
 When you are on a page, the **⋯ Page options** button at the top has more: change icon, **Full width**, **Small text**, **Lock page**, **Duplicate**, **Move to** another page or repository, **Export as Markdown**, **Add a property**, **Automatic callouts…**, **Template** (and **Template for ▸** on a template), **Archive** and **Move to trash**. On a database it also has **Row pages**, **New row template** and **New row from template ▸**. Beside it is a star to add the page to your favorites. You can also add an icon and a cover (a choice of eight gradients) from the top of the page.
 
+**Image icons.** In **Add icon** / **Change icon**, choose **Upload image…** and pick a PNG, JPEG, GIF, WebP or SVG file (pages and database rows). Denotation keeps a small copy (at most 256 px, about 60 KB) and remembers the file's name, size and original resolution; hover the icon or open the picker to see them (for example `logo.png · 34 KB · 512×512`). SVGs become a picture. Choosing an emoji or built-in icon replaces the image; **Remove icon** clears it.
+
 The breadcrumb at the top shows where you are; click any part to go back up.
 
 ### Quick find
@@ -330,6 +332,8 @@ Open the **Graph** from the workspace **⋯** menu, or **⋯ → Repository → 
 ### Terms
 
 A term is a named word or phrase you define once and reuse as a bold chip. Open **⋯ → Repository → Terms…** and press **Add term**. Give it text and, if you like, a short definition, a category and subcategory, a colour and an icon (a Lucide icon or an emoji, shown to the right of the text). In any text, type `@` and start the term's name, or type `/Term`, to insert it. Edit the term once and every chip updates. Hover, focus or tap a chip to read its definition (Esc closes it).
+
+**Full name and abbreviation.** A term's Text is its full name; add an optional **Abbreviation** (up to 20 characters), for example Stun (STN). **Show terms as** in the Terms panel picks how chips, lists, structured cells and exports show terms: **Full name** (default), **Abbreviation**, or **Both** (`Stun (STN)`). Typing `@name`, `/Term` or a term name in a structured column matches either; an exact full name wins over another term's abbreviation.
 
 **Groups and levels.** Any Term can become a group: open it in Terms, choose **Make this a group** and add members with **Add member…**. Members can be Terms or other groups, so groups can nest (@All holds @Group1 and @Group2) and mix (@Group3 holds @Group2 and @Term1A); a Term can sit in several groups, but a group can never contain itself, directly or through another group (such a choice is greyed out as "would loop"). The list shows a **Group · L2** badge and a folded list of each group's contents, and the **Show** menu filters by groups or by level. Every Term has a **Level** from 0 (default) to 9; for now it is only a label. In a Structured column's **Import Terms…** menu a group offers *Add it as one choice*, *Add its members* and *Add all terms inside*.
 
@@ -583,7 +587,7 @@ Smaller exports are available too: a page, row or database's **Export…** (page
 
 In Chrome or Edge on a computer, **⋯ → Settings → Storage…** lets you choose where your workspace is kept besides this browser.
 
-**Add a location.** **Add location… → Folder as main…** or **Folder as backup…**, then pick a folder. (Google Drive and OneDrive are listed as *coming soon*. Until then, pick a folder inside the Google Drive, OneDrive or Dropbox folder on your computer and it syncs through them.) Denotation only writes its own files there: `denotation.json`, `pages/`, `rows/`, `tombstones/` and `permissions.json`.
+**Add a location.** **Add location… → Folder as main…** or **Folder as backup…**, then pick a folder. (Google Drive and OneDrive are listed as *coming soon*. Until then, pick a folder inside the Google Drive, OneDrive or Dropbox folder on your computer and it syncs through them.) Denotation only writes its own files there: `denotation.json`, `pages/`, `rows/`, `tombstones/` and `permissions.json`. Anything else in the folder is left alone. A folder named `_temporary` is yours for local-only things (backups, scratch notes, exports): Denotation never reads, writes, syncs or deletes anything inside it, on a computer folder or in the cloud.
 
 **Main** (at most one): your workspace syncs with it both ways.
 - **Auto** (default): Denotation pulls the main's changes when you connect, and whenever the folder has a newer version (checked when you come back to the window and every 30 seconds). Your edits are pushed every 5 minutes (choose 5, 10, 15, 30 or 60 under **Auto push every** in Storage), and right away when you close or leave the tab. The footer shows how many changes are waiting and when the next push is. When both sides changed the same page, the newest version wins.

@@ -6,7 +6,7 @@ import { ico } from "../icons/index.js";
 import { findRepo } from "../constants.js";
 import { buildToken } from "../blocks/inline.js";
 import { CONSTANTS_EVENT } from "./inlineChips.js";
-import { termsOf, categoriesOf, resolveTerm, treeOrder, filterTerms } from "../terms.js";
+import { termsOf, categoriesOf, resolveTerm, treeOrder, filterTerms, termDisplayOf } from "../terms.js";
 
 // ---------- change event ----------
 /** Fired after terms or category defaults change, so every chip repaints. */
@@ -213,17 +213,20 @@ export function termMentionItems(ctx, query, put, limit = 5) {
   const terms = termsOf(repo);
   if (!terms.length) return [];
   const q = String(query ?? "").trim().toLowerCase();
-  const keep = filterTerms(terms, q);
+  const mode = termDisplayOf(repo);
+  const keep = filterTerms(terms, q, mode);
   const cats = categoriesOf(repo);
+  // a term matches by its full name or its abbreviation
+  const has = (t, fn) => fn(t.text.toLowerCase()) || (!!t.abbr && fn(t.abbr.toLowerCase()));
   return treeOrder(terms, keep)
     .map((x) => x.term)
-    .filter((t) => !q || t.text.toLowerCase().includes(q))
-    .sort((a, b) => Number(b.text.toLowerCase().startsWith(q)) - Number(a.text.toLowerCase().startsWith(q)))
+    .filter((t) => !q || has(t, (s) => s.includes(q)))
+    .sort((a, b) => Number(has(b, (s) => s.startsWith(q))) - Number(has(a, (s) => s.startsWith(q))))
     .slice(0, limit)
     .map((t) => {
-      const res = resolveTerm(terms, cats, t.id);
+      const res = resolveTerm(terms, cats, t.id, mode);
       return {
-        label: res.parent ? `${t.text} (${res.parent.text})` : t.text,
+        label: res.parent ? `${res.text} (${res.parent.text})` : res.text,
         icon: ico("book-a"),
         hint: "term",
         onSelect: () => put(buildToken("term", [t.id]))

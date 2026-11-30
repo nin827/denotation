@@ -38,7 +38,7 @@ import { setStructuredEnv } from "./ui/structuredEditor.js";
 import { setTermProvider } from "./structured.js";
 import { setRefProvider } from "./choice.js";
 import { findRepo } from "./constants.js";
-import { termsOf, resolveIn } from "./terms.js";
+import { termsOf, resolveIn, termDisplayOf, termLabel, findTermByName } from "./terms.js";
 import "./ui/plugins/flowchart.js";
 import "./ui/plugins/math.js";
 import "./ui/plugins/plot.js";
@@ -86,6 +86,10 @@ setStructuredEnv({
     const repo = dbId ? findRepo(pages, dbId) : null;
     return repo ? termsOf(repo) : null;
   },
+  termDisplay: (dbId) => {
+    const repo = dbId ? findRepo(pages, dbId) : null;
+    return repo ? termDisplayOf(repo) : "full";
+  },
   term: (dbId, id) => {
     const repo = dbId ? findRepo(pages, dbId) : null;
     return repo ? resolveIn(repo, id) : null;
@@ -94,21 +98,22 @@ setStructuredEnv({
 });
 // Terms by id or by name across every repository (structured values store ids; text is shown and read by name)
 let termIndexFor = null;
-let termIndex = new Map();
+let termIndex = new Map(); // id -> { term, label } (label = the name its repository shows)
+let termList = [];
 const termsEverywhere = () => {
   if (termIndexFor !== pages) {
     termIndexFor = pages;
     termIndex = new Map();
-    for (const p of pages) if (p.type === "repo" && !p.trashedAt) for (const t of termsOf(p)) termIndex.set(t.id, t);
+    for (const p of pages) if (p.type === "repo" && !p.trashedAt) for (const t of termsOf(p)) termIndex.set(t.id, { term: t, label: termLabel(t, termDisplayOf(p)) });
+    termList = [...termIndex.values()].map((x) => x.term);
   }
   return termIndex;
 };
 setTermProvider({
-  text: (id) => termsEverywhere().get(id)?.text ?? null,
+  text: (id) => termsEverywhere().get(id)?.label ?? null,
   find: (name, category) => {
-    const want = String(name).trim().toLowerCase();
-    for (const t of termsEverywhere().values()) if (t.text.toLowerCase() === want && (!category || String(t.category ?? "").toLowerCase() === category.toLowerCase())) return t.id;
-    return null;
+    termsEverywhere();
+    return findTermByName(termList, name, category);
   }
 });
 // Choice columns: @ / @@ references to pages show a chosen property of the page (default Title)

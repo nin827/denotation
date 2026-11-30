@@ -9,7 +9,7 @@ import { confirmDialog, toast } from "./dialogs.js";
 import { pickEmoji } from "./emoji.js";
 import { HUES } from "../blocks/model.js";
 import {
-  MAX_TERMS, MAX_TERM_TEXT, MAX_TERM_DEF, MAX_TERM_CAT, cleanTerms, cleanCategories, cleanIcon, termsOf, categoriesOf, newTerm, canBranch,
+  MAX_TERMS, MAX_TERM_TEXT, MAX_TERM_ABBR, MAX_TERM_DEF, MAX_TERM_CAT, termDisplayOf, cleanTermDisplay, cleanTerms, cleanCategories, cleanIcon, termsOf, categoriesOf, newTerm, canBranch,
   resolveTerm, groupTerms, filterTerms, categoryNames, subcategoryNames, countTermUsers, deleteTerm, renameCategory, childrenOf,
   isGroup, canAddMember, memberTerms, groupsOf, filterByKind, MAX_LEVEL
 } from "../terms.js";
@@ -58,12 +58,16 @@ export function createTermsPanel({ current, persist, countLists }) {
   let focusNext = null;
   let focusPick = false;
 
+  let mode = termDisplayOf(current()); // how the repository shows terms: full | abbr | both
   const save = () => persist({
     terms: cleanTerms(terms).length ? cleanTerms(terms) : null,
-    termCategories: cleanCategories(cats).length ? cleanCategories(cats) : null
+    termCategories: cleanCategories(cats).length ? cleanCategories(cats) : null,
+    termDisplay: mode === "full" && current()?.termDisplay === undefined ? null : mode
   });
   const saveSoon = debounce(save, 300);
-  const resOf = (t) => resolveTerm(terms, cats, t.id);
+  const resOf = (t) => resolveTerm(terms, cats, t.id, mode);
+  const hasQuery = (t, q) => t.text.toLowerCase().includes(q) || (!!t.abbr && t.abbr.toLowerCase().includes(q));
+  const startsQuery = (t, q) => t.text.toLowerCase().startsWith(q) || (!!t.abbr && t.abbr.toLowerCase().startsWith(q));
   const catOf = (name) => cats.find((c) => c.name.toLowerCase() === name.toLowerCase());
   const setCatDefault = (name, key, value) => {
     let c = catOf(name);
@@ -128,7 +132,7 @@ export function createTermsPanel({ current, persist, countLists }) {
     const drawResults = () => {
       const q = input.value.trim().toLowerCase();
       const have = new Set(t.members);
-      const found = terms.filter((x) => x.id !== t.id && !have.has(x.id) && (!q || x.text.toLowerCase().includes(q)))
+      const found = terms.filter((x) => x.id !== t.id && !have.has(x.id) && (!q || hasQuery(x, q)))
         .sort((a, b) => a.text.localeCompare(b.text)).slice(0, 8);
       results.replaceChildren(...found.map((x) => {
         const ok = canAddMember(terms, t.id, x.id);
@@ -185,6 +189,17 @@ export function createTermsPanel({ current, persist, countLists }) {
       showErr("");
       draw();
     });
+    const abbrIn = h("input", { type: "text", maxlength: MAX_TERM_ABBR, value: t.abbr ?? "", autocomplete: "off", placeholder: "Optional, e.g. STN", style: "font-size:16px", "aria-label": "Abbreviation" });
+    abbrIn.addEventListener("input", () => {
+      const v = abbrIn.value.replace(/\s+/g, " ").trim();
+      if (v) t.abbr = v;
+      else delete t.abbr;
+      saveSoon();
+    });
+    abbrIn.addEventListener("change", () => {
+      abbrIn.value = t.abbr ?? "";
+      draw();
+    });
     const def = h("textarea", { rows: 3, maxlength: MAX_TERM_DEF, "aria-label": "Definition", placeholder: "Shown on hover, focus or tap. Type @ to mention a term.", style: "font-size:16px" });
     def.value = t.definition ?? "";
     const defPrev = h("div", { class: "tm-def-prev" });
@@ -224,15 +239,15 @@ export function createTermsPanel({ current, persist, countLists }) {
       sugg.replaceChildren(...suggList.map((x, i) => h("button", {
         type: "button", role: "option", class: `tm-sugg-item${i === suggActive ? " active" : ""}`, "aria-selected": String(i === suggActive),
         onMousedown: (e) => e.preventDefault(), onClick: () => choose(x)
-      }, termChipNode(resolveTerm(terms, cats, x.id) ?? { text: x.text }, { tag: "span" }))));
+      }, termChipNode(resolveTerm(terms, cats, x.id, mode) ?? { text: x.text }, { tag: "span" }))));
     };
     const updateSugg = () => {
       const pos = def.selectionStart ?? 0;
       const m = /(^|[\s(])@([^\s@{}]{0,40})$/.exec(def.value.slice(0, pos));
       if (!m) return closeSugg();
       const q = m[2].toLowerCase();
-      suggList = terms.filter((x) => x.id !== t.id && (!q || x.text.toLowerCase().includes(q)))
-        .sort((a, b) => Number(b.text.toLowerCase().startsWith(q)) - Number(a.text.toLowerCase().startsWith(q)) || a.text.localeCompare(b.text))
+      suggList = terms.filter((x) => x.id !== t.id && (!q || hasQuery(x, q)))
+        .sort((a, b) => Number(startsQuery(b, q)) - Number(startsQuery(a, q)) || a.text.localeCompare(b.text))
         .slice(0, 6);
       if (!suggList.length) return closeSugg();
       mention = { start: pos - m[2].length - 1, end: pos };
@@ -287,7 +302,7 @@ export function createTermsPanel({ current, persist, countLists }) {
     const noOwn = { ...t };
     delete noOwn.hue;
     delete noOwn.icon;
-    const inh = resolveTerm(terms.map((x) => x.id === t.id ? noOwn : x), cats, t.id);
+    const inh = resolveTerm(terms.map((x) => x.id === t.id ? noOwn : x), cats, t.id, mode);
     const hue = hueSelect(t.hue ?? null, inh?.hue != null ? `Inherit (${hueName(inh.hue)})` : "None", (v) => {
       if (v === null) delete t.hue;
       else t.hue = v;
@@ -330,7 +345,8 @@ export function createTermsPanel({ current, persist, countLists }) {
     } }, ico("check"), " Done");
     const del = h("button", { type: "button", class: "danger rs-del", onClick: () => remove(t) }, ico("trash"), " Delete");
     const box = h("div", { class: "rs-item tm-editor", "data-editing": t.text },
-      h("div", { class: "rs-grid tm-grid-2" }, field("Text", text), parent),
+      h("div", { class: "rs-grid tm-grid-2" }, field("Text (full name)", text), field("Abbreviation", abbrIn)),
+      parent,
       field("Definition", def), sugg, defPrev,
       h("div", { class: "rs-grid tm-grid-2" }, field("Category", catIn), field("Subcategory", subIn)),
       h("datalist", { id: dlCat }, ...categoryNames(terms).map((c) => h("option", { value: c }))),
@@ -445,7 +461,7 @@ export function createTermsPanel({ current, persist, countLists }) {
   }
   function draw() {
     const kindIds = new Set(filterByKind(terms, kind).map((x) => x.id));
-    const keep = new Set([...filterTerms(terms, query)].filter((id) => kindIds.has(id)));
+    const keep = new Set([...filterTerms(terms, query, mode)].filter((id) => kindIds.has(id)));
     const groups = groupTerms(terms, keep);
     const search = h("input", { type: "search", class: "ip-search tm-search", placeholder: "Search terms…", "aria-label": "Search terms", value: query, autocomplete: "off", style: "font-size:16px" });
     search.addEventListener("input", () => {
@@ -463,6 +479,14 @@ export function createTermsPanel({ current, persist, countLists }) {
     kindSel.addEventListener("change", () => {
       kind = kindSel.value;
       draw();
+    });
+    const showSel = h("select", { class: "tm-show", "aria-label": "Show terms as", style: "font-size:16px" },
+      h("option", { value: "full" }, "Full name"), h("option", { value: "abbr" }, "Abbreviation"), h("option", { value: "both" }, "Both: Full name (ABBR)"));
+    showSel.value = mode;
+    showSel.addEventListener("change", () => {
+      mode = cleanTermDisplay(showSel.value);
+      draw();
+      save();
     });
     const names = categoryNames(terms);
     const body = [];
@@ -487,7 +511,7 @@ export function createTermsPanel({ current, persist, countLists }) {
     }
     panel.replaceChildren(...[
       h("p", { class: "hint rs-help" }, "Name a word once, use it anywhere in this repository. Type ", h("code", {}, "@name"), " or ", h("code", {}, "/Term"), " in text for a bold chip. Edit it here and every chip updates."),
-      h("div", { class: "tm-bar" }, search, kindSel, h("button", { type: "button", class: "rs-add-term", onClick: () => add() }, ico("plus"), " Add term")),
+      h("div", { class: "tm-bar" }, search, kindSel, h("label", { class: "tm-showas" }, h("span", { class: "hint" }, "Show terms as "), showSel), h("button", { type: "button", class: "rs-add-term", onClick: () => add() }, ico("plus"), " Add term")),
       defaults(names),
       h("div", { class: "tm-list", role: "list", "aria-label": "Terms" }, ...body.length ? body : [h("div", { class: "ip-empty" }, terms.length ? "No terms match." : "No terms yet.")])
     ].filter(Boolean));

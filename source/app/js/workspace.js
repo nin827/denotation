@@ -12,7 +12,7 @@ import { summarize, isComposite } from "./schema.js";
 import { formatResult } from "./formula.js";
 import { toText } from "./dbviews.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
-import { termsOf, definitionText } from "./terms.js";
+import { termsOf, definitionText, termLabel, termDisplayOf } from "./terms.js";
 import { constantById, formatConstant, statusById } from "./constants.js";
 import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
 
@@ -353,6 +353,7 @@ export function createWorkspace(store) {
       blocks: row.blocks
     };
     if (row.icon) page.icon = row.icon;
+    if (row.iconFile) page.iconFile = row.iconFile;
     if (mode === "trash") page.trashedAt = now;
     else page.archivedAt = now;
     await put("pages", page.id, page);
@@ -425,6 +426,7 @@ export function createWorkspace(store) {
     if (!t || !t.template) throw new Error("That template was not found.");
     const page = await createPage({ type: "doc", title: t.title || "Untitled", parentId });
     if (t.icon) page.icon = t.icon;
+    if (t.iconFile) page.iconFile = t.iconFile;
     if (t.cover) page.cover = t.cover;
     for (const k of ["fullWidth", "smallText"]) if (t[k]) page[k] = true;
     page.blocks = t.blocks?.length ? freshBlocks(t.blocks) : page.blocks;
@@ -449,7 +451,8 @@ export function createWorkspace(store) {
     if (hasWrittenBlocks(t.blocks)) row.blocks = freshBlocks(t.blocks);
     copyRules(t, row);
     if (t.icon) row.icon = t.icon;
-    if (row.blocks || row.autoCallouts || row.icon) await saveRow(row);
+    if (t.iconFile) row.iconFile = t.iconFile;
+    if (row.blocks || row.autoCallouts || row.icon || row.iconFile) await saveRow(row);
     return row;
   };
   const listTrash = async () => {
@@ -567,7 +570,9 @@ export function createWorkspace(store) {
       if (n.kind === "term") {
         const list = termsOf(repo);
         const t = list.find((x) => x.id === n.args[0]);
-        return t ? `${t.text} ${definitionText(t.definition, list)}` : undefined;
+        const mode = termDisplayOf(repo);
+        // searched by every name it has (full and abbreviation) plus the definition
+        return t ? `${termLabel(t, mode)} ${t.text} ${t.abbr ?? ""} ${definitionText(t.definition, list, mode)}` : undefined;
       }
       if (n.kind === "const") {
         const c = constantById(repo, n.args[0]);

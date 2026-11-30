@@ -1,9 +1,12 @@
 import { h } from "./dom.js";
 import { searchIcons, iconValue, svgFor, iconCount } from "../icons/index.js";
 import { openModal } from "./modal.js";
+import { makeIconFile, ICON_ACCEPT } from "./iconUpload.js";
+import { iconFileLabel } from "../iconFile.js";
 
 const PAGE = 120;
-export function pickEmoji(anchor, onPick, { removable = true } = {}) {
+/** `onFile(iconFile)` (optional) adds an "Upload image" button; `current` is the iconFile in use (shown as a reference line). */
+export function pickEmoji(anchor, onPick, { removable = true, onFile = null, current = null } = {}) {
   let shown = PAGE;
   let query = "";
   const search = h("input", {
@@ -32,9 +35,28 @@ export function pickEmoji(anchor, onPick, { removable = true } = {}) {
     more.hidden = list.length <= shown;
     count.textContent = `${list.length} of ${iconCount()} icons`;
   }
+  const upErr = h("div", { class: "hint", role: "alert" });
+  const fileInput = h("input", { type: "file", accept: ICON_ACCEPT, "aria-label": "Upload an image as the icon", onChange: async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    upErr.textContent = "Reading the image…";
+    try {
+      const out = await makeIconFile(f);
+      dialog.close();
+      onFile(out);
+    } catch (err) {
+      upErr.textContent = err.message;
+    }
+  } });
+  const upload = onFile ? h("div", { class: "icon-pick-file" },
+    h("button", { type: "button", class: "icon", onClick: () => fileInput.click() }, svgFor("image-plus"), " Upload image…"),
+    fileInput,
+    current ? h("span", { class: "hint" }, iconFileLabel(current)) : null,
+    upErr) : null;
   const dialog = openModal({
     title: "Choose an icon",
-    content: h("div", { class: "pick-body" }, search, count, grid, more),
+    content: h("div", { class: "pick-body" }, upload, search, count, grid, more),
     actions: removable ? [{ label: "Remove icon", run: () => onPick(null) }, { label: "Cancel" }] : [{ label: "Cancel" }]
   });
   drawGrid();

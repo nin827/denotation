@@ -42,7 +42,7 @@ export function openFeedback({ env, onFile, onOpen }) {
     onChange() {},
     pageInfo(id) {
       const p = env.pages().find((x) => x.id === id);
-      return p ? { id, title: p.title, icon: p.icon, type: p.type, state: isTrashed(env.pages(), p) ? "trashed" : isHidden(env.pages(), p) ? "archived" : "ok" } : { id, state: "missing", title: "" };
+      return p ? { id, title: p.title, icon: p.icon, iconFile: p.iconFile, type: p.type, state: isTrashed(env.pages(), p) ? "trashed" : isHidden(env.pages(), p) ? "archived" : "ok" } : { id, state: "missing", title: "" };
     },
     livePages: () => env.pages().filter((p) => p.type !== "sync" && !isHidden(env.pages(), p)),
     breadcrumbs: () => [],

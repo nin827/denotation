@@ -1,6 +1,7 @@
 import { ancestors, isHidden, inTemplate } from "../workspace.js";
 import { h } from "./dom.js";
 import { ico, pageIcon } from "../icons/index.js";
+import { iconFileKey } from "../iconFile.js";
 import { openMenu } from "./popover.js";
 import { newItems } from "./newMenu.js";
 import { toast } from "./dialogs.js";
@@ -35,7 +36,7 @@ const call = (name) => (...args) => P[name](...args);
 let built = null; // { el, sig, list } of the last full build
 const sigOf = (live, locked, repoId) => {
   let out = `${locked ? 1 : 0}|${repoId ?? ""}|${matchMedia("(max-width: 700px)").matches ? 1 : 0}|${[...collapsed].sort().join(",")}|${[...openTemplates].sort().join(",")}`;
-  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}`;
+  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}${iconFileKey(p.iconFile)}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}`;
   return out;
 };
 export function renderSidebar(el, props) {

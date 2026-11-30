@@ -1,4 +1,5 @@
 import { ICONS } from "./lucide-data.js";
+import { cleanIconFile, iconFileLabel } from "../iconFile.js";
 
 const PREFIX = "icon:";
 export const iconCount = () => Object.keys(ICONS).length;
@@ -64,7 +65,24 @@ export function iconNode(value, fallback = "") {
   if (name) return svgFor(name);
   return document.createTextNode(value || "");
 }
-export const pageIcon = (p) => iconNode(p?.icon, p?.type === "database" ? p.sourceId ? "icon:link-2" : "icon:database" : p?.type === "repo" ? "icon:library" : "icon:file-text");
+/** An uploaded picture as an icon: an <img> in an .icon-svg box, so it is sized like the vector icons around it. */
+export function fileIconNode(f) {
+  const c = cleanIconFile(f);
+  if (!c) return null;
+  const box = document.createElement("span");
+  box.className = "icon-svg icon-img";
+  const img = document.createElement("img");
+  img.src = c.src;
+  img.alt = "";
+  img.decoding = "async";
+  img.draggable = false;
+  img.title = iconFileLabel(c);
+  box.append(img);
+  return box;
+}
+/** The icon of a page or row (record, or { icon, iconFile }): the uploaded picture when there is one, else icon / emoji / fallback. */
+export const recIcon = (p, fallback = "") => fileIconNode(p?.iconFile) ?? iconNode(p?.icon, fallback);
+export const pageIcon = (p) => fileIconNode(p?.iconFile) ?? iconNode(p?.icon, p?.type === "database" ? p.sourceId ? "icon:link-2" : "icon:database" : p?.type === "repo" ? "icon:library" : "icon:file-text");
 let index = null;
 export function searchIcons(query) {
   index ?? (index = Object.entries(ICONS).map(([name, [, tags]]) => ({ name, hay: `${name.replace(/-/g, " ")} ${tags}` })));

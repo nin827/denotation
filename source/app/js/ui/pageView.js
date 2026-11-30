@@ -2,7 +2,7 @@ import { normalizeBlocks, hasChildren, newBlock, find as findBlock } from "../bl
 import { blocksToMarkdown } from "../blocks/markdown.js";
 import { isTrashed, isArchived, isHidden, inTemplate, ancestors, descendantIds, valueText } from "../workspace.js";
 import { debounce, h } from "./dom.js";
-import { iconNode, ico, pageIcon } from "../icons/index.js";
+import { iconNode, ico, pageIcon, recIcon } from "../icons/index.js";
 import { openMenu } from "./popover.js";
 import { renderCell } from "./cellEditors.js";
 import { jsonEditor } from "./valueEditors.js";
@@ -95,7 +95,7 @@ function makeCtx(env, container, { pageId, locked, crumbs }) {
     pageInfo(id) {
       const p = lookup(id);
       if (!p) return { id, state: "missing", title: "" };
-      return { id, title: p.title, icon: p.icon, type: p.type, state: pageState(env.pages(), p) };
+      return { id, title: p.title, icon: p.icon, iconFile: p.iconFile, type: p.type, state: pageState(env.pages(), p) };
     },
     livePages() {
       const all = env.pages();
@@ -136,9 +136,30 @@ function makeCtx(env, container, { pageId, locked, crumbs }) {
   };
   return ctx;
 }
+/** The icon picker for a page or row: an emoji / Lucide icon, an uploaded image (kept with its name, size and resolution), or none. */
+function pickIcon(env, ws, target, isRow, anchor) {
+  const save = async () => {
+    await (isRow ? ws.saveRow(target) : ws.savePage(target));
+    await env.refresh();
+    env.rerender();
+  };
+  pickEmoji(anchor, async (em) => {
+    delete target.iconFile;
+    if (em) target.icon = em;
+    else delete target.icon;
+    await save();
+  }, {
+    current: target.iconFile ?? null,
+    onFile: async (f) => {
+      target.iconFile = f;
+      delete target.icon;
+      await save();
+    }
+  });
+}
 function crumbTrail(env, page, row) {
   const chain = ancestors(env.pages(), page.id);
-  if (row) chain.push({ id: row.id, title: row.title, icon: row.icon, isRow: true });
+  if (row) chain.push({ id: row.id, title: row.title, icon: row.icon, iconFile: row.iconFile, isRow: true });
   return chain;
 }
 /** Regular Markdown of a page or row: page links as their titles, embeds as their text, chips as their values. */
@@ -224,14 +245,9 @@ export function renderHeader(env, target, opts = {}) {
       }
     }
   });
-  const setIcon = () => pickEmoji(iconBtn ?? addIcon, async (em) => {
-    if (em) target.icon = em;
-    else delete target.icon;
-    await (isRow ? ws.saveRow(target) : ws.savePage(target));
-    await env.refresh();
-    env.rerender();
-  });
-  const iconBtn = target.icon ? h("button", { class: "page-icon", "aria-label": "Change icon", disabled: locked, onClick: setIcon }, iconNode(target.icon)) : null;
+  const setIcon = () => pickIcon(env, ws, target, isRow, iconBtn ?? addIcon);
+  const hasIcon = !!(target.icon || target.iconFile);
+  const iconBtn = hasIcon ? h("button", { class: "page-icon", "aria-label": "Change icon", disabled: locked, onClick: setIcon }, recIcon(target)) : null;
   const addIcon = h("button", { class: "icon quick", onClick: setIcon }, ico("shapes"), " Add icon");
   const chooseCover = (anchor) => openMenu(anchor, [
     ...Object.entries(COVERS).map(([k, bg]) => ({
@@ -250,15 +266,15 @@ export function renderHeader(env, target, opts = {}) {
     } }] : []
   ], { width: 220 });
   const addCover = h("button", { class: "icon quick", onClick: (e) => chooseCover(e.currentTarget) }, ico("image-plus"), " Add cover");
-  const trail = crumbTrail(env, isRow ? opts.row.db : target, isRow ? { id: target.id, title: opts.titleValue, icon: target.icon } : null);
+  const trail = crumbTrail(env, isRow ? opts.row.db : target, isRow ? { id: target.id, title: opts.titleValue, icon: target.icon, iconFile: target.iconFile } : null);
   const crumbs = h("nav", { class: "crumbs", "aria-label": "Breadcrumb" }, trail.flatMap((p, i) => {
     const last = i === trail.length - 1;
     return [
       i ? h("span", { class: "sep" }, "/") : null,
-      last ? h("span", { class: "crumb-current" }, iconNode(p.icon), " ", p.title || "Untitled") : h("a", { href: `#page-${p.id}`, onClick: (e) => {
+      last ? h("span", { class: "crumb-current" }, recIcon(p), " ", p.title || "Untitled") : h("a", { href: `#page-${p.id}`, onClick: (e) => {
         e.preventDefault();
         env.open(p.id);
-      } }, iconNode(p.icon), " ", p.title || "Untitled")
+      } }, recIcon(p), " ", p.title || "Untitled")
     ];
   }));
   const fav = isRow ? null : h("button", {
@@ -302,7 +318,7 @@ export function renderHeader(env, target, opts = {}) {
     ) : null,
     h("div", { class: "page-bar" }, crumbs, h("div", { class: "page-actions" }, fav, menuBtn)),
     banner,
-    h("div", { class: "quick-row" }, !target.icon && !locked ? addIcon : null, !target.cover && !locked && !isRow ? addCover : null),
+    h("div", { class: "quick-row" }, !hasIcon && !locked ? addIcon : null, !target.cover && !locked && !isRow ? addCover : null),
     h("div", { class: "title-row" }, iconBtn, titleInput),
     panel
   );
@@ -474,13 +490,7 @@ function pageMenuItems(env, target, opts) {
     await (isRow ? ws.saveRow(target) : ws.savePage(target));
     env.rerender();
   };
-  const items = [{ label: target.icon ? "Change icon" : "Add icon", icon: ico("shapes"), onSelect: () => pickEmoji(document.querySelector(".page-title"), async (em) => {
-    if (em) target.icon = em;
-    else delete target.icon;
-    await (isRow ? ws.saveRow(target) : ws.savePage(target));
-    await env.refresh();
-    env.rerender();
-  }) }];
+  const items = [{ label: target.icon || target.iconFile ? "Change icon" : "Add icon", icon: ico("shapes"), onSelect: () => pickIcon(env, ws, target, isRow, document.querySelector(".page-title")) }];
   if (!isRow) {
     if (opts.addProperty) items.push({ label: "Add a property", icon: ico("list-plus"), onSelect: () => opts.addProperty() });
     if (["doc", "database"].includes(target.type) && !opts.locked) {
@@ -668,7 +678,7 @@ export function renderRowPage(root, env, db, row) {
   const ctx = makeCtx(env, row, {
     pageId: db.id,
     locked,
-    crumbs: () => crumbTrail(env, db, { id: row.id, title, icon: row.icon })
+    crumbs: () => crumbTrail(env, db, { id: row.id, title, icon: row.icon, iconFile: row.iconFile })
   });
   let box = null;
   const header = renderHeader(env, row, {

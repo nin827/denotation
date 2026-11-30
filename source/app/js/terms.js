@@ -9,6 +9,7 @@ import { newId } from "./ids.js";
 export const MAX_TERMS = 500;
 export const MAX_CATEGORIES = 60;
 export const MAX_TERM_TEXT = 80;
+export const MAX_TERM_ABBR = 20;
 export const MAX_TERM_DEF = 500;
 export const MAX_TERM_CAT = 40;
 const MAX_MEMBERS = 200;
@@ -39,6 +40,37 @@ export function cleanIcon(v) {
   // emoji: short, and no plain ASCII letters, digits or markup characters
   return s.length <= 16 && !/[A-Za-z0-9<>&"'`\\{}]/.test(s) && !/[\u0000-\u001F]/.test(s) ? s : null;
 }
+// ---------- names: full name, abbreviation, display mode ----------
+/** How a repository shows its terms: the full name (default), the abbreviation, or both as "Full (ABBR)". */
+export const TERM_DISPLAYS = ["full", "abbr", "both"];
+export const cleanTermDisplay = (v) => TERM_DISPLAYS.includes(v) ? v : "full";
+export const termDisplayOf = (repo) => cleanTermDisplay(repo?.termDisplay);
+/** The name a term is shown with. A term with no abbreviation (or one equal to its name) always shows its text. */
+export function termLabel(term, mode = "full") {
+  const text = String(term?.text ?? "");
+  const abbr = typeof term?.abbr === "string" ? term.abbr.trim() : "";
+  if (!abbr || abbr.toLowerCase() === text.trim().toLowerCase()) return text;
+  const m = cleanTermDisplay(mode);
+  return m === "abbr" ? abbr : m === "both" ? `${text} (${abbr})` : text;
+}
+/** Is `name` (case-insensitive, trimmed) the term's full name or its abbreviation? */
+export function termHasName(term, name) {
+  const w = norm(name);
+  return !!w && (norm(term?.text) === w || norm(term?.abbr) === w);
+}
+
+/**
+ * The id of the term a name means, among `list`: the full name first, then an abbreviation, then the "Full (ABBR)" form
+ * (all case-insensitive). `category` (optional) limits the search to that category. Null when nothing matches.
+ */
+export function findTermByName(list, name, category = "") {
+  const w = norm(name);
+  if (!w) return null;
+  const cat = norm(category);
+  const pool = (list ?? []).filter((t) => !cat || norm(t.category) === cat);
+  return (pool.find((t) => norm(t.text) === w) ?? pool.find((t) => norm(t.abbr) === w) ?? pool.find((t) => t.abbr && norm(termLabel(t, "both")) === w))?.id ?? null;
+}
+
 /** A hue from the 12 block colours, or null (none). */
 export const cleanHue = (v) => v == null || v === "" ? null : normColor(v);
 
@@ -53,6 +85,8 @@ export function cleanTerms(list) {
     if (!text) continue;
     seen.add(raw.id);
     const t = { id: raw.id, text };
+    const abbr = oneLine(raw.abbr, MAX_TERM_ABBR);
+    if (abbr) t.abbr = abbr;
     const definition = multiLine(raw.definition, MAX_TERM_DEF);
     if (definition) t.definition = definition;
     const category = oneLine(raw.category, MAX_TERM_CAT);
@@ -179,9 +213,9 @@ export function definitionParts(definition, byId = null) {
   return out;
 }
 /** A definition as plain text: each {{term:id}} becomes the term's current name (unknown: "(missing term)"). */
-export function definitionText(definition, terms) {
+export function definitionText(definition, terms, mode = "full") {
   const byId = terms instanceof Map ? terms : new Map((terms ?? []).map((t) => [t.id, t]));
-  return String(definition ?? "").replace(DEF_TOKEN_RE, (_, id) => byId.get(id)?.text ?? "(missing term)");
+  return String(definition ?? "").replace(DEF_TOKEN_RE, (_, id) => byId.has(id) ? termLabel(byId.get(id), mode) : "(missing term)");
 }
 
 /** Per-category defaults: [{ name, hue?, icon? }] (names compared case-insensitively). */
@@ -242,7 +276,7 @@ export function canBranch(terms, id, parentId) {
  * (the term's own, else the parent's). Category and subcategory come from the term, else its parent.
  * Returns null when the id is unknown.
  */
-export function resolveTerm(terms, categories, id) {
+export function resolveTerm(terms, categories, id, mode = "full") {
   const list = Array.isArray(terms) ? terms : [];
   const t = list.find((x) => x.id === id);
   if (!t) return null;
@@ -260,20 +294,23 @@ export function resolveTerm(terms, categories, id) {
     const rp = r.parentId ? byId.get(r.parentId) : null;
     const rc = r.category ?? rp?.category ?? "";
     const rcat = rc ? (categories ?? []).find((c) => norm(c.name) === norm(rc)) : null;
-    return { id: r.id, text: r.text, hue: r.hue ?? rp?.hue ?? rcat?.hue ?? null, icon: r.icon ?? rp?.icon ?? rcat?.icon ?? null, parent: null };
+    return { id: r.id, text: termLabel(r, mode), hue: r.hue ?? rp?.hue ?? rcat?.hue ?? null, icon: r.icon ?? rp?.icon ?? rcat?.icon ?? null, parent: null };
   };
   const parts = (def) => definitionParts(def, byId).map((p) => typeof p === "string" ? p : ref(p.id) ?? p);
   const def = t.definition ?? "";
   return {
-    id: t.id, text: t.text, definition: def, definitionText: definitionText(def, byId), definitionParts: parts(def),
+    id: t.id, text: termLabel(t, mode), name: t.text, abbr: t.abbr ?? "", definition: def, definitionText: definitionText(def, byId, mode), definitionParts: parts(def),
     category, subcategory, hue, icon, level: t.level ?? 0, isGroup: isGroup(t),
-    parent: parent ? { id: parent.id, text: parent.text, definition: parent.definition ?? "", definitionParts: parts(parent.definition) } : null
+    parent: parent ? { id: parent.id, text: termLabel(parent, mode), definition: parent.definition ?? "", definitionParts: parts(parent.definition) } : null
   };
 }
-export const resolveIn = (repo, id) => resolveTerm(termsOf(repo), categoriesOf(repo), id);
+export const resolveIn = (repo, id) => resolveTerm(termsOf(repo), categoriesOf(repo), id, termDisplayOf(repo));
 
 /** Plain text of a term chip for search / export; unknown ids give null. */
-export const termText = (repo, id) => termById(repo, id)?.text ?? null;
+export const termText = (repo, id) => {
+  const t = termById(repo, id);
+  return t ? termLabel(t, termDisplayOf(repo)) : null;
+};
 
 const cmp = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
 /**
@@ -327,23 +364,23 @@ export function groupTerms(terms, only = null) {
 }
 
 /** Does the term itself match a search (every word in its text, definition, category or subcategory)? */
-export function termMatches(t, query, byId = null) {
+export function termMatches(t, query, byId = null, mode = "full") {
   const words = norm(query).split(/\s+/).filter(Boolean);
-  const def = byId ? definitionText(t.definition, byId) : t.definition ?? "";
-  const hay = norm(`${t.text} ${def} ${t.category ?? ""} ${t.subcategory ?? ""}`);
+  const def = byId ? definitionText(t.definition, byId, mode) : t.definition ?? "";
+  const hay = norm(`${t.text} ${t.abbr ?? ""} ${def} ${t.category ?? ""} ${t.subcategory ?? ""}`);
   return words.every((w) => hay.includes(w));
 }
 /**
  * Ids to show for a search. A match on a branch also keeps its parent so the tree stays readable; use termMatches to
  * tell real hits from context.
  */
-export function filterTerms(terms, query) {
+export function filterTerms(terms, query, mode = "full") {
   const list = terms ?? [];
   if (!norm(query)) return new Set(list.map((t) => t.id));
   const hit = new Set();
   const byId = new Map(list.map((t) => [t.id, t]));
   for (const t of list) {
-    if (!termMatches(t, query, byId)) continue;
+    if (!termMatches(t, query, byId, mode)) continue;
     hit.add(t.id);
     if (t.parentId) hit.add(t.parentId);
   }

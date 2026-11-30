@@ -66,3 +66,7 @@ button.ichip.ichip-term { padding: 0 6px; }
   .tm-row.is-branch + .tm-editor { margin-left: 12px; }
 }
 @media (pointer: coarse) { button.ichip.ichip-term { position: relative; } button.ichip.ichip-term::after { content: ""; position: absolute; inset: -8px -4px; } }
+
+.tm-showas { display: inline-flex; align-items: center; gap: var(--sp-6); }
+.tm-show { min-height: 40px; }
+@media (max-width: 480px) { .tm-showas { flex: 1 1 100%; } .tm-show { flex: 1; } }

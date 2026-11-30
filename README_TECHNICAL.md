@@ -285,6 +285,7 @@ All storage goes through `js/store.js`. Each adapter has the same small interfac
   `createdAt`); a tombstone wins when `deletedAt >= stamp`, a later edit resurrects. Tombstones live in
   `tombstones/<id>.json` (`{ id, collection, deletedAt }`) and are pruned after 90 days; legacy `rows/.deleted.json`
   is read only. `saveRow` stamps `updatedAt`.
+  Sync, backups and the MCP server only open `denotation.json`, `keys.json`, `permissions.json` and the `pages/`, `rows/`, `tombstones/` folders; every other entry is ignored. `_temporary/` is reserved as the local-only folder (backups, scratch): never read, written or deleted (`folder.test.js` "_temporary" test).
 
 ## 6. AI access (MCP)
 
@@ -334,6 +335,8 @@ and search also matches page property values. Details: `source/mcp/README.md`.
   `ui/tableBlock.js`, `ui/imageBlock.js`, `ui/sizing.js`, `ui/imageUtil.js`. Inline image `{{img:<src>|<w>|<h>|<alt>}}`
   (`ui/plugins/images.js`; tokens up to `IMG_TOKEN_MAX`). Database views: `view.rowHeight` (`compact` | `tall` | size),
   applied as `rh-*` class / `--db-rh` (CSS in `css/sizing.css`).
+- **Term names:** `repo.terms[].abbr?` (≤ 20, one line) and `repo.termDisplay?: "full"|"abbr"|"both"` (invalid → full). `terms.js`: `termLabel(term, mode)` (both = `Full (ABBR)`), `termDisplayOf`, `findTermByName` (full name, then abbr, then the both form); `resolveTerm(...).text` is the label, `.name` the full name; `setStructuredEnv` gets `termDisplay(dbId)`. Search indexes label, name, abbr and definition.
+- **Image icons:** optional `iconFile` on pages and rows: `{ src, name, size, width, height, type }`; `src` is a `data:image/(png|jpeg|webp|gif)` display copy (≤ 61,440 chars, longest side ≤ 256 px, never SVG); the rest describe the original file. Wins over `icon` for display. Pure validator `cleanIconFile` in `js/iconFile.js`; rendered by `fileIconNode` / `recIcon` / `pageIcon` (`js/icons/index.js`, re-validated on render); made by `makeIconFile` (`ui/iconUpload.js`); picker in `ui/emoji.js` + `pageView.js` `pickIcon`. Templates copy it. Tests: `work/test/icon-file.test.js`.
 - **Terms:** `repo.terms: [{ id, text, definition?, category?, subcategory?, hue?, icon?, parentId?, members?: [termId], level?: 1..9 }]` (a Term with `members` is a group; membership is acyclic, `cleanTerms` drops the edge that closes a loop) and
   `repo.termCategories: [{ name, hue?, icon? }]` on the repository page (limits: 500 terms, text 80, definition 500,
   category 40). Token `{{term:<id>}}`. Pure logic (clean/validate, one-level branches, inheritance own → parent →

@@ -7,10 +7,14 @@ import { registerChipKind } from "../inlineChips.js";
 import { tokenFallback } from "../../blocks/inline.js";
 import { setTermLookup, trefValue, normTitle } from "../../links.js";
 import { findRepo } from "../../constants.js";
-import { termsOf, termById } from "../../terms.js";
+import { termsOf, termById, termDisplayOf, termLabel, findTermByName } from "../../terms.js";
 import { repoOf, repaintOnTerms } from "../termsUi.js";
 
-const getter = (repo) => (id) => termById(repo, id);
+// the term as a chip would show it: `text` is its label in the repository's display mode
+const getter = (repo) => (id) => {
+  const t = termById(repo, id);
+  return t ? { ...t, text: termLabel(t, termDisplayOf(repo)) } : null;
+};
 
 function render(n, ctx) {
   const el = h("span", { class: "ichip-wrap" });
@@ -32,6 +36,5 @@ registerChipKind("tref", { render, text });
 // `@#term.<name>.…` typed in the editor: the term is looked up (case-insensitive) in the repository that owns the page.
 setTermLookup((name, opts) => {
   const list = Array.isArray(opts?.pages) ? opts.pages : [];
-  const want = normTitle(name);
-  return termsOf(findRepo(list, opts?.self?.id)).find((t) => normTitle(t.text) === want)?.id ?? null;
+  return findTermByName(termsOf(findRepo(list, opts?.self?.id)), normTitle(name));
 });

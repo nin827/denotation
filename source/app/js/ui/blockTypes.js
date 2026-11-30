@@ -1,6 +1,6 @@
 import { tocEntries } from "../blocks/model.js";
 import { h } from "./dom.js";
-import { iconNode, ico, pageIcon } from "../icons/index.js";
+import { iconNode, ico, pageIcon, recIcon } from "../icons/index.js";
 import { toast } from "./dialogs.js";
 import { setBlockMenu } from "./blockExtras.js";
 import { pivotBody } from "./pivotBlock.js";
@@ -111,7 +111,7 @@ function breadcrumbBody(inst) {
     h("a", { href: `#page-${p.id}`, onClick: (e) => {
       e.preventDefault();
       inst.ctx.openPage(p.id);
-    } }, iconNode(p.icon), " ", p.title || "Untitled")
+    } }, recIcon(p), " ", p.title || "Untitled")
   ]));
 }
 function syncedBody(b, inst) {

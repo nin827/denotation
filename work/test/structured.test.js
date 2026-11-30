@@ -219,3 +219,21 @@ test("unknown lines keep separators unescaped: text -> value -> text is stable",
   }
   assert.deepEqual(v[0], { line: null, header: "Target Ally/Self (Range 6.0D)", items: ["A | B | C"] });
 });
+
+// ---------- terms by abbreviation ----------
+import { findTermByName } from "../../source/app/js/terms.js";
+test("a term in text is recognised by its full name or abbreviation", () => {
+  const list = [{ id: "t1", text: "Stun", abbr: "STN" }, { id: "t2", text: "Opal" }];
+  const labels = { t1: "STN", t2: "Opal" };
+  setTermProvider({ text: (id) => labels[id] ?? null, find: (name, category) => findTermByName(list, name, category) });
+  const c = cleanConfig({ lines: [{ id: "who", header: "Who", item: { type: "term" } }] });
+  for (const word of ["Stun", "stn", "STN", "opal"]) {
+    const r = fromText(`Who: ${word}`, c);
+    assert.deepEqual(r.issues, [], word);
+    assert.equal(r.value[0].items[0], /^(opal)$/i.test(word) ? "t2" : "t1");
+  }
+  // shown with the repository's label, and written back by name when that name is unambiguous
+  const v = [{ line: "who", items: ["t1", "t2"] }];
+  assert.equal(textOf(v, c, { bold: false }), "Who: STN | Opal");
+  assert.equal(textOf(v, c, { bold: false, tokens: "auto" }), "Who: STN | Opal");
+});

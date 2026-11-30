@@ -169,3 +169,74 @@ test("fuzz: cleanTerms always yields a valid one-level tree", () => {
     assert.equal(grouped.length, out.length);
   }
 });
+
+// ---------- abbreviations and the display mode ----------
+import {
+  MAX_TERM_ABBR, TERM_DISPLAYS, cleanTermDisplay, termDisplayOf, termLabel, termHasName, findTermByName, definitionText, termMatches
+} from "../../source/app/js/terms.js";
+
+test("cleanTerms: abbr is one short line, optional, idempotent", () => {
+  const once = cleanTerms([
+    T("a", "Stun", { abbr: "  STN \n " }), T("b", "Burn", { abbr: "   " }), T("c", "Long", { abbr: "x".repeat(60) }), T("d", "Num", { abbr: 5 }), T("e", "Plain")
+  ]);
+  assert.equal(once[0].abbr, "STN");
+  assert.equal("abbr" in once[1], false);
+  assert.equal(once[2].abbr.length, MAX_TERM_ABBR);
+  assert.equal("abbr" in once[3], false);
+  assert.equal("abbr" in once[4], false);
+  assert.deepEqual(cleanTerms(once), once);
+  assert.equal(cleanTerms([T("a", "", { abbr: "ZZ" })]).length, 0); // the full name stays required
+});
+
+test("termDisplay: invalid values become full", () => {
+  assert.deepEqual(TERM_DISPLAYS, ["full", "abbr", "both"]);
+  for (const m of TERM_DISPLAYS) assert.equal(cleanTermDisplay(m), m);
+  for (const bad of [undefined, null, "", "FULL", "short", 3, {}]) assert.equal(cleanTermDisplay(bad), "full");
+  assert.equal(termDisplayOf({ termDisplay: "both" }), "both");
+  assert.equal(termDisplayOf({ termDisplay: "x" }), "full");
+  assert.equal(termDisplayOf(null), "full");
+});
+
+test("termLabel: all modes, and terms without an abbreviation", () => {
+  const t = T("a", "Stun", { abbr: "STN" });
+  assert.equal(termLabel(t, "full"), "Stun");
+  assert.equal(termLabel(t, "abbr"), "STN");
+  assert.equal(termLabel(t, "both"), "Stun (STN)");
+  assert.equal(termLabel(t), "Stun");
+  assert.equal(termLabel(t, "weird"), "Stun");
+  const p = T("b", "Plain");
+  for (const m of TERM_DISPLAYS) assert.equal(termLabel(p, m), "Plain");
+  assert.equal(termLabel(T("c", "Same", { abbr: "same" }), "both"), "Same");
+});
+
+test("resolveTerm, termText and definitions use the label", () => {
+  const list = cleanTerms([T("a", "Stun", { abbr: "STN", definition: "See {{term:b}}." }), T("b", "Burn", { abbr: "BRN", parentId: "a" }), T("c", "Plain")]);
+  assert.equal(resolveTerm(list, [], "a").text, "Stun");
+  const abbr = resolveTerm(list, [], "a", "abbr");
+  assert.equal(abbr.text, "STN");
+  assert.equal(abbr.name, "Stun");
+  assert.equal(abbr.definitionText, "See BRN.");
+  assert.equal(abbr.definitionParts.find((p) => typeof p !== "string").text, "BRN");
+  assert.equal(resolveTerm(list, [], "b", "both").parent.text, "Stun (STN)");
+  assert.equal(resolveTerm(list, [], "c", "both").text, "Plain");
+  assert.equal(definitionText("{{term:a}} {{term:zz}}", list, "both"), "Stun (STN) (missing term)");
+  const repo = { terms: list, termDisplay: "both" };
+  assert.equal(termText(repo, "a"), "Stun (STN)");
+  assert.equal(termText({ terms: list }, "a"), "Stun");
+});
+
+test("matching by full name or abbreviation", () => {
+  const list = cleanTerms([T("a", "Stun", { abbr: "STN", category: "Status" }), T("b", "Strength", { abbr: "STR" }), T("c", "STN")]);
+  assert.equal(termHasName(list[0], " stn "), true);
+  assert.equal(termHasName(list[0], "stun"), true);
+  assert.equal(termHasName(list[0], "st"), false);
+  assert.equal(findTermByName(list, "Stun"), "a");
+  assert.equal(findTermByName(list, "str"), "b");
+  assert.equal(findTermByName(list, "stn"), "c"); // an exact full name beats another term's abbreviation
+  assert.equal(findTermByName(list, "stun (stn)"), "a");
+  assert.equal(findTermByName(list, "stn", "status"), "a");
+  assert.equal(findTermByName(list, "nope"), null);
+  assert.equal(findTermByName(list, ""), null);
+  assert.equal(termMatches(list[0], "stn"), true);
+  assert.equal(filterTerms(list, "str").has("b"), true);
+});

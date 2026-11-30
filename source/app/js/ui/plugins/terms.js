@@ -9,7 +9,7 @@ import { toast } from "../dialogs.js";
 import { CATALOG } from "../../blocks/catalog.js";
 import { buildToken, tokenFallback } from "../../blocks/inline.js";
 import {
-  MAX_TERMS, MAX_TERM_TEXT, MAX_TERM_DEF, termsOf, categoriesOf, resolveTerm, treeOrder, filterTerms, termMatches, newTerm, cleanTerms
+  MAX_TERMS, MAX_TERM_TEXT, MAX_TERM_DEF, termsOf, categoriesOf, resolveTerm, treeOrder, filterTerms, termMatches, newTerm, cleanTerms, termDisplayOf, termLabel
 } from "../../terms.js";
 import { repoOf, repaintOnTerms, saveTermData, termChipNode, attachCard, hideCard } from "../termsUi.js";
 
@@ -21,7 +21,7 @@ function render(n, ctx) {
   let res = null;
   repaintOnTerms(el, () => {
     const repo = repoOf(ctx);
-    res = repo ? resolveTerm(termsOf(repo), categoriesOf(repo), id) : null;
+    res = repo ? resolveTerm(termsOf(repo), categoriesOf(repo), id, termDisplayOf(repo)) : null;
     if (!res) {
       hideCard();
       return el.replaceChildren(miss("Term not found (deleted, or this page is in a repository without it)"));
@@ -35,8 +35,9 @@ function render(n, ctx) {
 
 /** Plain text for Markdown export and copy: the term text in bold (the definition is dropped). */
 function text(n, ctx) {
-  const t = termsOf(repoOf(ctx)).find((x) => x.id === n.args[0]);
-  return t ? `**${t.text.replace(/([*\\])/g, "\\$1")}**` : tokenFallback(n);
+  const repo = repoOf(ctx);
+  const t = termsOf(repo).find((x) => x.id === n.args[0]);
+  return t ? `**${termLabel(t, termDisplayOf(repo)).replace(/([*\\])/g, "\\$1")}**` : tokenFallback(n);
 }
 
 // ---------- picker ----------
@@ -71,10 +72,11 @@ function pick(ctx, { onPick, onCancel } = {}) {
   const draw = () => {
     const terms = termsOf(repo);
     const cats = categoriesOf(repo);
-    shown = treeOrder(terms, filterTerms(terms, input.value)).slice(0, 200);
+    const mode = termDisplayOf(repo);
+    shown = treeOrder(terms, filterTerms(terms, input.value, mode)).slice(0, 200);
     active = Math.min(active, Math.max(0, shown.length - 1));
     list.replaceChildren(...shown.length ? shown.map(({ term, depth }, i) => {
-      const res = resolveTerm(terms, cats, term.id);
+      const res = resolveTerm(terms, cats, term.id, mode);
       const path = [res.category, res.subcategory].filter(Boolean).join(" › ");
       return h("button", {
         type: "button", role: "option", class: `ip-item term-pick-item${depth ? " is-branch" : ""}${i === active ? " active" : ""}`,
@@ -88,7 +90,7 @@ function pick(ctx, { onPick, onCancel } = {}) {
     draw();
     // a parent shown only as context is not the default choice
     if (input.value.trim()) {
-      active = Math.max(0, shown.findIndex((x) => termMatches(x.term, input.value)));
+      active = Math.max(0, shown.findIndex((x) => termMatches(x.term, input.value, null, termDisplayOf(repo))));
       draw();
     }
   });

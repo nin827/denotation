@@ -328,6 +328,10 @@ input:where([type="checkbox"], [type="radio"], [type="range"]) { accent-color: v
 .menu-swatch { width: 14px; height: 14px; border-radius: var(--r-xs); border: 1px solid var(--border); flex: none; }
 .icon-svg { display: inline-flex; width: 1.1em; height: 1.1em; vertical-align: -.15em; flex: none; }
 .icon-svg svg { width: 100%; height: 100%; }
+.icon-svg img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 2px; }
+.icon-pick-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.icon-pick-file .hint { overflow-wrap: anywhere; min-width: 0; }
+.icon-pick-file input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .page-icon .icon-svg { width: 1em; height: 1em; vertical-align: middle; }
 .pick-body input[type=search] { width: 100%; }
 .pick-body .hint { margin: 4px 0 6px; }
