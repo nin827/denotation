@@ -189,7 +189,13 @@ function cleanWhen(c) {
   }
   return RULE_FIELDS.includes(c.field) ? { field: c.field, op, value } : null;
 }
-/** Rules as stored on a repository page: [{ when: [condition], icon?, color?, size? }]; at least one style set. */
+const SHAPE_NAMES = ["circle", "square", "diamond", "triangle", "ring"];
+/** A known shape name other than the default circle, or null. */
+const cleanShape = (v) => {
+  const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return s !== "circle" && SHAPE_NAMES.includes(s) ? s : null;
+};
+/** Rules as stored on a repository page: [{ when: [condition], icon?, color?, size?, shape? }]; at least one style set. */
 export function cleanGraphRules(list) {
   const out = [];
   for (const r of Array.isArray(list) ? list : []) {
@@ -203,12 +209,14 @@ export function cleanGraphRules(list) {
     else if (str(r.color, 16)) rule.color = str(r.color, 16);
     const size = num(r.size);
     if (isFinite(size) && size > 0) rule.size = Math.max(0.25, Math.min(6, size));
-    if (rule.icon || rule.color != null || rule.size) out.push(rule);
+    const shape = cleanShape(r.shape);
+    if (shape) rule.shape = shape;
+    if (rule.icon || rule.color != null || rule.size || rule.shape) out.push(rule);
     if (out.length >= RULES_MAX) break;
   }
   return out;
 }
-/** page.graph cleaned: { icon?, color?, size? } or null (nothing set). */
+/** page.graph cleaned: { icon?, color?, size?, shape? } or null (nothing set). */
 export function cleanAppearance(g) {
   if (!g || typeof g !== "object") return null;
   const out = {};
@@ -218,6 +226,8 @@ export function cleanAppearance(g) {
   else if (str(g.color, 16)) out.color = str(g.color, 16);
   const size = num(g.size);
   if (isFinite(size) && size > 0 && size !== 1) out.size = Math.max(0.25, Math.min(6, size));
+  const shape = cleanShape(g.shape);
+  if (shape) out.shape = shape;
   return Object.keys(out).length ? out : null;
 }
 

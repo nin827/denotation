@@ -185,7 +185,7 @@ function modeToggle(mode, onChange) {
 const openNode = (env) => (id, node) => (node?.kind === "row" ? env.openRow(id) : env.open(id));
 
 // ---------- the Graph page ----------
-/** #graph (whole workspace) or #graph-<repoId>. */
+/** #graph-<repoId> (bare #graph resolves to the current repository in app.js) or #graph-all (whole workspace). */
 export function renderGraphPage(main, env, { repoId = null } = {}) {
   closeLocalGraph();
   const all = env.pages();
@@ -203,7 +203,7 @@ export function renderGraphPage(main, env, { repoId = null } = {}) {
   const stage = h("div", { class: "graph-stage" });
   const repoSel = h("select", { class: "graph-repo", "aria-label": "Repository", onChange: (e) => {
     state.repo = e.target.value || null;
-    location.replace(state.repo ? `#graph-${state.repo}` : "#graph");
+    location.replace(state.repo ? `#graph-${state.repo}` : "#graph-all");
   } }, h("option", { value: "" }, "Whole workspace"), repos.map((r) => h("option", { value: r.id, selected: r.id === state.repo }, r.title || "Untitled")));
   repoSel.value = state.repo ?? "";
   let st = 0;
@@ -460,6 +460,12 @@ function iconField(value, onChange) {
   } }, "Clear");
   return h("div", { class: "graph-icon-field" }, show, pick, clear);
 }
+const SHAPE_OPTS = [["Shape: auto", ""], ["Circle", "circle"], ["Square", "square"], ["Diamond", "diamond"], ["Triangle", "triangle"], ["Ring", "ring"]];
+const shapeSelect = (value, onChange, label = "Shape") => {
+  const sel = h("select", { "aria-label": label, onChange: (e) => onChange(e.target.value) }, SHAPE_OPTS.map(([l, v]) => h("option", { value: v }, l)));
+  sel.value = SHAPE_OPTS.some(([, v]) => v === (value ?? "")) ? (value ?? "") : "";
+  return sel;
+};
 const sizeSelect = (value, onChange, label = "Size") => {
   const sel = h("select", { "aria-label": label, onChange: (e) => onChange(e.target.value) }, SIZES.map(([l, v]) => h("option", { value: v }, l)));
   sel.value = SIZES.some(([, v]) => v === String(value ?? "")) ? String(value ?? "") : "";
@@ -475,7 +481,8 @@ export function openAppearance(env, page, onSaved) {
     h("p", { class: "hint" }, "How this page looks in the graph. Anything left at default follows the repository's rules."),
     h("div", { class: "graph-field" }, h("span", { class: "graph-field-label" }, "Icon"), iconField(cur.icon, (v) => (cur.icon = v))),
     h("div", { class: "graph-field" }, h("span", { class: "graph-field-label" }, "Colour"), colorPicker(cur.color ?? "", (v) => (cur.color = v))),
-    h("label", { class: "graph-field" }, h("span", { class: "graph-field-label" }, "Size"), sizeSelect(cur.size, (v) => (cur.size = v ? Number(v) : null)))
+    h("label", { class: "graph-field" }, h("span", { class: "graph-field-label" }, "Size"), sizeSelect(cur.size, (v) => (cur.size = v ? Number(v) : null))),
+    h("label", { class: "graph-field" }, h("span", { class: "graph-field-label" }, "Shape"), shapeSelect(cur.shape, (v) => (cur.shape = v || null)))
   );
   openModal({
     title: "Graph appearance",
@@ -550,6 +557,7 @@ export function openGraphRules(env, repo, onSaved) {
           iconField(r.icon, (v) => (r.icon = v)),
           colorButton(r.color ?? "", (v) => (r.color = v), `Rule ${i + 1}: colour`),
           sizeSelect(r.size, (v) => (r.size = v ? Number(v) : null), `Rule ${i + 1}: size`),
+          shapeSelect(r.shape, (v) => (r.shape = v || null), `Rule ${i + 1}: shape`),
           h("span", { class: "graph-rule-acts" },
             h("button", { type: "button", class: "icon", title: "Move up", "aria-label": `Move rule ${i + 1} up`, disabled: i === 0, onClick: () => move(-1) }, ico("arrow-up")),
             h("button", { type: "button", class: "icon", title: "Move down", "aria-label": `Move rule ${i + 1} down`, disabled: i === rules.length - 1, onClick: () => move(1) }, ico("arrow-down")),

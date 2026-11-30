@@ -1,7 +1,7 @@
 // Node styling (pure, no DOM): explicit per-page settings beat rules, the first matching rule wins, and size defaults
 // to the repository's scaling mode: link count or title length (sqrt-scaled, clamped) or fixed.
 //
-// Rule: { when, icon?, color?, size? }
+// Rule: { when, icon?, color?, size?, shape? }
 //   when: one condition or an array of conditions (all must hold). A condition is
 //     { prop: "Status", op, value }                  a page property (props[name]; arrays = choice)
 //     { field: "type" | "repo" | "db" | "tag" | "links" | "title", op, value }
@@ -9,14 +9,20 @@
 //       case-insensitively; for arrays "is"/"contains" mean "any element", "isNot"/"notContains" mean "no element")
 //   icon: a Lucide name ("check" or "icon:check") or one short emoji/character
 //   color: a palette name (see COLORS), a hue number 0–360, or "#rgb"/"#rrggbb"
+//   shape: circle | ring | square | diamond | triangle (absent = circle)
 //   size: a multiplier of the fixed base radius (2 = 2×), clamped to 0.25–6; replaces the scaling mode
-// Explicit per page: page.graph = { icon?, color?, size? } (same formats); each field set overrides the rule's.
+// Explicit per page: page.graph = { icon?, color?, size?, shape? } (same formats); each field set overrides the rule's.
 
 /** Named node colours → OKLCH hue (the renderer picks lightness/chroma for the current light/dark theme). */
 export const COLORS = Object.freeze({
   red: 25, orange: 55, yellow: 90, lime: 125, green: 145, teal: 185, cyan: 210, blue: 250, indigo: 275,
   purple: 300, magenta: 325, pink: 345, grey: null, gray: null
 });
+
+/** Node shapes by name → renderer index (0 circle, 1 ring, 2 square, 3 diamond, 4 triangle). */
+export const SHAPES = Object.freeze({ circle: 0, ring: 1, square: 2, diamond: 3, triangle: 4 });
+/** Valid shape name (lowercase) or null (= default circle). */
+export const normShape = (v) => (typeof v === "string" && Object.hasOwn(SHAPES, v.trim().toLowerCase()) ? v.trim().toLowerCase() : null);
 
 export const SIZE = Object.freeze({ min: 4, max: 22, fixed: 6, perLink: 1.6, perLetter: 2.85 }); // 4 + 2.85*sqrt(40) ≈ 22
 
@@ -113,18 +119,18 @@ export function baseRadius(degree, sizeMode = "links", title = "") {
  * @param {object} node            page record (see model.js), optionally with node.graph explicit settings
  * @param {object[]} [rules]
  * @param {{ degree?: number, sizeMode?: "links"|"fixed"|"letters" }} [ctx]
- * @returns {{ icon: string|null, color: {hue?:number,hex?:string,grey?:boolean}|null, size: number, radius: number, rule: number }}
+ * @returns {{ icon: string|null, color: {hue?:number,hex?:string,grey?:boolean}|null, shape: string, size: number, radius: number, rule: number }}
  *   Radius precedence: the page's own size > the first matching rule's size > the scaling mode. A page or rule
  *   size REPLACES the scaling (radius = SIZE.fixed × size); with neither, radius = baseRadius(mode) and size = 1.
  *   rule = index of the matching rule or -1
  */
 export function resolveStyle(node, rules = [], ctx = {}) {
-  let icon = null, color = null, size = null, rule = -1;
+  let icon = null, color = null, size = null, shape = null, rule = -1;
   for (let i = 0; i < (rules?.length || 0); i++) {
     const r = rules[i];
     if (r && matches(node, r.when, ctx)) {
       rule = i;
-      icon = normIcon(r.icon); color = normColor(r.color); size = normSize(r.size);
+      icon = normIcon(r.icon); color = normColor(r.color); size = normSize(r.size); shape = normShape(r.shape);
       break;
     }
   }
@@ -133,18 +139,19 @@ export function resolveStyle(node, rules = [], ctx = {}) {
     icon = normIcon(ex.icon) ?? icon;
     color = normColor(ex.color) ?? color;
     size = normSize(ex.size) ?? size;
+    shape = normShape(ex.shape) ?? shape;
   }
   const radius = size == null ? baseRadius(ctx.degree, ctx.sizeMode, node?.title) : SIZE.fixed * size;
-  return { icon, color, size: size ?? 1, radius, rule };
+  return { icon, color, shape: shape ?? "circle", size: size ?? 1, radius, rule };
 }
 
 /** Styles every node of a built graph (see model.buildGraph). Returns arrays indexed by node number. */
 export function styleGraph(g, rules = [], { sizeMode = "links" } = {}) {
   const n = g.nodes.length;
-  const radius = new Float32Array(n), icon = new Array(n), color = new Array(n);
+  const radius = new Float32Array(n), icon = new Array(n), color = new Array(n), shape = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const s = resolveStyle(g.nodes[i], rules, { degree: g.degree[i], sizeMode });
-    radius[i] = s.radius; icon[i] = s.icon; color[i] = s.color;
+    radius[i] = s.radius; icon[i] = s.icon; color[i] = s.color; shape[i] = SHAPES[s.shape];
   }
-  return { radius, icon, color };
+  return { radius, icon, color, shape };
 }

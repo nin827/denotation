@@ -166,7 +166,8 @@ const parseHash = () => {
   const m = location.hash.match(/^#(page|row)-([A-Za-z0-9-]+)(?:~([\p{L}\p{N}_-]{1,64}))?$/u);
   if (m) return { kind: m[1], id: m[2], box: m[1] === "page" ? m[3] ?? null : null }; // `#page-<id>~<flow node id>` jumps to a flowchart box
   const g = location.hash.match(/^#graph(?:-([A-Za-z0-9-]+))?$/);
-  if (g) return { kind: "graph", id: g[1] ?? null };
+  // bare #graph = the current repository (when there is one); #graph-all = the whole workspace on purpose
+  if (g) return { kind: "graph", id: g[1] === "all" ? null : g[1] ?? activeRepoId() };
   return location.hash === "#trash" ? { kind: "trash" } : location.hash === "#archive" ? { kind: "archive" } : null;
 };
 const firstLive = () => pages.find((p) => p.type !== "sync" && !isHidden(pages, p) && !inTemplate(pages, p));
@@ -572,7 +573,7 @@ function drawSidebar() {
     },
     onOpenGraph: async (repoId = null) => {
       await persistence.flush();
-      goTo(repoId ? `#graph-${repoId}` : "#graph");
+      goTo(repoId ? `#graph-${repoId}` : "#graph-all");
     },
     onArchive: async (p) => {
       await persistence.flush();

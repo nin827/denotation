@@ -372,7 +372,7 @@ export function renderSidebar(el, props) {
     ] },
     { label: "Sort:", icon: ico("arrow-up-down"), hint: sort.length ? sort.map((s) => SORT_LABELS[s.key]).join(", ") : "Manual", items: sortItems() },
     { label: "Settings", icon: ico("settings-2"), onSelect: onSettings },
-    { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(null) },
+    { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(here?.id ?? null) },
     { label: "Archive", icon: ico("archive"), onSelect: onOpenArchive },
     { label: "Trash", icon: ico("trash"), onSelect: onOpenTrash },
     { separator: true },

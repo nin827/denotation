@@ -302,7 +302,8 @@ export function createRenderer(canvas, opts = {}) {
       ctx.stroke();
     }
     drawLinkOverlay();
-    // icons (only when big enough on screen)
+    // icons (only when big enough on screen): page background colour, or the node colour inside rings
+    const inkOn = (i) => (shapes && shapes[i] === 1 ? palette[colorIdx[i]] || theme.accent : theme.bg);
     if (opts.iconImage) {
       for (let j = 0; j < nv; j++) {
         const i = vis[j], ic = icons[i];
@@ -310,10 +311,10 @@ export function createRenderer(canvas, opts = {}) {
         ctx.globalAlpha = dim && !lit[i] ? 0.3 : 1;
         const r = radius[i], s = r * 1.15;
         if (ic.startsWith("icon:")) {
-          const img = opts.iconImage(ic.slice(5), theme.bg);
+          const img = opts.iconImage(ic.slice(5), inkOn(i));
           if (img) ctx.drawImage(img, xy[2 * i] - s / 2, xy[2 * i + 1] - s / 2, s, s);
         } else {
-          ctx.fillStyle = theme.bg;
+          ctx.fillStyle = inkOn(i);
           ctx.font = `${Math.round(r * 1.1 * k)}px ${theme.font}`;
           ctx.save();
           ctx.setTransform(dpr, 0, 0, dpr, dpr * (xy[2 * i] * k + tx), dpr * (xy[2 * i + 1] * k + ty));
