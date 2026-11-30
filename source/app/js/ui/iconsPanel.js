@@ -62,7 +62,7 @@ export async function readIconFile(file) {
 const GUIDE = [
   "One simple shape on a transparent background. The colour in the file is ignored: the icon takes the colour you choose, like the built-in icons.",
   `SVG: 24 × 24 viewBox recommended, strokes about 2 px (like Lucide), only paths and basic shapes (path, circle, ellipse, rect, line, polyline, polygon). Scripts, styles, text, images, gradients and links are removed. Keep each file under ${Math.round(MAX_SVG / 1024)} KB.`,
-  `PNG: the opaque parts become the icon (transparent parts stay empty). It is scaled down to ${PNG_SIDE} × ${PNG_SIDE} or smaller.`,
+  `PNG: square, ${PNG_SIDE} × ${PNG_SIDE} px recommended (larger files are scaled down to that). Draw it in solid black (any single colour works) on a transparent background, with no white or coloured fill behind the shape: the opaque parts become the icon and their colour is replaced by the one you choose. Avoid soft shadows and thin 1 px lines; they blur when scaled.`,
   `Names use lowercase letters, digits and hyphens. A repository can hold ${MAX_ICONS} icons (about ${Math.round(MAX_TOTAL / 1000)} KB in all). Renaming or deleting an icon leaves a placeholder where a page still uses the old name.`
 ];
 
@@ -106,7 +106,7 @@ export function openIconsPanel(env, repo) {
   const usage = h("div", { class: "hint" });
   const draw = () => {
     usage.textContent = `${icons.length} of ${MAX_ICONS} icons · ${(totalSize(icons) / 1024).toFixed(1)} of ${Math.round(MAX_TOTAL / 1024)} KB`;
-    grid.replaceChildren(...icons.length ? icons.map(card) : [h("p", { class: "hint" }, "No custom icons yet. Add an SVG or PNG file below.")]);
+    grid.replaceChildren(...icons.length ? icons.map(card) : [h("p", { class: "hint" }, "No custom icons yet. Add an SVG or PNG file above.")]);
   };
   const run = async (fn) => {
     say("");

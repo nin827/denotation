@@ -209,7 +209,7 @@ A repository can keep its own icons next to the Lucide set: right-click the repo
 How to make one that works well:
 - **Shape only.** The icon is used as a mask: only where it is opaque counts, and the colour comes from the picker. Draw it in one solid colour on a transparent background.
 - **SVG:** a square `viewBox` (for example `0 0 24 24`) with plain shapes (`path`, `circle`, `rect`, `line`, `polyline`, `polygon`, `ellipse`, `g`). Scripts, styles, links, images and outside references are removed. Stroke icons (like Lucide) work: keep `fill="none"` and a `stroke`.
-- **PNG:** square, with transparency; it is scaled down to 64×64.
+- **PNG:** square, **64×64 px** recommended (bigger ones are scaled down). Draw the shape in **solid black** (any single colour) on a **transparent** background, with no white box behind it; the colour in the file is replaced by the one you pick. Avoid soft shadows and 1 px lines, which blur when scaled.
 - **Limits:** 64 icons per repository, an SVG up to 8 KB after cleaning, and about 150 KB of icon data in total.
 - Renaming or deleting an icon does not update pages that use it: they show a dashed placeholder until you pick again.
 
