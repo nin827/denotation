@@ -155,7 +155,7 @@ test("convert a table to a real database: text columns, rows, key column as prim
   assert.equal(rows, 3);
   assert.equal(made.type, "database");
   assert.equal(made.parentId, r.id);
-  assert.deepEqual(made.columns.map((c) => [c.name, c.type]), [["Item", "text"], ["Price", "text"], ["Note", "text"]]);
+  assert.deepEqual(made.columns.map((c) => [c.name, c.type]), [["item", "text"], ["price", "text"], ["note", "text"]]);
   assert.equal(made.primaryKey, made.columns[1].id);
   const list = await ws.listRows(made.id);
   assert.deepEqual(list.map((x) => x.values[made.columns[0].id]), ["Apple", "Pear", "Fig"]);

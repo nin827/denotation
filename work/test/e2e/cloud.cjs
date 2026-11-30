@@ -12,7 +12,7 @@ const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8098;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const APP = `${ORIGIN}/source/app/`;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 
 // Storage now opens from a button in Settings (the workspace menu is already open when this runs)
 const openStorageDialog = async (page) => {

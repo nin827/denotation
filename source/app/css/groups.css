@@ -4,7 +4,8 @@
 .side-grp { cursor: pointer; gap: var(--sp-4); }
 .side-grp .twist { display: inline-flex; flex: none; font-size: 10px; padding: var(--sp-2) 3px; transition: transform .1s; }
 .side-grp .twist.open { transform: rotate(90deg); }
-.side-grp .twist .icon-svg { width: var(--ico-xs, 12px); height: var(--ico-xs, 12px); }
+.side-grp .twist { align-items: center; line-height: 1; }
+.side-grp .twist .icon-svg { display: block; vertical-align: middle; width: var(--ico-xs, 12px); height: var(--ico-xs, 12px); }   /* caret centred on the row text */
 .side-grp .side-count { flex: none; }
 .grp-empty { margin: 2px 0 6px; font-size: var(--fs-xs, 12px); }
 .mass-props .hint { margin: 0 0 var(--sp-8, 8px); }
@@ -15,3 +16,11 @@
 .mass-props .mp-summary { margin: var(--sp-8, 8px) 0 0; color: var(--text); font-size: var(--fs-md); overflow-wrap: anywhere; }
 @media (pointer: coarse) { .side-grp { min-height: 40px; } .modal .mass-props label.mp-radio { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .side-grp .twist { transition: none; } }
+.find-replace .fr-scope { border: 0; padding: 0; margin: 0 0 var(--sp-8, 8px); }
+.find-replace .fr-list { max-height: 40vh; overflow: auto; margin-top: var(--sp-8, 8px); }
+.find-replace .fr-page { margin: 0 0 var(--sp-8, 8px); overflow-wrap: anywhere; }
+.find-replace .fr-snip { font-size: var(--fs-sm, 13px); line-height: 1.4; }
+.find-replace mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; text-decoration: underline; border-radius: 2px; }
+.find-replace ins { background: color-mix(in srgb, var(--accent) 14%, transparent); text-decoration: underline dotted; border-radius: 2px; }
+.mass-props .mp-problem { margin: 0 0 var(--sp-8, 8px); min-height: 1em; }
+.mass-props .mp-icon { margin: 0 0 var(--sp-8, 8px); }

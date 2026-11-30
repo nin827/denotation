@@ -115,7 +115,7 @@ export function openDbOptions(kind, a, { onDone, redraw }) {
         const c = db.columns[0];
         rules.push({ col: c.id, op: opsFor(c)[0], value: "" });
         drawFilter();
-      } }, ico("plus"), " Add filter")
+      } }, ico("plus"), " Add Filter")
     );
   }
   function drawSort() {
@@ -157,7 +157,7 @@ export function openDbOptions(kind, a, { onDone, redraw }) {
         sorts.push({ col: c.id, dir: "asc" });
         redraw();
         drawSort();
-      } }, ico("plus"), " Add sort")
+      } }, ico("plus"), " Add Sort")
     );
   }
   function drawProps() {
@@ -238,19 +238,19 @@ export function openDbOptions(kind, a, { onDone, redraw }) {
     title: { filter: "Filter rows", sort: "Sort rows", props: "Properties", rowheight: "Row height" }[kind],
     content: box,
     actions: [
-      ...kind === "filter" ? [{ label: "Clear filters", run: () => {
+      ...kind === "filter" ? [{ label: "Clear Filters", run: () => {
         view.filter.rules = [];
         redraw();
         drawFilter();
         return false;
       } }] : [],
-      ...kind === "sort" ? [{ label: "Clear sorting", run: () => {
+      ...kind === "sort" ? [{ label: "Clear Sorting", run: () => {
         view.sorts = [];
         redraw();
         drawSort();
         return false;
       } }] : [],
-      ...kind === "props" && a.editColumnsJson ? [{ label: "Edit columns as JSON\u2026", run: () => {
+      ...kind === "props" && a.editColumnsJson ? [{ label: "Edit Columns as JSON\u2026", run: () => {
         setTimeout(() => a.editColumnsJson(), 0);
       } }] : [],
       { label: "Done", class: "primary" }

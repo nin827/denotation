@@ -11,7 +11,7 @@ const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8097;
 const APP = `http://127.0.0.1:${PORT}/source/app/index.html`;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 
 (async () => {
   await new Promise((r) => setTimeout(r, 800));

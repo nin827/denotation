@@ -98,7 +98,7 @@ export function recordPreviewBody(b, inst, a) {
         missing ? ico("info") : null,
         missing ? " " : null,
         msg,
-        locked ? null : h("button", { class: "rp-link", onClick: () => openSettings() }, missing ? "Choose another" : "Choose database…")
+        locked ? null : h("button", { class: "rp-link", onClick: () => openSettings() }, missing ? "Choose Another" : "Choose Database…")
       ));
       return;
     }
@@ -570,7 +570,7 @@ export function recordPreviewBody(b, inst, a) {
           state.naming = { kind: "save" };
           state.nameError = "";
           draw();
-        } }, ico("plus"), "Save as preset…")));
+        } }, ico("plus"), "Save as Preset…")));
       } else {
         const n = countPresetUsers(ctx.livePages().map((p) => p.blocks), res.preset.id);
         out.push(h(
@@ -579,14 +579,14 @@ export function recordPreviewBody(b, inst, a) {
           h("button", { "aria-pressed": state.editPreset ? "true" : "false", class: state.editPreset ? "on" : "", onClick: () => {
             state.editPreset = !state.editPreset;
             draw();
-          } }, ico(state.editPreset ? "check" : "pencil"), state.editPreset ? "Done editing" : "Edit preset"),
-          h("button", { onClick: () => applyDetach(data, res) }, ico("unlink"), "Detach (copy to this block)"),
+          } }, ico(state.editPreset ? "check" : "pencil"), state.editPreset ? "Done Editing" : "Edit Preset"),
+          h("button", { onClick: () => applyDetach(data, res) }, ico("unlink"), "Detach (Copy to This Block)"),
           h("button", { onClick: () => {
             state.naming = { kind: "rename", id: res.preset.id };
             state.nameError = "";
             draw();
           } }, "Rename…"),
-          h("button", { class: "danger", onClick: () => deletePreset(data, res) }, ico("trash"), "Delete preset")
+          h("button", { class: "danger", onClick: () => deletePreset(data, res) }, ico("trash"), "Delete Preset")
         ));
         if (state.editPreset) out.push(h("p", { class: "rp-note strong" }, ico("info"), ` Changes apply to ${n} block${n === 1 ? "" : "s"} on pages, and to any other block using this preset.`));
       }

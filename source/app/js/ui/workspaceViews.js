@@ -22,30 +22,30 @@ export async function renderTrash(root, env) {
         await ws.restorePage(p.id);
         await env.refresh();
         await draw();
-        toast("Restored");
+        toast("Page restored.");
       } }, "Restore"),
       h("button", {
         class: "danger",
         onClick: async () => {
-          if (!await confirmDialog(`Permanently delete "${p.title || "Untitled"}"?`, { title: "Delete forever", confirmLabel: "Delete forever" })) return;
+          if (!await confirmDialog(`Permanently delete "${p.title || "Untitled"}"? This can't be undone.`, { title: "Delete forever", confirmLabel: "Delete Forever" })) return;
           await ws.deletePage(p.id);
           await env.refresh();
           await draw();
         }
-      }, "Delete forever")
+      }, "Delete Forever")
     )) : [h("p", { class: "empty" }, "The trash is empty.")]);
     empty.disabled = !items.length;
   }
   const empty = h("button", {
     class: "danger",
     onClick: async () => {
-      if (!await confirmDialog("Permanently delete everything in the trash?", { title: "Empty trash", confirmLabel: "Empty trash" })) return;
+      if (!await confirmDialog("Permanently delete everything in the trash? This can't be undone.", { title: "Empty trash", confirmLabel: "Empty Trash" })) return;
       const n = await ws.emptyTrash();
       await env.refresh();
       await draw();
-      toast(`Deleted ${n} page${n === 1 ? "" : "s"}`);
+      toast(`Deleted ${n} page${n === 1 ? "" : "s"}.`);
     }
-  }, "Empty trash");
+  }, "Empty Trash");
   root.replaceChildren(
     h("h1", { class: "view-title" }, ico("trash"), " Trash"),
     h("p", { class: "hint" }, "Pages here are hidden everywhere else. Restore them, or delete them forever."),
@@ -74,7 +74,7 @@ export async function renderArchive(root, env) {
         const r = await ws.unarchivePage(p.id);
         await env.refresh();
         await draw();
-        toast(r?.row ? "Restored into its row" : "Restored");
+        toast(r?.row ? "Restored into its row." : "Page restored.");
       } }, "Restore"),
       h("button", {
         class: "danger arch-trash",
@@ -82,7 +82,7 @@ export async function renderArchive(root, env) {
           await ws.archiveToTrash(p.id);
           await env.refresh();
           await draw();
-          toast(`"${p.title || "Untitled"}" moved to trash`);
+          toast(`"${p.title || "Untitled"}" moved to trash.`);
         }
       }, "Move to trash")
     )) : [h("p", { class: "empty" }, "The archive is empty.")]);
@@ -159,8 +159,8 @@ export function renderRepoBody(root, env, repo, { onCreate, layout = "cards" }) 
     h(
       "div",
       { class: "repo-actions" },
-      h("button", { class: "act-new-page", onClick: () => onCreate("doc", repo.id) }, ico("plus"), " New page"),
-      h("button", { class: "act-new-db", onClick: () => onCreate("database", repo.id) }, ico("database"), " New database"),
+      h("button", { class: "act-new-page", onClick: () => onCreate("doc", repo.id) }, ico("plus"), " New Page"),
+      h("button", { class: "act-new-db", onClick: () => onCreate("database", repo.id) }, ico("database"), " New Database"),
       h("button", { class: "act-new-more", onClick: (e) => openMenu(e.currentTarget, newItems({ pages: pages.filter((p) => !isHidden(pages, p)), parentId: repo.id, onCreate, onImportCsv: env.importCsv }), { width: 230 }) }, ico("layers"), " More\u2026")
     ),
     !kids.length ? h("p", { class: "empty" }, "This repository is empty. Add a page or a database.")

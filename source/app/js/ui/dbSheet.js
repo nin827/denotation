@@ -241,7 +241,7 @@ export function renderSheet(a) {
     }));
     a.commitRows(touched);
     a.redraw();
-    if (bad) toast(`${bad} value${bad > 1 ? "s" : ""} skipped (invalid for the column type).`, "error");
+    if (bad) toast(`${bad} value${bad > 1 ? "s" : ""} skipped. ${bad > 1 ? "They" : "It"} didn't fit the column type. Fix ${bad > 1 ? "them" : "it"} and paste again.`, "error");
   }
   const onKey = (e) => {
     if (!R || !C) return;
@@ -416,8 +416,8 @@ export function renderSheet(a) {
       await a.addRow();
       sel.set(a.db.id, { a: { r: R, c: 0 }, f: { r: R, c: 0 } });
       a.redraw();
-    } }, ico("plus"), " New row"),
-    h("div", { class: "hint sheet-hint" }, "Arrows move, Shift extends, Enter or typing edits, Ctrl+C / V copy and paste from Excel or Sheets.")
+    } }, ico("plus"), " New Row"),
+    h("div", { class: "hint sheet-hint" }, "Arrow keys move, Shift extends, Enter or typing edits. Ctrl/Cmd+C and Ctrl/Cmd+V copy and paste, including from Excel or Sheets.")
   );
   paintClasses();
   return root;

@@ -87,10 +87,16 @@ export function propValues(props) {
   const out = {};
   const set = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }); // "__proto__" stays data
   let tags = null;
-  for (const p of Array.isArray(props) ? props : []) {
-    if (!p || typeof p.name !== "string") continue;
+  const list = (Array.isArray(props) ? props : []).filter((p) => p && typeof p.name === "string");
+  for (const p of list) {
     set(out, p.name, p.value);
     if (!tags && /^tags?$/i.test(p.name) && Array.isArray(p.value)) tags = p.value.map(safeStr);
+  }
+  // labels too (a rule written with a property's old free-text name, which became its label), never over a name
+  for (const p of list) {
+    const label = typeof p.label === "string" ? p.label.trim() : "";
+    if (label && !Object.hasOwn(out, label)) set(out, label, p.value);
+    if (!tags && label && /^tags?$/i.test(label) && Array.isArray(p.value)) tags = p.value.map(safeStr);
   }
   return { props: out, tags };
 }

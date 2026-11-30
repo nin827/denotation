@@ -102,7 +102,7 @@ function openGroupDialog(a, { group = null, preselect = [], parentId = null } = 
       h("p", { class: "hint" }, parent ? "Pick columns of the parent group." : "Grouped columns sit side by side under the label."),
       pool.length ? h("div", { class: "opt-list grp-pick", role: "group", "aria-label": "Columns" }, boxes) : h("p", { class: "hint" }, "The parent group has no columns of its own to move into a subgroup.")
     ),
-    actions: [{ label: "Cancel" }, { label: group ? "Save" : "Create group", class: "primary", run: async () => {
+    actions: [{ label: "Cancel" }, { label: group ? "Save" : "Create Group", class: "primary", run: async () => {
       const picked = boxes.map((b) => b.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
       const ordered = allCols(a).map((c) => c.id).filter((id) => picked.includes(id));
       if (group) {
@@ -142,7 +142,7 @@ export function openColumnsJson({ columns, groups, onSave }) {
     content: h(
       "div",
       { class: "cols-json-box" },
-      h("p", { class: "hint" }, "Each column: id (keep it so values survive), name (letters, digits and _, not starting with a digit, unique: formulas use it), label (optional, what headers show), type, and config, typeText (json columns) or display. Groups: id, label, colIds, parentId (two levels at most)."),
+      h("p", { class: "hint" }, "Columns use id (keep it so values survive), name (unique; formulas use it), label, type, and config, typeText or display. Groups use id, label, colIds and parentId (two levels at most)."),
       codeBox,
       h("div", { class: "je-tools" }, h("button", { type: "button", title: "Pretty-print the JSON", onClick: () => {
         if (!codeBox.format()) status.replaceChildren(h("span", { class: "je-flag" }, ico("triangle-exclamation-point"), " Fix the JSON first, then format it."));

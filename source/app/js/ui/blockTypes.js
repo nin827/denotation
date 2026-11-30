@@ -76,7 +76,7 @@ function bookmarkBody(b, inst, a) {
   const url = h("input", { type: "url", placeholder: "https://\u2026", value: b.url, readonly: locked });
   const title = h("input", { type: "text", placeholder: "Title (optional)", value: b.title, readonly: locked });
   const commit = () => {
-    if (!/^https?:\/\//i.test(url.value.trim())) return toast("Enter an http(s) URL.", "error");
+    if (!/^https?:\/\//i.test(url.value.trim())) return toast("Enter a URL starting with http:// or https://.", "error");
     b.url = url.value.trim();
     b.title = title.value.trim();
     a.save();
@@ -118,7 +118,7 @@ function syncedBody(b, inst) {
   const { ctx } = inst;
   const inner = h("div", { class: "synced-body" }, h("div", { class: "hint" }, "Loading\u2026"));
   ctx.getSync(b.ref).then((rec) => {
-    if (!rec) return inner.replaceChildren(h("div", { class: "img-fail" }, "The original content of this synced block is missing. Unsync it from the \u2261 menu."));
+    if (!rec) return inner.replaceChildren(h("div", { class: "img-fail" }, "The original content of this synced block is missing. Use Make independent copy in the \u2261 menu."));
     let ed;
     const ctx2 = {
       ...ctx,

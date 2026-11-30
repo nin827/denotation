@@ -6,6 +6,7 @@
 // a row's database) is in (repo.groups[].autoCallouts, all groups in group order; see groups.js). Generated at render time, never stored as blocks. Pure.
 import { newId } from "./ids.js";
 import { isColumnName, toColumnName } from "./columnNames.js";
+import { isPropName, toPropName } from "./propNames.js";
 
 export const OPS = [
   { id: "is", label: "is", needsValue: true },
@@ -41,16 +42,23 @@ export function cleanRules(list) {
 export const newRule = (prop = "", op = "is", value = "", preset = "info", text = "") => cleanRules([{ id: newId(), when: { prop, op, value }, preset, text }])[0];
 
 /**
- * A property map for rule checks: Map(lower-case name -> { type, value, text }).
+ * A property map for rule checks: Map(lower-case name -> { type, value, text }), then each property's label (lower-case)
+ * where no name already uses it, so a rule written with a property's old free-text name still finds it.
  * Pass page properties (`page.props`) and/or a title.
  */
 export function propMap(props = [], { title = null, titleOf = null } = {}) {
   const m = new Map();
   if (title !== null) m.set("title", { type: "text", value: title, text: String(title) });
+  const labels = [];
   for (const p of props ?? []) {
-    const text = p.type === "multi" ? (p.value ?? []).join(", ") : p.type === "page" ? (titleOf?.(p.value) ?? p.value ?? "") : p.value == null ? "" : String(p.value);
-    m.set(String(p.name).toLowerCase(), { type: p.type, value: p.value, text });
+    if (!p || typeof p !== "object") continue;
+    const text = p.type === "multi" ? (Array.isArray(p.value) ? p.value : []).join(", ") : p.type === "page" ? (titleOf?.(p.value) ?? p.value ?? "") : p.value == null ? "" : String(p.value);
+    const entry = { type: p.type, value: p.value, text };
+    m.set(String(p.name).toLowerCase(), entry);
+    const label = typeof p.label === "string" ? p.label.trim().toLowerCase() : "";
+    if (label) labels.push([label, entry]);
   }
+  for (const [label, entry] of labels) if (!m.has(label)) m.set(label, entry);
   return m;
 }
 /** A property map for a database row: columns by name and by label; `textOf(col, v)` gives the text of composite values. */
@@ -84,7 +92,9 @@ export function ruleMatches(rule, props, { today = Date.now() } = {}) {
   const w = rule?.when;
   if (!w || !w.prop) return false;
   // a rule written before column names were converted ("Unit price") still finds the column (unit_price)
-  const e = props.get(norm(w.prop)) ?? (isColumnName(String(w.prop).trim()) ? undefined : props.get(toColumnName(w.prop)));
+  // (a property: by its label, see propMap, or its converted name)
+  const raw = String(w.prop).trim();
+  const e = props.get(norm(w.prop)) ?? (isColumnName(raw) ? undefined : props.get(toColumnName(w.prop))) ?? (isPropName(raw) ? undefined : props.get(toPropName(w.prop)));
   switch (w.op) {
     case "empty":
       return isEmptyVal(e);

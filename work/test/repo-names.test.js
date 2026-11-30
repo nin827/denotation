@@ -74,7 +74,7 @@ test("migration: missing, invalid and duplicate names get one; valid names kept;
   const before = structuredClone(pages);
   assert.equal(repoNamesPending(pages), true);
   const plan = planRepoNames(pages);
-  assert.deepEqual(Object.fromEntries(plan), { bad: "work_stuff", dup: "other", none: "repository", new: "notes_2" });
+  assert.deepEqual(Object.fromEntries(plan), { bad: "work_stuff", dup: "notes_2", none: "repository", new: "notes_3" });
   const changed = migrateRepoNames(pages);
   assert.deepEqual(changed.map((p) => p.id).sort(), ["bad", "dup", "new", "none"]);
   assert.deepEqual(pages, before, "input not changed");

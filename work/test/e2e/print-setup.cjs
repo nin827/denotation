@@ -7,7 +7,7 @@ const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
 const SHOTS = process.env.SHOTS || "/tmp/claude-0/s";
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
 
 (async () => {
@@ -111,7 +111,7 @@ const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
   // 6. Print Mode prints with the repository's page size and paper colour
   await page.locator(".act-more").click();
   await page.locator(".menu-item", { hasText: "Show:" }).hover();
-  await page.locator(".menu-item", { hasText: "Print Mode" }).click();
+  await page.locator(".menu-item", { hasText: "Print mode" }).click();
   await page.waitForFunction(() => document.documentElement.dataset.print === "1");
   const sheets = await page.evaluate(() => [...document.adoptedStyleSheets].map((s) => [...s.cssRules].map((r) => r.cssText).join(" ")).join(" "));
   check(/size: letter landscape/i.test(sheets) && /#fff8e1/.test(sheets), `print mode sheet: ${sheets.slice(0, 120)}`);

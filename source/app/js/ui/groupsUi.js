@@ -4,6 +4,7 @@ import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { confirmDialog, toast } from "./dialogs.js";
 import { openMassProps } from "./massProps.js";
+import { openFindReplace } from "./findReplace.js";
 import { openRulesEditor } from "./autoCalloutsUi.js";
 import { editRules } from "./dbPageMenu.js";
 import { repoGroups, members, folderMembers, isMember, canGroup, colorNames, colorLabel, colorHue } from "../groups.js";
@@ -39,7 +40,7 @@ export function newGroupDialog(env, repoId, { addPageId = null } = {}) {
     const g = await env.ws.addGroup(repoId, name);
     if (addPageId) await env.ws.setPageGroup(addPageId, g.id, true);
     await refresh(env);
-    toast(`Group "${g.name}" created`);
+    toast(`Group "${g.name}" created.`);
   } });
 }
 export function renameGroupDialog(env, repoId, group) {
@@ -51,18 +52,19 @@ export function renameGroupDialog(env, repoId, group) {
 }
 async function deleteGroupDialog(env, repoId, group) {
   const n = members(env.pages(), repoById(env, repoId), group.id).length;
-  if (!await confirmDialog(`Delete the group "${group.name}"? The ${n} page${n === 1 ? "" : "s"} in it stay; only the group goes (its automatic callout rules too).`, { title: "Delete group", confirmLabel: "Delete group" })) return;
+  if (!await confirmDialog(`Delete the group "${group.name}"? The ${n} page${n === 1 ? "" : "s"} in it stay; only the group goes (its automatic callout rules too).`, { title: "Delete group", confirmLabel: "Delete Group" })) return;
   await env.persistence?.flush?.();
   await env.ws.removeGroup(repoId, group.id);
   await refresh(env);
-  toast(`Group "${group.name}" deleted`);
+  toast(`Group "${group.name}" deleted.`);
 }
 
 /** Property names found on `pages`, plus "Title", for the rule editor's suggestions. */
 const ruleNames = (env, repo, list) => {
-  const names = propChoices(list, repo).map((c) => c.name);
-  for (const db of list) if (db.type === "database") for (const c of (db.sourceId ? env.pages().find((x) => x.id === db.sourceId)?.columns : db.columns) ?? []) names.push(c.name);
-  return [...new Set([...names, "Title"])];
+  const names = propChoices(list, repo).map((c) => ({ name: c.name, label: c.label ?? "" }));
+  for (const db of list) if (db.type === "database") for (const c of (db.sourceId ? env.pages().find((x) => x.id === db.sourceId)?.columns : db.columns) ?? []) names.push({ name: c.name, label: c.label ?? "" });
+  const seen = new Set();
+  return [...names, { name: "title", label: "Title" }].filter((n) => n.name && !seen.has(n.name.toLowerCase()) && seen.add(n.name.toLowerCase()));
 };
 export function editGroupRules(env, repoId, group) {
   const repo = repoById(env, repoId);
@@ -75,7 +77,7 @@ export function editGroupRules(env, repoId, group) {
       await env.persistence?.flush?.();
       await env.ws.saveGroupRules(repoId, group.id, rules);
       await refresh(env);
-      toast(rules.length ? `${rules.length} automatic callout rule${rules.length === 1 ? "" : "s"} saved for "${group.name}"` : "Automatic callouts removed");
+      toast(rules.length ? `${rules.length} automatic callout rule${rules.length === 1 ? "" : "s"} saved for "${group.name}".` : "Automatic callouts removed.");
     }
   });
 }
@@ -83,12 +85,20 @@ export function setGroupProperty(env, repoId, group) {
   const repo = repoById(env, repoId);
   const list = members(env.pages(), repo, group.id);
   if (!list.length) return toast(`"${group.name}" has no pages yet. Add pages from their menu (Groups).`);
-  openMassProps(env, { pages: list, repo, title: `Set property: ${group.name}` });
+  openMassProps(env, { pages: list, repo, title: `Modify properties: ${group.name}` });
+}
+export function findReplaceGroup(env, repoId, group) {
+  const list = members(env.pages(), repoById(env, repoId), group.id);
+  if (!list.length) return toast(`"${group.name}" has no pages yet. Add pages from their menu (Groups).`);
+  openFindReplace(env, { pages: list, title: `Find and replace: ${group.name}` });
 }
 export function setFolderProperty(env, page) {
   const all = env.pages();
   const repo = repoOfPage(all, page);
-  openMassProps(env, { pages: folderMembers(all, page.id), repo, title: `Set property: ${page.title || "Untitled"} and sub-pages` });
+  openMassProps(env, { pages: folderMembers(all, page.id), repo, title: `Modify properties: ${page.title || "Untitled"} and sub-pages` });
+}
+export function findReplaceFolder(env, page) {
+  openFindReplace(env, { pages: folderMembers(env.pages(), page.id), title: `Find and replace: ${page.title || "Untitled"} and sub-pages` });
 }
 function repoOfPage(all, page) {
   const byId = new Map(all.map((p) => [p.id, p]));
@@ -112,7 +122,8 @@ export function groupMenuItems(env, repoId, group) {
       } }))
     ] },
     { separator: true },
-    { label: "Set property…", icon: ico("list-plus"), onSelect: () => setGroupProperty(env, repoId, group) },
+    { label: "Modify properties…", icon: ico("list-plus"), onSelect: () => setGroupProperty(env, repoId, group) },
+    { label: "Find and replace…", icon: ico("search"), onSelect: () => findReplaceGroup(env, repoId, group) },
     { label: "Automatic callouts…", icon: ico("wand-sparkles"), hint: n ? `${n} rule${n === 1 ? "" : "s"}` : null, onSelect: () => editGroupRules(env, repoId, group) },
     { separator: true },
     { label: "Delete group", icon: ico("trash"), danger: true, onSelect: () => deleteGroupDialog(env, repoId, group) }
@@ -140,7 +151,8 @@ export function folderItem(env, page, all) {
   const list = folderMembers(all, page.id);
   if (list.length < 2 || page.type === "repo") return null;
   return { label: "Folder:", icon: ico("folder"), hint: `${list.length} pages`, items: [
-    { label: "Set property…", icon: ico("list-plus"), onSelect: () => setFolderProperty(env, page) },
+    { label: "Modify properties…", icon: ico("list-plus"), onSelect: () => setFolderProperty(env, page) },
+    { label: "Find and replace…", icon: ico("search"), onSelect: () => findReplaceFolder(env, page) },
     { label: "Automatic callouts…", icon: ico("wand-sparkles"), hint: page.autoCallouts?.length ? `${page.autoCallouts.length} rule${page.autoCallouts.length === 1 ? "" : "s"}` : null, onSelect: async () => {
       editRules(env, await env.ws.getPage(page.id) ?? page);
     } }

@@ -31,7 +31,7 @@ export function jsonTypeSection({ draft, column, ws, dbId, getRepo, examples = [
   let source = draft.typeRef ? `t:${draft.typeRef}` : "own";
   // the own text: from the column's tree, or the legacy / typed text
   let ownText = draft.typeRef ? typeText(origTypes, draft.typeRef) : startView?.mode === "tree" ? startView.text : String(draft.typeText ?? "");
-  const saveAs = h("input", { type: "text", maxlength: "60", placeholder: "Optional: a name, to reuse this type in other columns", "aria-label": "Save as library type named" });
+  const saveAs = h("input", { type: "text", maxlength: "60", placeholder: "Name, to reuse this type in other columns (optional)", "aria-label": "Library type name" });
   const status = h("p", { class: "hint type-status", role: "status" });
   const area = h("textarea", {
     class: "formula-input type-input", rows: 3, spellcheck: false, placeholder: "e.g. Dictionary{name: String, level: int(1..99)}", "aria-label": "Type"
@@ -105,7 +105,8 @@ export function jsonTypeSection({ draft, column, ws, dbId, getRepo, examples = [
       "details",
       { class: "formula-help" },
       h("summary", {}, "Type text"),
-      h("p", { class: "hint" }, "String, bool, int, float; ranges int(0..10), float(..1.5); choices (\"a\", \"b\"); several choices Array[(\"a\", \"b\")]; lists Array[T]; fixed fields Dictionary{key: T, …} (nest freely); any object Dictionary; a map Dictionary[T]; alternatives A | B; a shared type of this repository @Name. Values are stored by internal ids, so renaming a key (you are asked) or reordering never loses data. Values that do not match are kept and flagged.")
+      h("p", { class: "hint" }, "Types: String, bool, int, float, Array[T], Dictionary{key: T}, Dictionary[T], A | B or a shared type @Name."),
+      h("p", { class: "hint" }, "Ranges and choices: int(0..10), (\"a\", \"b\"). Renaming a key asks first; values that do not match are kept and flagged.")
     )
   ];
 

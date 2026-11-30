@@ -63,7 +63,7 @@ export function createLockScreen({ onLocking, onUnlocked, onForgot, onLock, onAc
       h("label", { class: "lock-entry", for: "lock-input" }, dots, input),
       msg,
       pad,
-      h("button", { type: "button", class: "lock-forgot", onClick: () => onForgot?.() }, "Forgot PIN? Reset this browser")
+      h("button", { type: "button", class: "lock-forgot", onClick: () => onForgot?.() }, "Forgot PIN? Reset This Browser…")
     );
     const el = h("div", { id: "lock", role: "dialog", "aria-modal": "true", "aria-labelledby": "lock-title" }, card);
 

@@ -1201,6 +1201,8 @@ function makeRefs({ columns, rows, db = null, databases = null, titles = relatio
   };
   const keyOf = (e) => (e.keyCols ??= primaryKeyColumns({ ...e.db, columns: e.columns }));
   const keyText = (e, r) => keyOf(e).map((c) => toStr(cellValue(titles, r, c)));
+  // the loose match is trimmed and ignores case like the key check (keyCheck.js), except for a part marked keyCase "sensitive"
+  const looseKey = (e, parts) => parts.map((x, i) => (keyOf(e)[i]?.keyCase === "sensitive" ? x.trim() : x.trim().toLowerCase())).join(KEY_SEP);
   const index = (e) => {
     if (e.idx) return e.idx;
     const ids = new Map();
@@ -1216,7 +1218,7 @@ function makeRefs({ columns, rows, db = null, databases = null, titles = relatio
       if (!keyOf(e).length) continue;
       const parts = keyText(e, r);
       add(exact, parts.join(KEY_SEP), r);
-      add(loose, parts.map((x) => x.trim().toLowerCase()).join(KEY_SEP), r);
+      add(loose, looseKey(e, parts), r);
     }
     return (e.idx = { ids, exact, loose });
   };
@@ -1229,7 +1231,7 @@ function makeRefs({ columns, rows, db = null, databases = null, titles = relatio
     const parts = kc.length > 1 ? splitKey(seg.v) : [seg.v];
     if (parts.length !== kc.length) throw err("#REF!", `the primary key of ${e.db.name || e.db.title || "this database"} has ${kc.length} parts: [${kc.map(() => "value").join("|")}]`);
     let hits = ix.exact.get(parts.join(KEY_SEP));
-    if (!hits) hits = ix.loose.get(parts.map((x) => x.trim().toLowerCase()).join(KEY_SEP));
+    if (!hits) hits = ix.loose.get(looseKey(e, parts));
     if (!hits?.length) throw err("#N/A", "Row not found");
     if (hits.length > 1) throw err("#REF!", `Row key matches ${hits.length} rows (use the row id)`);
     return hits[0];
@@ -1728,6 +1730,37 @@ export function renameDatabaseRefs(expr, oldName, newName, title = null) {
   const want = norm(oldName);
   const hasDb = (kind, segs) => (kind === "column" ? segs.length === 2 : segs.length >= 2) && norm(segs[0].v) === want && (!segs[0].br || norm(title ?? "") !== want);
   return rewritePaths(expr, (kind, segs) => (hasDb(kind, segs) ? mapSeg(segs, 0, newName) : null), (t) => t, (db) => [norm(db) === want && norm(title ?? "") !== want ? newName : null, null]);
+}
+/**
+ * A formula with the database and column parts of #column / #row references and the strings of VALUE("db", key, "col")
+ * changed by a name migration, each part resolved against the OLD names (so an exact match wins over one ignoring case).
+ * `own` = the formula's database page; `resolveDb(seg)` -> the database page a database part names ({ v, br }), or null;
+ * `dbTo(page, seg)` -> the new text for that part, or null to keep it; `colTo(page, text)` -> the new name of the column
+ * of `page` that `text` names, or null. [x], #self.x, PROP and LOOKUP are columnNames.rewriteFormulaRefs' job.
+ */
+export function followNamePaths(expr, { own = null, resolveDb = () => null, dbTo = () => null, colTo = () => null } = {}) {
+  const changedTo = (v, old) => (v != null && v !== old ? v : null);
+  return rewritePaths(expr, (kind, segs) => {
+    let next = null;
+    const set = (k, v) => {
+      if (changedTo(v, segs[k].v) != null) next = mapSeg(next ?? segs, k, v);
+    };
+    if (kind === "column" && segs.length === 1) {
+      if (own) set(0, colTo(own, segs[0].v));
+      return next;
+    }
+    if (segs.length < 2) return null;
+    const db = resolveDb(segs[0]);
+    if (!db) return null;
+    set(0, dbTo(db, segs[0]));
+    const k = kind === "column" ? 1 : segs.length === 3 ? 2 : -1;
+    if (k > 0) set(k, colTo(db, segs[k].v));
+    return next;
+  }, (t) => t, (dbText, colText) => {
+    const seg = { v: dbText, br: true };
+    const db = resolveDb(seg);
+    return db ? [changedTo(dbTo(db, seg), dbText), changedTo(colTo(db, colText), colText)] : [null, null];
+  });
 }
 
 // ---------- inline formulas ({{= expr}}): evaluated without a row ----------

@@ -35,7 +35,7 @@ export function imagePlaceholder(src, alt, onLoad, { inline = false } = {}) {
     type: "button",
     class: "rimg-load ichip-btn", // .ichip-btn: a text block doesn't enter edit mode on this click
     "aria-label": `Load image from ${host}${alt ? `: ${label}` : ""}`
-  }, ico("image-down"), h("span", {}, "Load image"));
+  }, ico("image-down"), h("span", {}, "Load Image"));
   const el = h(inline ? "span" : "div", { class: `rimg-ph${inline ? " inline" : ""}`, role: "group", "aria-label": `Image from ${host}, not loaded` },
     h("span", { class: "rimg-ico", "aria-hidden": "true" }, ico("image")),
     h("span", { class: "rimg-text" },

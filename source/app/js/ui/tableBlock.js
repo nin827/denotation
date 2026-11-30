@@ -94,7 +94,7 @@ export function tableBody(b, inst, a) {
       actions: [{ label: "Cancel" }, { label: "Apply", class: "primary", run: () => {
         const n = Math.min(max, Math.max(1, Math.round(Number(input.value) || 1)));
         const fewer = isRows ? n < b.cells.length : n < nCols();
-        if (fewer) toast(`Removed the last ${isRows ? "rows" : "columns"}.`, "info");
+        if (fewer) { const cut = (isRows ? b.cells.length : nCols()) - n; toast(`Removed ${cut} ${isRows ? (cut === 1 ? "row" : "rows") : (cut === 1 ? "column" : "columns")} from the end.`, "info"); };
         tableResize(b, isRows ? n : b.cells.length, isRows ? nCols() : n);
         a.save();
         a.redraw();
@@ -132,6 +132,7 @@ export function tableBody(b, inst, a) {
       { header: true, label: "Table" },
       { label: "Header row", icon: ico(headRow() ? "square-check" : "square"), hint: isSource ? "data source" : null, disabled: isSource, onSelect: () => toggle("headerRow") },
       { label: "Header column", icon: ico(b.headerCol ? "square-check" : "square"), onSelect: () => toggle("headerCol") },
+      { separator: true },
       { label: `Row ${r + 1}:`, icon: ico("rows-3"), items: [
         { label: "Add row above", icon: ico("arrow-up"), disabled: rows >= TABLE_LIMITS.maxRows, onSelect: applyEdit(() => tableInsertRow(b, r), r, c) },
         { label: "Add row below", icon: ico("arrow-down"), disabled: rows >= TABLE_LIMITS.maxRows, onSelect: applyEdit(() => tableInsertRow(b, r + 1), r + 1, c) },
@@ -146,15 +147,17 @@ export function tableBody(b, inst, a) {
         { label: "Column width\u2026", icon: ico("move-horizontal"), hint: b.colWidths?.[c] ?? "auto", onSelect: () => askWidth(c) },
         { label: "Reset column width", icon: ico("rotate-ccw"), disabled: !b.colWidths?.[c], onSelect: () => setCol(c, null) }
       ] },
-      { label: "Rows\u2026", icon: ico("rows-3"), hint: String(rows), onSelect: () => askCount("rows") },
-      { label: "Columns\u2026", icon: ico("columns-3"), hint: String(cols), onSelect: () => askCount("columns") },
-      sizesSet() ? { label: "Reset column widths and row heights", icon: ico("rotate-ccw"), onSelect: () => {
-        delete b.colWidths;
-        delete b.rowHeights;
-        a.save();
-        apply();
-      } } : null
-    ].filter(Boolean);
+      { label: "Table size:", icon: ico("ruler"), hint: `${rows} \u00d7 ${cols}`, items: [
+        { label: "Rows\u2026", icon: ico("rows-3"), hint: String(rows), onSelect: () => askCount("rows") },
+        { label: "Columns\u2026", icon: ico("columns-3"), hint: String(cols), onSelect: () => askCount("columns") },
+        { label: "Reset column widths and row heights", icon: ico("rotate-ccw"), disabled: !sizesSet(), onSelect: () => {
+          delete b.colWidths;
+          delete b.rowHeights;
+          a.save();
+          apply();
+        } }
+      ] }
+    ];
   };
   setBlockMenu(b, (opts) => locked ? [] : menuItems(opts));
   const colGrip = (c) => {

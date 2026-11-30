@@ -8,7 +8,7 @@ async function copyText(text, done) {
     await navigator.clipboard.writeText(text);
     toast(done);
   } catch {
-    toast(`Could not copy automatically. The link is: ${text}`, "error");
+    toast(`Could not copy it. Copy it from here: ${text}`, "error");
   }
 }
 /** Context-menu items for one row (shared by every layout). `a` is the db view api. */

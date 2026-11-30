@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8095;
 if (PORT === 8080) throw new Error("port 8080 is the owner's data");
 const SHOT = process.argv[2] || "";
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const URL = `http://127.0.0.1:${PORT}/source/app/index.html`;
 const errs = [];
 const check = (ok, msg) => { if (!ok) errs.push(msg); };

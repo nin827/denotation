@@ -784,7 +784,7 @@ test("change folder: cancel and the same folder change nothing; another location
   await tokenStore(handles).delete(fresh);
   assert.equal(await handles.get(fresh), null);
   assert.equal(await snap(), before, "locations, handles, tokens and Drive exactly as before");
-  await assert.rejects(fs.changeLocation("loc-missing", prov(picked(B, "folder_b", "Work/folder_b"))), /Unknown storage location/);
+  await assert.rejects(fs.changeLocation("loc-missing", prov(picked(B, "folder_b", "Work/folder_b"))), /That storage location no longer exists/);
 });
 
 test("change folder: a drive.file location moving to full access on the same-named folder is a real change", async () => {

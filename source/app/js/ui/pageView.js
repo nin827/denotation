@@ -9,7 +9,7 @@ import { renderCell } from "./cellEditors.js";
 import { jsonEditor } from "./valueEditors.js";
 import { jsonView } from "../typeLibrary.js";
 import { orderColumns, sectionColumns } from "../columns.js";
-import { toast, confirmDialog } from "./dialogs.js";
+import { toast, confirmDialog, errorToast } from "./dialogs.js";
 import { openExportDialog } from "./exportUi.js";
 import { descBlock, colIcon } from "./colDesc.js";
 import { pickIcon } from "./rowIcon.js";
@@ -34,6 +34,10 @@ import { pageIdItem } from "./pageRefs.js";
 import { moveTargets } from "../moveTargets.js";
 import { databaseMenuItems, editRules, useTemplate } from "./dbPageMenu.js";
 import { refsChanged } from "./termsUi.js";
+import { openPageAiAccess } from "./aiAccess.js";
+import { openRepoSettings } from "./repoSettings.js";
+import { openRepoTypes } from "./repoTypes.js";
+import { openIconsPanel } from "./iconsPanel.js";
 
 const COVERS = {
   sunset: "linear-gradient(120deg,#f6d365,#fda085)",
@@ -72,7 +76,7 @@ export function makePersistence(ws, { win = null, afterFlush = null } = {}) {
     persist(c) {
       const e = pending.get(c.id);
       if (e) clearTimeout(e.t);
-      pending.set(c.id, { c, t: setTimeout(() => run(c.id).catch((err) => toast(err.message, "error")), 400) });
+      pending.set(c.id, { c, t: setTimeout(() => run(c.id).catch((err) => errorToast("Could not save the page.", err, "Check the storage settings and try again.")), 400) });
     },
     flush,
     dispose({ drop = false } = {}) {
@@ -266,7 +270,7 @@ export function renderHeader(env, target, opts = {}) {
       env.rerender();
     } }] : []
   ], { width: 220 });
-  const addCover = h("button", { class: "icon quick", onClick: (e) => chooseCover(e.currentTarget) }, ico("image-plus"), " Add cover");
+  const addCover = h("button", { class: "icon quick", onClick: (e) => chooseCover(e.currentTarget) }, ico("image-plus"), " Add Cover");
   const trail = crumbTrail(env, isRow ? opts.row.db : target, isRow ? { id: target.id, title: opts.titleValue, icon: target.icon, iconFile: target.iconFile } : null);
   const crumbs = h("nav", { class: "crumbs", "aria-label": "Breadcrumb" }, trail.flatMap((p, i) => {
     const last = i === trail.length - 1;
@@ -311,7 +315,7 @@ export function renderHeader(env, target, opts = {}) {
       await env.refresh();
       env.rerender();
     } }, "Restore"),
-    h("button", { class: "danger", onClick: () => deleteForever(env, target) }, "Delete forever")
+    h("button", { class: "danger", onClick: () => deleteForever(env, target) }, "Delete Forever")
   ) : archived ? archiveBanner(env, target) : !isRow && target.template ? templateBanner(env, target) : null;
   return h(
     "header",
@@ -319,14 +323,14 @@ export function renderHeader(env, target, opts = {}) {
     target.cover && COVERS[target.cover] ? h(
       "div",
       { class: "cover", style: `background:${COVERS[target.cover]}` },
-      locked ? null : h("button", { class: "cover-btn", onClick: (e) => chooseCover(e.currentTarget) }, "Change cover")
+      locked ? null : h("button", { class: "cover-btn", onClick: (e) => chooseCover(e.currentTarget) }, "Change Cover")
     ) : null,
     h("div", { class: "page-bar" }, crumbs, h("div", { class: "page-actions" }, fav, menuBtn)),
     banner,
     h("div", { class: "quick-row" }, !target.cover && !locked && !isRow ? addCover : null),
     h("div", { class: "title-row" }, iconBtn, titleInput),
     // a repository's name (its identifier; the title is its label), small and muted under the title
-    !isRow && target.type === "repo" && target.name ? h("div", { class: "repo-name-line hint", title: "Repository name (identifier). Rename… changes it" }, h("code", { class: "repo-name" }, target.name)) : null,
+    !isRow && target.type === "repo" && target.name ? h("div", { class: "repo-name-line hint", title: "Repository name. Use Rename… to change it" }, h("code", { class: "repo-name" }, target.name)) : null,
     !isRow && target.hidden && target.type !== "repo" ? hiddenBadge(env, target) : null,
     panel
   );
@@ -335,7 +339,7 @@ export function renderHeader(env, target, opts = {}) {
 async function setHiddenFlag(env, target, on) {
   await env.ws.setHidden(target.id, on);
   await env.refresh();
-  toast(on ? "Hidden from the sidebar. It still opens by link and search." : "Shown in the sidebar again");
+  toast(on ? "Hidden from the sidebar. It still opens by link and search." : "Shown in the sidebar again.");
   env.rerender();
 }
 /** The small "Hidden" badge (icon + text) next to the title of a page hidden from the sidebar, with a way to unhide. */
@@ -371,7 +375,7 @@ function archiveBanner(env, page) {
     h("button", { class: "danger arch-trash", onClick: async () => {
       await ws.archiveToTrash(page.id);
       await env.refresh();
-      toast(`"${page.title || "Untitled"}" moved to trash`);
+      toast(`"${page.title || "Untitled"}" moved to trash.`);
       env.leave([page.id]);
     } }, "Move to trash")
   );
@@ -380,10 +384,10 @@ async function restoreArchived(env, page) {
   const r = await env.ws.unarchivePage(page.id);
   await env.refresh();
   if (r?.row) {
-    toast("Restored into its row");
+    toast("Restored into its row.");
     return env.openRow(r.row.id);
   }
-  toast(`"${page.title || "Untitled"}" restored`);
+  toast(`"${page.title || "Untitled"}" restored.`);
   env.rerender();
 }
 function templateBanner(env, page) {
@@ -392,11 +396,11 @@ function templateBanner(env, page) {
     "div",
     { class: "banner banner-template" },
     h("span", {}, ico("layout-template"), db ? ` Row template for ${db.title || "Untitled"}.` : page.templateFor ? " Row template (its database is gone)." : " Template: listed under Templates, not in the page tree."),
-    !page.templateFor || db ? h("button", { class: "tpl-use", onClick: () => useTemplate(env, page) }, ico("plus"), db ? " New row from this template" : " New page from this template") : null
+    !page.templateFor || db ? h("button", { class: "tpl-use", onClick: () => useTemplate(env, page) }, ico("plus"), db ? " New Row From This Template" : " New Page From This Template") : null
   );
 }
 async function deleteForever(env, page) {
-  const ok = await confirmDialog(`Permanently delete "${page.title || "Untitled"}" and everything inside it? This can't be undone.`, { title: "Delete forever", confirmLabel: "Delete forever" });
+  const ok = await confirmDialog(`Permanently delete "${page.title || "Untitled"}" and everything inside it? This can't be undone.`, { title: "Delete forever", confirmLabel: "Delete Forever" });
   if (!ok) return;
   await env.ws.deletePage(page.id);
   await env.refresh();
@@ -409,7 +413,7 @@ export async function archiveWithConfirm(env, page) {
   await env.persistence.flush();
   await env.ws.archivePage(page.id);
   await env.refresh();
-  toast(`"${page.title || "Untitled"}" archived`, "info", { action: { label: "Undo", run: async () => {
+  toast(`"${page.title || "Untitled"}" archived.`, "info", { action: { label: "Undo", run: async () => {
     await env.ws.unarchivePage(page.id);
     await env.refresh();
     env.open(page.id);
@@ -436,30 +440,90 @@ function pageMenuItems(env, target, opts) {
     await (isRow ? ws.saveRow(target) : ws.savePage(target));
     env.rerender();
   };
-  const items = [{ label: target.icon || target.iconFile ? "Change icon" : "Add icon", icon: ico("shapes"), onSelect: () => pickIcon(env, ws, target, isRow, document.querySelector(".page-title")) }];
+  // Groups (separators between, none empty): icon / properties / rename; view; copy and move; export; Other: (rare or technical); trash.
+  const basics = [{ label: target.icon || target.iconFile ? "Change icon" : "Add icon", icon: ico("shapes"), onSelect: () => pickIcon(env, ws, target, isRow, document.querySelector(".page-title")) }];
+  const view = [];
+  const copyMove = [];
+  const exports = [];
+  const other = [];
   if (!isRow) {
-    if (target.type !== "sync") items.push(pageIdItem(env, target));
-    if (opts.addProperty) items.push({ label: "Add a property", icon: ico("list-plus"), onSelect: () => opts.addProperty() });
-    if (target.type === "doc" && !opts.locked) {
-      const n = target.autoCallouts?.length ?? 0;
-      items.push({ label: "Automatic callouts…", icon: ico("wand-sparkles"), hint: n ? `${n} rule${n === 1 ? "" : "s"}` : null, onSelect: () => editRules(env, target) });
+    if (opts.addProperty) basics.push({ label: "Add a property", icon: ico("list-plus"), onSelect: () => opts.addProperty() });
+    if (target.type === "repo") {
+      basics.push({ label: "Rename…", icon: ico("pencil"), hint: "label and name", onSelect: async () => {
+        await env.persistence.flush();
+        openRepoRename(env, target);
+      } });
+    }
+    view.push({ label: "Display:", icon: ico("monitor"), items: [
+      { label: "Full width", icon: ico("maximize-2"), checked: !!target.fullWidth, onSelect: () => pick("fullWidth") },
+      { label: "Small text", icon: ico("a-large-small"), checked: !!target.smallText, onSelect: () => pick("smallText") },
+      { label: "Lock page", icon: ico("lock"), checked: !!target.locked, onSelect: () => pick("locked") }
+    ] });
+    if (target.type !== "repo" && target.type !== "sync") {
+      const graphItems = [{ label: "Local graph", icon: ico("waypoints"), checked: localGraphOpen(), hint: localGraphOpen() ? "close" : null, onSelect: () => toggleLocalGraph(env, target.id) }];
+      if (!opts.locked) graphItems.push({ label: "Graph appearance…", icon: ico("palette"), hint: target.graph ? "custom" : null, onSelect: () => openAppearance(env, target) });
+      view.push({ label: "Graph:", icon: ico("waypoints"), items: graphItems });
+    }
+    if (target.type === "repo") {
+      const home = repoHomeOf(target);
+      const setHome = async (patch) => {
+        await env.persistence.flush();
+        setRepoHome(target, patch);
+        await ws.savePage(target);
+        env.rerender();
+      };
+      view.push({ label: "Contents:", icon: ico("layout-grid"), hint: home.contents === "hidden" ? "hidden" : `${home.contents}, ${home.position}`, items: [
+        ...[["cards", "Cards"], ["list", "List"], ["hidden", "Hidden"]].map(([k, label]) => ({ label, checked: home.contents === k, onSelect: () => setHome({ contents: k }) })),
+        { separator: true },
+        ...[["above", "Above the page text"], ["below", "Below the page text"]].map(([k, label]) => ({ label, checked: home.position === k, disabled: home.contents === "hidden", onSelect: () => setHome({ position: k }) }))
+      ] });
     }
     if (target.type === "database") {
       const dbItems = databaseMenuItems(env, target, { locked: opts.locked });
-      if (dbItems.length) items.push({ label: "Database:", icon: ico("database"), items: dbItems });
+      if (dbItems.length) view.push({ label: "Database:", icon: ico("database"), items: dbItems });
+    }
+    if (target.type !== "repo") copyMove.push({ label: "Duplicate", icon: ico("copy"), onSelect: async () => {
+      await env.persistence.flush();
+      const c = await duplicateWithProps(ws, env.pages(), target.id);
+      if (!c) return;
+      await env.refresh();
+      toast("Page duplicated.");
+      env.open(c.id);
+    } });
+    const homes = moveTargets(all, target);
+    if (homes.length) {
+      copyMove.push({
+        label: "Move to:",
+        icon: ico("corner-up-right"),
+        items: homes.map((p) => ({ label: p.title || "Untitled", icon: pageIcon(p), onSelect: async () => {
+          await ws.movePage(target.id, p.id);
+          await env.refresh();
+          env.rerender();
+        } }))
+      });
+    }
+  }
+  if (target.blocks || isRow || target.type === "database") {
+    exports.push({ label: "Export…", icon: ico("file-down"), hint: "PDF, Markdown, CSV", onSelect: () => exportDialog(env, target, { isRow, titleValue: opts.titleValue }) });
+  }
+  if (!isRow) {
+    if (target.type !== "sync") other.push(pageIdItem(env, target));
+    if (target.type === "doc" && !opts.locked) {
+      const n = target.autoCallouts?.length ?? 0;
+      other.push({ label: "Automatic callouts…", icon: ico("wand-sparkles"), hint: n ? `${n} rule${n === 1 ? "" : "s"}` : null, onSelect: () => editRules(env, target) });
     }
     if (target.type === "doc") {
-      items.push({ label: target.template ? "Template (on)" : "Template", icon: ico("layout-template"), hint: target.template ? "listed under Templates" : null, onSelect: async () => {
+      other.push({ label: target.template ? "Template (on)" : "Template", icon: ico("layout-template"), hint: target.template ? "listed under Templates" : null, onSelect: async () => {
         await env.persistence.flush();
         await ws.setTemplate(target.id, !target.template);
         await env.refresh();
-        toast(target.template ? "No longer a template" : "Marked as a template: it is listed under Templates in the sidebar.");
+        toast(target.template ? "No longer a template." : "Marked as a template. It is listed under Templates in the sidebar.");
         env.rerender();
       } });
       if (target.template) {
         const dbs = all.filter((p) => p.type === "database" && !p.sourceId && !isHidden(all, p)).slice(0, 40);
-        items.push({ label: "Template for:", icon: ico("table-properties"), hint: target.templateFor ? "rows" : "pages", items: [
-          { label: "New pages", icon: ico(target.templateFor ? "minus" : "check"), onSelect: async () => {
+        other.push({ label: "Template for:", icon: ico("table-properties"), hint: target.templateFor ? "rows" : "pages", items: [
+          { label: "Pages", icon: ico(target.templateFor ? "minus" : "check"), onSelect: async () => {
             await ws.setTemplate(target.id, true, { templateFor: null });
             await env.refresh();
             env.rerender();
@@ -472,76 +536,30 @@ function pageMenuItems(env, target, opts) {
         ] });
       }
     }
-    if (target.type !== "repo" && target.type !== "sync") {
-      const graphItems = [{ label: "Local graph", icon: ico("waypoints"), checked: localGraphOpen(), hint: localGraphOpen() ? "close" : null, onSelect: () => toggleLocalGraph(env, target.id) }];
-      if (!opts.locked) graphItems.push({ label: "Graph appearance…", icon: ico("palette"), hint: target.graph ? "custom" : null, onSelect: () => openAppearance(env, target) });
-      items.push({ label: "Graph:", icon: ico("waypoints"), items: graphItems });
-    }
-    if (target.type === "repo") {
-      const home = repoHomeOf(target);
-      const setHome = async (patch) => {
-        await env.persistence.flush();
-        setRepoHome(target, patch);
-        await ws.savePage(target);
-        env.rerender();
-      };
-      items.push(
-        { label: "Rename\u2026", icon: ico("pencil"), hint: "label and name", onSelect: async () => {
-          await env.persistence.flush();
-          openRepoRename(env, target);
-        } },
-        { label: "Contents:", icon: ico("layout-grid"), hint: home.contents === "hidden" ? "hidden" : `${home.contents}, ${home.position}`, items: [
-          ...[["cards", "Cards"], ["list", "List"], ["hidden", "Hidden"]].map(([k, label]) => ({ label, checked: home.contents === k, onSelect: () => setHome({ contents: k }) })),
-          { separator: true },
-          ...[["above", "Above the page text"], ["below", "Below the page text"]].map(([k, label]) => ({ label, checked: home.position === k, disabled: home.contents === "hidden", onSelect: () => setHome({ position: k }) }))
-        ] }
-      );
-    }
-    items.push({ label: "Display:", icon: ico("monitor"), items: [
-      { label: "Full width", icon: ico("maximize-2"), checked: !!target.fullWidth, onSelect: () => pick("fullWidth") },
-      { label: "Small text", icon: ico("a-large-small"), checked: !!target.smallText, onSelect: () => pick("smallText") },
-      { label: "Lock page", icon: ico("lock"), checked: !!target.locked, onSelect: () => pick("locked") }
-    ] });
-    if (target.type !== "repo") items.push(
-      { label: target.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(target.hidden ? "eye" : "eye-off"), hint: target.hidden ? "now hidden" : null, onSelect: () => setHiddenFlag(env, target, !target.hidden) },
-      { label: "Duplicate", icon: ico("copy"), onSelect: async () => {
-        await env.persistence.flush();
-        const c = await duplicateWithProps(ws, env.pages(), target.id);
-        if (!c) return;
-        await env.refresh();
-        toast("Page duplicated");
-        env.open(c.id);
-      } }
+    if (target.type !== "repo") other.push({ label: target.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(target.hidden ? "eye" : "eye-off"), hint: target.hidden ? "now hidden" : null, onSelect: () => setHiddenFlag(env, target, !target.hidden) });
+    if (target.type !== "repo" && target.type !== "sync") other.push({ label: "Archive", icon: ico("archive"), onSelect: async () => {
+      if (await archiveWithConfirm(env, target)) env.leave([target.id]);
+    } });
+    if (target.type === "repo") other.push(
+      { label: "Constants…", icon: ico("variable"), onSelect: () => openRepoSettings(env, target, "constants") },
+      { label: "Statuses…", icon: ico("circle-dot"), onSelect: () => openRepoSettings(env, target, "statuses") },
+      { label: "Terms…", icon: ico("book-a"), onSelect: () => openRepoSettings(env, target, "terms") },
+      { label: "Types…", icon: ico("braces"), onSelect: () => openRepoTypes(env, target) },
+      { label: "Icons…", icon: ico("shapes"), onSelect: () => openIconsPanel(env, target) }
     );
-    const homes = moveTargets(all, target);
-    if (homes.length) {
-      items.push({
-        label: "Move to:",
-        icon: ico("corner-up-right"),
-        items: homes.map((p) => ({ label: p.title || "Untitled", icon: pageIcon(p), onSelect: async () => {
-          await ws.movePage(target.id, p.id);
-          await env.refresh();
-          env.rerender();
-        } }))
-      });
-    }
+    other.push({ label: "AI access…", icon: ico("bot"), onSelect: () => openPageAiAccess(env, target) });
   }
-  if (target.blocks || isRow || target.type === "database") {
-    items.push({ label: "Export\u2026", icon: ico("file-down"), hint: "PDF, Markdown, CSV", onSelect: () => exportDialog(env, target, { isRow, titleValue: opts.titleValue }) });
-  }
-  if (!isRow && target.type !== "repo" && target.type !== "sync") items.push({ label: "Archive", icon: ico("archive"), onSelect: async () => {
-    if (await archiveWithConfirm(env, target)) env.leave([target.id]);
-  } });
-  items.push(isRow ? { label: "Delete row", icon: ico("trash"), danger: true, onSelect: async () => {
-    if (!await confirmDialog("Delete this row permanently?", { title: "Delete row" })) return;
+  const trash = [isRow ? { label: "Delete row", icon: ico("trash"), danger: true, onSelect: async () => {
+    if (!await confirmDialog(`Delete "${target.title || "Untitled"}" permanently? This can't be undone.`, { title: "Delete row", confirmLabel: "Delete Row" })) return;
     await ws.deleteRow(target.id);
     env.leave([], opts.row.db.id);
   } } : { label: "Move to trash", icon: ico("trash"), danger: true, onSelect: async () => {
     await ws.trashPage(target.id);
     await env.refresh();
     env.leave([target.id]);
-  } });
-  return items;
+  } }];
+  const groups = [basics, view, copyMove, exports, other.length ? [{ label: "Other:", icon: ico("ellipsis"), items: other }] : [], trash].filter((g) => g.length);
+  return groups.flatMap((g, i) => (i ? [{ separator: true }, ...g] : g));
 }
 function applyLayout(root, page) {
   root.classList.toggle("doc-wide", !!page.fullWidth);
@@ -566,7 +584,7 @@ function autoBox(env, { chain, props, holder, editor, locked }) {
       editor.inst.save();
       editor.redraw({ id: b.id, pos: "end" });
       box.refresh();
-      toast("Pinned as a callout block");
+      toast("Pinned as a callout block.");
     }
   });
   return box;
@@ -603,7 +621,7 @@ export function renderDocPage(root, env, page) {
     { class: home ? "doc-body repo-doc" : "doc-body" },
     box,
     editor.el,
-    locked ? null : h("div", { class: "doc-tail", title: "Click to add a block at the end", onClick: () => {
+    locked ? null : h("div", { class: "doc-tail", title: "Add a block at the end", onClick: () => {
       const last = page.blocks[page.blocks.length - 1];
       if (last.type === "p" && !last.text && !hasChildren(last)) return editor.focusBlock(last.id);
       const nb = newBlock("p");

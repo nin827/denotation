@@ -122,25 +122,25 @@ test("columns JSON: validation messages", () => {
   bad("{ nope", /Not valid JSON/);
   bad([], /Expected an object/);
   bad({ columns: [] }, /at least one column/);
-  bad({ columns: [{ id: "a", name: "A", type: "text" }], extra: 1 }, /Unknown top-level field "extra"/);
-  bad({ columns: [{ id: "a", name: "A", type: "nope" }] }, /columns\[0\] \("A"\): unknown type "nope"/);
-  bad({ columns: [{ id: "a", name: "A", type: "text", typetext: "" }] }, /unknown field "typetext"/);
-  bad({ columns: [{ id: "a", name: "A", type: "text" }, { id: "a", name: "B", type: "text" }] }, /used twice/);
-  bad({ columns: [{ id: "a", name: "A", type: "text" }, { id: "b", name: "a", type: "text" }] }, /already called/);
-  bad({ columns: [{ id: "a", name: "A", type: "json", typeText: "Dictionary{a: Foo}" }] }, /Type: Unknown type "Foo"/);
-  bad({ columns: [{ id: "a", name: "A", type: "text", display: "blink" }] }, /"display" must be one of/);
-  bad({ columns: [{ id: "a", name: "A", type: "text" }], columnGroups: [{ label: "G", colIds: ["zz"] }] }, /no column has the id "zz"/);
-  bad({ columns: [{ id: "a", name: "A", type: "text" }], columnGroups: [{ label: "G", colIds: ["a"] }, { label: "H", colIds: ["a"] }] }, /already in group "G"/);
-  bad({ columns: [{ id: "a", name: "A", type: "text" }, { id: "b", name: "B", type: "text" }], columnGroups: [{ id: "1", label: "G", colIds: [] }, { id: "2", label: "H", parentId: "1", colIds: ["a"] }, { id: "3", label: "I", parentId: "2", colIds: ["b"] }] }, /two levels at most/);
-  const ok = parseColumnsJson(JSON.stringify({ columns: [{ id: "a", name: " A ", type: "json", typeText: "Dictionary{hp: int}", display: "wrap" }, { name: "New", type: "number" }] }));
+  bad({ columns: [{ id: "a", name: "a", type: "text" }], extra: 1 }, /Unknown top-level field "extra"/);
+  bad({ columns: [{ id: "a", name: "a", type: "nope" }] }, /columns\[0\] \("a"\): unknown type "nope"/);
+  bad({ columns: [{ id: "a", name: "a", type: "text", typetext: "" }] }, /unknown field "typetext"/);
+  bad({ columns: [{ id: "a", name: "a", type: "text" }, { id: "a", name: "b", type: "text" }] }, /used twice/);
+  bad({ columns: [{ id: "a", name: "a", type: "text" }, { id: "b", name: "a", type: "text" }] }, /already called/);
+  bad({ columns: [{ id: "a", name: "a", type: "json", typeText: "Dictionary{a: Foo}" }] }, /Type: Unknown type "Foo"/);
+  bad({ columns: [{ id: "a", name: "a", type: "text", display: "blink" }] }, /"display" must be one of/);
+  bad({ columns: [{ id: "a", name: "a", type: "text" }], columnGroups: [{ label: "G", colIds: ["zz"] }] }, /no column has the id "zz"/);
+  bad({ columns: [{ id: "a", name: "a", type: "text" }], columnGroups: [{ label: "G", colIds: ["a"] }, { label: "H", colIds: ["a"] }] }, /already in group "G"/);
+  bad({ columns: [{ id: "a", name: "a", type: "text" }, { id: "b", name: "b", type: "text" }], columnGroups: [{ id: "1", label: "G", colIds: [] }, { id: "2", label: "H", parentId: "1", colIds: ["a"] }, { id: "3", label: "I", parentId: "2", colIds: ["b"] }] }, /two levels at most/);
+  const ok = parseColumnsJson(JSON.stringify({ columns: [{ id: "a", name: " a ", type: "json", typeText: "Dictionary{hp: int}", display: "wrap" }, { name: "new", type: "number" }] }));
   assert.ok(ok.ok, ok.error);
-  assert.equal(ok.columns[0].name, "A");
+  assert.equal(ok.columns[0].name, "a");
   assert.equal(ok.columns[0].display, "wrap");
   assert.ok(ok.columns[1].id, "a column without an id gets one");
 });
 
 test("JSON columns: stored as written, filters and sorts by dotted path, CSV writes JSON", () => {
-  const j = col("j", "Hero", "json", { typeText: "Dictionary{name: String, stats: Dictionary{hp: int(0..100)}}" });
+  const j = col("j", "hero", "json", { typeText: "Dictionary{name: String, stats: Dictionary{hp: int(0..100)}}" });
   assert.equal(validateColumn(j), null);
   assert.match(validateColumn({ ...j, typeText: "Dictionary{" }), /^Type:/);
   assert.deepEqual(validate(j, { anything: true }), { ok: true, value: { anything: true } }, "mismatches are kept");

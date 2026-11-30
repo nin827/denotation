@@ -9,7 +9,7 @@ const path = require("path");
 
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 
 // Raw stored strings of the IndexedDB browser copy whose key matches `re` (the adapter's own DB, read-only).
 const idbRecords = (page, re) =>
@@ -660,7 +660,8 @@ const idbRecords = (page, re) =>
     await page.reload();
     await page.waitForSelector(".side-item");
     await page.locator(".side-item", { hasText: "Vb source" }).click({ button: "right" });
-    await page.locator(".menu-item", { hasText: /^Data source/ }).click();
+    await page.locator(".menu-item .menu-label", { hasText: /^Other:$/ }).click();
+    await page.locator(".menu-item", { hasText: /^(Set as|Unset) data source/ }).click();
     await page.waitForSelector(`.side-item[data-id="${ids.db}"] .side-badge[aria-label="Data source"]`);
     await page.locator(`.side-item[data-id="${ids.doc}"]`).click();
     await page.waitForSelector(".doc-tail");
@@ -717,8 +718,9 @@ const idbRecords = (page, re) =>
     await page.waitForSelector(".side-item");
     await page.locator(".side-item", { hasText: "Welcome to Denotation" }).click();
     await page.waitForSelector(".page-title");
-    const pageMenu = async (re) => {
+    const pageMenu = async (re, inOther = false) => {
       await page.locator(".page-actions button[aria-label='Page options']").click();
+      if (inOther) await page.locator(".menu-item .menu-label", { hasText: /^Other:$/ }).click();
       await page.locator(".menu-item .menu-label", { hasText: re }).click();
     };
     await pageMenu(/^Add a property$/);
@@ -728,7 +730,7 @@ const idbRecords = (page, re) =>
     await page.locator(".prop-save").click();
     await page.waitForSelector(".pp-row select");
     await page.locator(".pp-row select").selectOption("Draft");
-    await pageMenu(/^Automatic callouts/);
+    await pageMenu(/^Automatic callouts/, true);
     await page.locator(".r-add").click();
     await page.locator(".rule .r-prop").fill("Status");
     await page.locator(".rule .r-value").fill("Draft");
@@ -746,7 +748,7 @@ const idbRecords = (page, re) =>
     await page.waitForSelector(".qf-hit", { timeout: 3000 }).catch(() => errs.push("quick find does not see property values"));
     await page.keyboard.press("Escape");
     // template -> new page
-    await pageMenu(/^Template$/);
+    await pageMenu(/^Template$/, true);
     await page.waitForSelector(".banner-template");
     await page.locator(".side-templates").click();
     await page.waitForSelector(".side-templates + .side-item", { timeout: 3000 }).catch(() => errs.push("Templates group does not list the template"));
@@ -758,7 +760,7 @@ const idbRecords = (page, re) =>
     if (!(await page.locator(".auto-callout").count())) errs.push("template copy has no automatic callout");
     // archive + restore
     const copyId = await page.evaluate(() => location.hash.replace("#page-", ""));
-    await pageMenu(/^Archive$/);
+    await pageMenu(/^Archive$/, true);
     await page.locator(".modal-actions button.primary").click();
     await page.waitForTimeout(400);
     if (await page.locator(`.side-item[data-id="${copyId}"]`).count()) errs.push("archived page still in the sidebar");

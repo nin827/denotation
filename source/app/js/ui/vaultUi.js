@@ -109,7 +109,7 @@ export function createVaultUi(ctx) {
     try {
       await job();
     } catch (e) {
-      if (!aborted(e) && e?.code !== "declined") toast(`${label} failed: ${e?.message ?? e}`, "error");
+      if (!aborted(e) && e?.code !== "declined") toast(`Could not ${label.toLowerCase()}. ${e?.message ?? e}`, "error");
     }
   };
 
@@ -379,7 +379,7 @@ export function createVaultUi(ctx) {
     }, 15000);
   };
   const transfer = (dir) => run(dir === "push" ? "Push" : "Pull", async () => {
-    if (coolLeft()) return toast(`Wait ${coolLeft()} s before the next Pull or Push.`);
+    if (coolLeft()) return toast(`Wait ${coolLeft()} s, then Pull or Push again.`);
     await ctx.flush();
     const r = await store[dir]();
     if (r.applied) return summaryToast(dir, r.counts);
@@ -447,7 +447,7 @@ export function createVaultUi(ctx) {
       roleHint.textContent = `${role === "main" ? "The main location syncs both ways." : "A backup only receives copies."} ${pick ? "Pick the same folder on every device." : "Use the same folder name on every device."}`;
       drawSegButtons();
     };
-    const drawSegButtons = () => seg.replaceChildren(...[["drive", "Folder in My Drive"], ["full", "Full access (existing files)"], ["appdata", "Hidden app folder"]].map(([v, text]) => h("button", {
+    const drawSegButtons = () => seg.replaceChildren(...[["drive", "Folder in My Drive"], ["full", "Full Access (Existing Files)"], ["appdata", "Hidden App Folder"]].map(([v, text]) => h("button", {
       type: "button",
       "aria-pressed": String(space === v),
       onClick: () => {
@@ -549,7 +549,7 @@ export function createVaultUi(ctx) {
       browser = gdriveFolderBrowser(tokenKey);
     } catch (e) {
       forget();
-      return toast(`${label} failed: ${e.message}`, "error");
+      return toast(`Could not ${label.toLowerCase()}. ${e.message}`, "error");
     }
     const trail = [{ id: "root", name: "My Drive" }];
     const here = () => trail[trail.length - 1];
@@ -615,7 +615,7 @@ export function createVaultUi(ctx) {
         input.closest(".modal")?.querySelector(".modal-actions .primary")?.click();
       });
       openModal({
-        title: "New Folder",
+        title: "New folder",
         content: h("div", {}, h("label", {}, `Folder name (inside ${at.name})`, input)),
         actions: [
           { label: "Cancel" },
@@ -723,7 +723,7 @@ export function createVaultUi(ctx) {
     const loc = st().locations.find((l) => l.id === locId && l.type === "gdrive");
     if (!loc) {
       tokenStore().delete(tokenKey).catch(() => {});
-      return toast("Change folder failed: that Google Drive location was removed meanwhile. Nothing was changed.", "error");
+      return toast("Could not change the folder: that Google Drive location was removed. Nothing was changed.", "error");
     }
     openFolderBrowser({ tokenKey, account, role: loc.role, change: { id: loc.id, name: loc.name, ownToken: true } });
   };
@@ -733,7 +733,7 @@ export function createVaultUi(ctx) {
    */
   const changeFolder = (loc) => {
     const handle = store.locationHandle?.(loc.id);
-    if (!handle || handle.cloud !== "gdrive") return toast("Change folder failed: this location's settings couldn't be read.", "error");
+    if (!handle || handle.cloud !== "gdrive") return toast("Could not change the folder: this location's settings couldn't be read. Remove the location and add it again.", "error");
     const hint = handle.account?.hint || undefined;
     if (handle.space === "full") {
       return void run("Change folder", async () => {
@@ -750,7 +750,7 @@ export function createVaultUi(ctx) {
       });
     }
     openModal({
-      title: "Change Folder",
+      title: "Change folder",
       content: h("div", { class: "cloud-change" },
         h("p", {}, `"${loc.name}" uses ${handle.space === "appdata" ? "the hidden app folder" : "a folder in My Drive"}, where Denotation can only see the files it created. To choose any folder in My Drive, this location switches to full access.`),
         h("p", { class: "hint" }, "Google will ask for access to your whole Drive. Denotation still only reads and writes inside the folder you choose."),
@@ -758,12 +758,12 @@ export function createVaultUi(ctx) {
       actions: [
         { label: "Cancel" },
         // Opens the sign-in popup inside this click.
-        { label: "Sign In With Full Access", class: "primary cloud-change-go", run: () => void finishChangePick(loc, hint, signInGdrivePick({ role: loc.role, locId: loc.id, loginHint: hint })) }
+        { label: "Sign In with Full Access", class: "primary cloud-change-go", run: () => void finishChangePick(loc, hint, signInGdrivePick({ role: loc.role, locId: loc.id, loginHint: hint })) }
       ]
     });
   };
   const makeMain = (loc) => run("Make main", async () => {
-    const ok = await confirmDialog(`Make "${loc.name}" the main location? It syncs both ways from now on${mainLoc() ? ` and "${mainLoc().name}" becomes a backup` : ""}. ${store.mode === "manual" ? "Manual mode: nothing changes until you Pull or Push." : "The first sync keeps the newest version of each item."}`, { title: "Make Main", confirmLabel: "Make Main", danger: false });
+    const ok = await confirmDialog(`Make "${loc.name}" the main location? It syncs both ways from now on${mainLoc() ? ` and "${mainLoc().name}" becomes a backup` : ""}. ${store.mode === "manual" ? "Manual mode: nothing changes until you Pull or Push." : "The first sync keeps the newest version of each item."}`, { title: "Make main", confirmLabel: "Make Main", danger: false });
     if (!ok) return;
     await ctx.flush();
     const r = await store.makeMain(loc.id);
@@ -771,7 +771,7 @@ export function createVaultUi(ctx) {
     else if (r.counts && !r.counts.manual) summaryToast("merge", r.counts);
   });
   const removeLoc = (loc) => run("Remove", async () => {
-    const ok = await confirmDialog(`Stop using "${loc.name}"? Its files stay where they are, and your pages stay in this browser.`, { title: loc.role === "main" ? "Remove Main Location" : "Remove Backup", confirmLabel: "Remove", danger: false });
+    const ok = await confirmDialog(`Stop using "${loc.name}"? Its files stay where they are, and your pages stay in this browser.`, { title: loc.role === "main" ? "Remove main location" : "Remove backup", confirmLabel: "Remove", danger: false });
     if (!ok) return;
     await store.flush().catch(() => {});
     await store.removeLocation(loc.id);
@@ -789,7 +789,7 @@ export function createVaultUi(ctx) {
     const older = b.newest < localNewest;
     const ok = await confirmDialog(
       `"${loc.name}" was last changed ${when(b.newest)}; this browser was last changed ${when(localNewest)}. Restoring replaces ${plural(b.count, "page or row", "pages and rows")} here with the backup's version${older ? ", including newer edits made since" : ""}. Pages created after the backup are kept.`,
-      { title: older ? "Restore an older backup?" : "Restore Backup", confirmLabel: "Restore", danger: older }
+      { title: older ? "Restore an older backup?" : "Restore backup", confirmLabel: "Restore", danger: older }
     );
     if (!ok) return;
     await doImport(b.files, {});
@@ -913,7 +913,7 @@ export function createVaultUi(ctx) {
     onCloudWarning((w) => {
       if (w?.type !== "too-large" || warned.has(`${w.location}/${w.path}`)) return;
       warned.add(`${w.location}/${w.path}`);
-      toast(`${w.path} is too large (${Math.ceil(w.size / 1048576)} MB) for "${w.location}" and wasn't copied there. It is kept in this browser.`, "error");
+      toast(`${w.path} is too large (${Math.ceil(w.size / 1048576)} MB) for "${w.location}" and wasn't copied there. It stays in this browser. Make the file smaller to sync it.`, "error");
     });
     const notice = takeRedirectNotice();
     if (notice) toast(notice.text, notice.kind === "error" ? "error" : "info");

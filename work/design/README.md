@@ -148,4 +148,14 @@ Twist/caret rotate 100ms; gutter fade 100ms. No other animation. Under `prefers-
 9. Icon sizes are tokens (12, 14, 16, 18 plus the 1.1em default).
 10. Hover-reveal uses opacity everywhere, with `(hover: none)` and `(pointer: coarse)` overrides.
 
+## Overflow and crowding rules (UI sweep, ticket 037)
+
+- **Nothing pushes the page wider.** A flex item that holds text gets `min-width: 0` and its text `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (view tabs `.vt-main`, view-block tabs `.vb-tab`, sheet name cells `.row-icon-body`, text menu hints). Grids that hold user text use `minmax(0, 1fr)` tracks (`.trash-list`); unbreakable titles get `overflow-wrap: anywhere`.
+- **Centred content in a scroll box uses `justify-content: safe center`** so its start stays reachable (math blocks and the math preview).
+- **Always-shown tools never cover text.** On `(hover: none)` / `(pointer: coarse)` the board and gallery `.card-tools` sit on their own row above the title; on hover they keep the card's background (`background: inherit`).
+- **Phones (≤ 600px):** list-view chips wrap to their own line under the title; a calendar day's "+" wraps under the day number when the cell is too narrow; row-page fields are 12px apart with the label 2px above its control, and select fields fill the width like inputs.
+- **Labels and notes:** a `.field-note` inside a `.set-check` label goes on its own line, indented to the label text. A `.hint` followed by a button in Settings gets 8px more space. Checkboxes and radios in modal labels are 22px on touch, never stretched to the 44px control height.
+- **Rings and edges:** `.swatch-grid` has 4px padding so the selected ring is not clipped by a clipping pane. Installed-app tab titles keep 4px clear of the close button. Toast buttons are at least 40px on touch.
+- **Properties panel:** the name column is `minmax(96px, min(180px, 40%))` so values keep room beside a pinned sidebar.
+
 Still open: the checkbox marker in to-do blocks is 22px on touch (needs a label wrapper for a 40px target); the calendar chip stays 24px high inside a day cell; the column resize handle and the `.view-tab` wrapper (a `div[role=tab]` holding two buttons) need markup changes.

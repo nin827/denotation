@@ -1,21 +1,22 @@
 // Repository names and labels, and the repository home page settings. Pure (Node imports it through the MCP server).
 //
 // A repository (a page with type "repo") keeps `title` as its LABEL: free text shown everywhere in the app (sidebar,
-// repository picker, cards, graph). Its NAME is an identifier, like a column name (columnNames.js): ASCII letters,
-// digits and "_", not starting with a digit, at most 64 characters, unique among repositories ignoring case. Lookups by
+// repository picker, cards, graph). Its NAME is an identifier, like a column name (columnNames.js): lowercase ASCII
+// letters, digits and "_", not starting with a digit, at most 64 characters, unique among repositories ignoring case. Lookups by
 // text (the MCP server) try the name first, then the label. Renaming the label never changes the name.
 //
 // Older repositories have no name. migrateRepoNames() gives every repository without a valid, unique name one derived
 // from its label (snake_case, deduped with _2, _3 ...), deterministically (oldest repository first), so every device and
-// the MCP server produce the same names; valid names are kept.
+// the MCP server produce the same names; valid names are kept. Names of the older rule with capital letters are
+// lowercased (deduped), and an empty label becomes the old name.
 //
 // `repo.home = { contents: "cards" | "list" | "hidden", position: "below" | "above" }` says how the repository home page
 // shows its Contents section (the pages and databases in it) relative to its blocks. Absent = cards, below.
-import { NAME_MAX, NAME_RE, uniqueName } from "./columnNames.js";
+import { NAME_MAX, NAME_RE, LEGACY_NAME_RE, uniqueName, planNames, isLegacyName } from "./columnNames.js";
 
 export { NAME_MAX };
 export const REPO_LABEL_MAX = 200;
-export const REPO_NAME_RULE = "Letters (A–Z, a–z), digits and _ only, not starting with a digit, at most 64 characters";
+export const REPO_NAME_RULE = "Lowercase letters (a–z), digits and _ only, not starting with a digit, at most 64 characters";
 
 const lower = (s) => String(s ?? "").trim().toLowerCase();
 const isRepo = (p) => !!p && typeof p === "object" && p.type === "repo";
@@ -47,9 +48,10 @@ export function repoNameProblem(name, pages = [], selfId = null) {
   if (typeof name !== "string" || !name.trim()) return "Name is required";
   if (name.length > NAME_MAX) return `Name is too long (${NAME_MAX} characters at most)`;
   if (/^[0-9]/.test(name)) return "Name cannot start with a digit";
-  if (!NAME_RE.test(name)) return `Not a valid name: ${REPO_NAME_RULE} (no spaces). Put display text in the label`;
+  if (!LEGACY_NAME_RE.test(name)) return `Not a valid name: ${REPO_NAME_RULE} (no spaces). Put display text in the label`;
   const clash = ordered(pages).find((p) => p.id !== selfId && typeof p.name === "string" && p.name.toLowerCase() === name.toLowerCase());
   if (clash) return `Another repository is already named "${clash.name}" (names are unique, ignoring case)`;
+  if (!NAME_RE.test(name)) return `Name "${name}" has capital letters: ${REPO_NAME_RULE}`;
   return null;
 }
 /** Why `label` is not a valid repository label, or null. Empty is fine (shown as Untitled). */
@@ -60,22 +62,15 @@ export function repoLabelProblem(label) {
   return null;
 }
 
-/** Map(repoId -> new name) for every repository whose name is missing, invalid or repeats an older one (ignoring case). */
+/**
+ * Map(repoId -> new name) for every repository whose name is missing, invalid, has capital letters or repeats an older
+ * one (ignoring case). Capital letters are lowercased (columnNames.planNames: valid names reserved first, then lowercased
+ * ones, then names derived from the label).
+ */
 export function planRepoNames(pages) {
   const list = ordered(pages);
-  const taken = new Set();
-  const bad = [];
-  for (const p of list) {
-    if (isRepoName(p.name) && !taken.has(p.name.toLowerCase())) taken.add(p.name.toLowerCase());
-    else bad.push(p);
-  }
-  const out = new Map();
-  for (const p of bad) {
-    const name = uniqueName(toRepoName(p.title), taken);
-    taken.add(name.toLowerCase());
-    out.set(p.id, name);
-  }
-  return out;
+  const plan = planNames(list, (p) => p.name, (p) => toRepoName(p.title));
+  return new Map([...plan].map(([i, name]) => [list[i].id, name]));
 }
 /** Does any repository of the list need a name? (Cheap check for every read.) */
 export const repoNamesPending = (pages) => {
@@ -94,7 +89,11 @@ export const repoNamesPending = (pages) => {
 export function migrateRepoNames(pages) {
   const plan = planRepoNames(pages);
   if (!plan.size) return [];
-  return (pages ?? []).filter((p) => isRepo(p) && plan.has(p.id)).map((p) => ({ ...p, name: plan.get(p.id) }));
+  return (pages ?? []).filter((p) => isRepo(p) && plan.has(p.id)).map((p) => {
+    const out = { ...p, name: plan.get(p.id) };
+    if (isLegacyName(p.name) && !String(p.title ?? "").trim()) out.title = p.name; // the label shown stays the same
+    return out;
+  });
 }
 /** The page list with migrateRepoNames applied (unchanged pages kept as they are), for readers that do not save. */
 export function withRepoNames(pages) {

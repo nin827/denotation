@@ -5,7 +5,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 (async () => {
   await new Promise((r) => setTimeout(r, 700));
   const browser = await chromium.launch();
@@ -21,7 +21,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.waitForSelector(".modal");
   await page.locator(".modal textarea").first().fill("Pick **one**, see [the guide](https://example.com/guide)");
   // an icon for the column
-  await page.locator(".col-icon-row button", { hasText: "Choose an icon" }).click();
+  await page.locator(".col-icon-row button", { hasText: "Choose an Icon" }).click();
   await page.waitForSelector(".icon-grid button");
   await page.locator(".icon-grid button").first().click();
   await page.locator(".modal-actions .primary").click();

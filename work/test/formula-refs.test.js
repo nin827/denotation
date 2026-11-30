@@ -276,7 +276,7 @@ test("database names: derived from the title, unique, migration is deterministic
   const plan = planDbNames(pages);
   assert.equal(plan.get("a"), "sales");
   assert.equal(plan.get("b"), "sales_2");
-  assert.equal(plan.get("e"), "x"); // repeats an older name ignoring case
+  assert.equal(plan.get("e"), "keep_me_2"); // repeats an older name ignoring case: lowercased, deduped
   assert.equal(plan.has("c") || plan.has("d") || plan.has("r"), false);
   const migrated = withDbNames(pages);
   assert.equal(dbNamesPending(migrated), false);
@@ -287,7 +287,8 @@ test("database names: derived from the title, unique, migration is deterministic
   assert.equal(newDbName("Sales", migrated), "sales_3");
   assert.match(dbNameProblem("a b", migrated), /not a valid name/i);
   assert.match(dbNameProblem("SALES", migrated, "b"), /already named/);
-  assert.equal(dbNameProblem("SALES", migrated, "a"), null);
+  assert.match(dbNameProblem("SALES", migrated, "a"), /capital letters/); // names are lowercase
+  assert.equal(dbNameProblem("sales", migrated, "a"), null);
 });
 test("findDbByRef: bare = name, bracket = title then name", () => {
   const pages = [{ id: "a", type: "database", name: "sales", title: "Sales 2025" }, { id: "b", type: "database", name: "x", title: "Sales" }];

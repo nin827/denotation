@@ -4,7 +4,7 @@
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
-import { toast } from "./dialogs.js";
+import { toast, errorToast } from "./dialogs.js";
 import { createLocationRegistry } from "../adapters/locations.js";
 import { defaultTokenLock } from "../adapters/oauth.js";
 import {
@@ -207,7 +207,7 @@ export function openResetDialog({ locked = false, getStatus, onExport, prepare }
     if (e.key === "Enter" && go && !go.disabled) go.click();
   });
   const m = openModal({
-    title: locked ? "Reset This Browser" : "Reset Local Cache",
+    title: locked ? "Reset this browser" : "Reset local cache",
     content: body,
     actions: [
       { label: "Cancel" },
@@ -311,7 +311,7 @@ export function openPinDialog(mode, { onDone, keyring = null, store = null } = {
             }
             changed = true;
             lockSync().send(mode === "remove" ? "pin-removed" : mode === "set" ? "pin-set" : "pin-changed"); // the other open tabs lock (or unlock-free)
-            toast(mode === "remove" ? "PIN removed" : mode === "set" ? "PIN set. The app now locks on this device." : "PIN changed");
+            toast(mode === "remove" ? "PIN removed." : mode === "set" ? "PIN set. The app now locks on this device." : "PIN changed.");
           } finally {
             busy = false;
           }
@@ -457,12 +457,12 @@ export function askPin({ title, intro, extra = [], confirmLabel = "Continue", da
  */
 export function openUnlockKeyDialog({ keyFile, keyring, title = "Unlock encrypted storage", intro } = {}) {
   if (!hasPin()) {
-    toast("Set a PIN first (Settings \u2192 Security). Encrypted storage needs a PIN on this device.", "error");
+    toast("Set a PIN first under Settings \u2192 Security: encrypted storage needs one on this device.", "error");
     return Promise.resolve(false);
   }
   const mine = keyring.file();
   if (mine && keyFile && mine.kid !== keyFile.kid) {
-    toast("This location was encrypted with a different key than this browser uses. Turn encryption off on one of them first.", "error");
+    toast("This location uses a different encryption key from this browser. Turn encryption off on one of them, then try again.", "error");
     return Promise.resolve(false);
   }
   const secret = h("input", { type: "password", class: "unlock-secret", autocomplete: "off", spellcheck: "false", maxlength: 64 });
@@ -584,7 +584,7 @@ export async function setFileEncryption(on, ctx) {
   if (!store?.setEncryption) throw new Error("Storage locations aren't available in this browser.");
   const locs = store.status().locations;
   const pin = await askPin({
-    title: on ? "Encrypt Storage" : "Turn Off Encryption",
+    title: on ? "Encrypt storage" : "Turn off encryption",
     intro: on
       ? `Every page and row file in ${locs.length ? locs.map((l) => `"${l.name}"`).join(", ") : "your storage locations (none yet; new ones will be encrypted)"} will be encrypted with a key unlocked by your PIN. Folder and file names stay visible.`
       : "Every file in your storage locations will be decrypted back to plain JSON, then the key file is deleted.",
@@ -614,7 +614,7 @@ export async function setFileEncryption(on, ctx) {
 export async function setBrowserEncryption(on, ctx) {
   const { keyring } = ctx;
   const pin = await askPin({
-    title: on ? "Encrypt Browser Copy" : "Decrypt Browser Copy",
+    title: on ? "Encrypt browser copy" : "Decrypt browser copy",
     intro: on ? "Pages and rows kept in this browser will be encrypted. Preferences and settings stay plain." : "Pages and rows kept in this browser will be stored as plain JSON again.",
     extra: exportOffer(ctx.onExport)
   });
@@ -645,7 +645,7 @@ export async function runBrowserJob(keyring, { ui = null, records = null } = {})
     return true;
   } catch (e) {
     ui?.done(`Stopped: ${e.message}. Nothing was lost; it continues on the next unlock.`);
-    if (!ui) toast(`Browser copy encryption stopped: ${e.message}`, "error");
+    if (!ui) toast(`Browser copy encryption stopped. ${e.message} Unlock the app and try again.`, "error");
     return false;
   }
 }
@@ -662,7 +662,7 @@ function encryptionPart(ctx, redraw) {
     try {
       await job();
     } catch (e) {
-      toast(e.message, "error");
+      errorToast("Could not change the encryption settings.", e, "Check your PIN and try again.");
     }
     redraw();
     ctx.onPinChange?.();
@@ -703,7 +703,7 @@ function encryptionPart(ctx, redraw) {
     h("h5", { class: "sec-sub" }, "Encryption"),
     h("p", { class: "enc-state", role: "status" }, ico(s.files ? "lock-keyhole" : "lock-open"), h("span", {}, state)),
     h("p", { class: "hint enc-honest" }, ENC_HONEST),
-    !pin ? h("p", { class: "hint" }, "Set a PIN first: encryption needs it.") : null,
+    !pin ? h("p", { class: "hint" }, "Set a PIN first. Encryption needs it.") : null,
     canFiles || s.files
       ? h("div", { class: "sec-actions" }, s.files
         ? h("button", { type: "button", class: "enc-files-off", disabled: !pin || !canFiles, onClick: run(() => setFileEncryption(false, ctx)) }, ico("lock-open"), " Turn Off Encryption")
@@ -717,7 +717,7 @@ function encryptionPart(ctx, redraw) {
       ? h("div", { class: "sec-actions" }, h("button", { type: "button", class: "enc-show-rk", onClick: run(async () => {
         const text = await readSavedRecovery(keyring.file(), keyring.key);
         if (!text) throw new Error("The kept recovery key couldn't be read.");
-        openModal({ title: "Recovery Key", content: h("div", { class: "rk-dialog" }, keyBox(text), h("div", { class: "sec-actions" }, copyBtn(text))), actions: [{ label: "Close" }] });
+        openModal({ title: "Recovery key", content: h("div", { class: "rk-dialog" }, keyBox(text), h("div", { class: "sec-actions" }, copyBtn(text))), actions: [{ label: "Close" }] });
       }) }, ico("key-round"), " Show Recovery Key"))
       : null
   ];

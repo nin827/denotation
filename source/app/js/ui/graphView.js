@@ -114,7 +114,7 @@ function mountGraph(host, src, opts) {
     if (rel) { parts.push(key("graph-key-rel", "Relation (database column)")); ctl.view?.renderer?.theme && legend.style.setProperty("--graph-rel", ctl.view.renderer.theme.relation || "#c2410c"); }
     if (has) parts.push(key("graph-key-has", "Database contains row"));
     if (info?.capped) {
-      parts.push(h("span", { class: "graph-cap-note" }, `Showing ${info.shown} of ${info.shown + info.capped} rows`, opts.onRaiseCap ? h("button", { type: "button", onClick: () => opts.onRaiseCap() }, "Show more") : null));
+      parts.push(h("span", { class: "graph-cap-note" }, `Showing ${info.shown} of ${info.shown + info.capped} rows`, opts.onRaiseCap ? h("button", { type: "button", onClick: () => opts.onRaiseCap() }, "Show More") : null));
     }
     legend.replaceChildren(...parts.filter(Boolean));
     legend.hidden = !parts.length || !(rel || has || info?.capped);
@@ -554,7 +554,7 @@ export function openAppearance(env, page, onSaved) {
         if (clean) page.graph = clean;
         else delete page.graph;
         await env.ws.savePage(page);
-        toast(clean ? "Graph appearance saved" : "Graph appearance reset");
+        toast(clean ? "Graph appearance saved." : "Graph appearance reset.");
         onSaved?.();
       } }
     ]
@@ -649,7 +649,7 @@ export function openGraphRules(env, repo, onSaved) {
         rules.push({ when: { field: "type", op: "is", value: "page" } });
         draw();
         list.lastElementChild?.querySelector("select")?.focus();
-      } }, ico("plus"), " Add rule"),
+      } }, ico("plus"), " Add Rule"),
       h("div", { class: "graph-size-row" }, h("span", { class: "graph-field-label" }, "Node Size Scaling"), sizeSeg)
     ),
     actions: [
@@ -664,7 +664,7 @@ export function openGraphRules(env, repo, onSaved) {
         else delete fresh.graphSize;
         await env.ws.savePage(fresh);
         await env.refresh?.();
-        toast(clean.length ? `${clean.length} graph rule${clean.length === 1 ? "" : "s"} saved` : "Graph rules cleared");
+        toast(clean.length ? `${clean.length} graph rule${clean.length === 1 ? "" : "s"} saved.` : "Graph rules cleared.");
         onSaved?.();
       } }
     ]

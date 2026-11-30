@@ -59,10 +59,10 @@ export function createGraphList(container, opts = {}) {
         const opening = sub.hidden;
         if (opening && !sub.childElementCount) {
           for (const [j, dir, e] of neighboursOf(i)) {
-            // opts.onRemove(edge) adds a "Remove link" button (shown by the host only in Link mode)
+            // opts.onRemove(edge) adds a "Remove Link" button (shown by the host only in Link mode)
             sub.append(el("li", {}, el("button", { type: "button", class: "graph-list-neighbour", onclick: () => opts.onOpen?.(j), onfocus: () => opts.onFocusNode?.(j) },
               el("span", { text: title(g.nodes[j]) }), el("span", { class: "graph-list-meta", text: ` (${noteOf(e, dir)})` })),
-            opts.onRemove ? el("button", { type: "button", class: "graph-list-rm", onclick: () => opts.onRemove(e), "aria-label": `Remove link to ${title(g.nodes[j])}`, text: "Remove link" }) : null));
+            opts.onRemove ? el("button", { type: "button", class: "graph-list-rm", onclick: () => opts.onRemove(e), "aria-label": `Remove link to ${title(g.nodes[j])}`, text: "Remove Link" }) : null));
           }
         }
         sub.hidden = !opening;

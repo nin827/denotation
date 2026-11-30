@@ -9,7 +9,7 @@ export function createLayout({ appEl: appEl, getLocked, onChange, onPin }) {
   let leaveTimer = 0;
   const scrim = h("div", { id: "side-scrim", hidden: true, onClick: () => api.close() });
   // Wide screens: a click on the opener pins the sidebar open. Phones: it opens the sidebar as an overlay for now.
-  const opener = h("button", { id: "side-open", title: "Open sidebar (Ctrl+\\)", "aria-label": "Open sidebar", onClick: () => (narrow.matches || !onPin ? api.open() : onPin()), onMouseenter: () => api.peek() }, ico("panel-left-open"));
+  const opener = h("button", { id: "side-open", title: "Open sidebar (Ctrl/Cmd+\\)", "aria-label": "Open sidebar", onClick: () => (narrow.matches || !onPin ? api.open() : onPin()), onMouseenter: () => api.peek() }, ico("panel-left-open"));
   const edge = h("div", { id: "side-edge", hidden: true, onMouseenter: () => api.peek() });
   document.body.append(scrim, edge, opener);
   const sideEl = document.getElementById("sidebar");

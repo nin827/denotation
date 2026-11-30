@@ -504,7 +504,7 @@ export function openInlinePicker(kind, ctx, { onPick, onCancel, presetId } = {})
     show(
       crumb("Presets"),
       sl.el,
-      h("button", { type: "button", class: "ip-new", onClick: stepDb }, ico("database"), " Database value\u2026")
+      h("button", { type: "button", class: "ip-new", onClick: stepDb }, ico("database"), " Database Value\u2026")
     );
     sl.input.focus();
   }
@@ -554,7 +554,7 @@ export function openInlinePicker(kind, ctx, { onPick, onCancel, presetId } = {})
         "div",
         { class: "ip-btns" },
         h("button", { type: "button", class: "primary", onClick: save }, ico("save"), " Save"),
-        h("button", { type: "button", class: "danger", onClick: del }, ico("trash"), " Delete preset")
+        h("button", { type: "button", class: "danger", onClick: del }, ico("trash"), " Delete Preset")
       )
     );
     name.focus();
@@ -614,8 +614,8 @@ export function openInlinePicker(kind, ctx, { onPick, onCancel, presetId } = {})
         h(
           "div",
           { class: "ip-btns" },
-          h("button", { type: "button", class: "primary", onClick: insert }, "Insert value"),
-          db.virtual ? null : h("button", { type: "button", onClick: () => stepFinal(true) }, ico("plus"), " Save as preset\u2026")
+          h("button", { type: "button", class: "primary", onClick: insert }, "Insert Value"),
+          db.virtual ? null : h("button", { type: "button", onClick: () => stepFinal(true) }, ico("plus"), " Save as Preset\u2026")
         )
       );
       return;
@@ -644,7 +644,7 @@ export function openInlinePicker(kind, ctx, { onPick, onCancel, presetId } = {})
       h("label", { class: "ip-field" }, h("span", {}, "Preset name"), name),
       h("label", { class: "ip-check" }, fixed, h("span", {}, `Always use the key \u201c${key}\u201d (otherwise ask each time)`)),
       err,
-      h("div", { class: "ip-btns" }, h("button", { type: "button", class: "primary", onClick: save }, ico("save"), " Save and insert"))
+      h("div", { class: "ip-btns" }, h("button", { type: "button", class: "primary", onClick: save }, ico("save"), " Save and Insert"))
     );
     name.focus();
     name.select();

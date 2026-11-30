@@ -8,7 +8,7 @@ const { seedIdb, readRecord } = require("./seed-idb.cjs");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8096;
 const SHOTS = process.env.SHOTS || "/tmp/claude-0/s";
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 
 const T = Date.now() - 1e6;
 const col = (id, name, type, config = {}) => ({ id, name, type, config });

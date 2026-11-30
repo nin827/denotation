@@ -341,7 +341,7 @@ export function openPlotEditor({ spec, ctx, title, onSave, onClose, always = fal
     st.fns.push({ expr: "", hue: undefined });
     drawFns(true);
   }
-  const addFnBtn = h("button", { type: "button", class: "pe-add", onClick: addFn }, ico("plus"), " Add function");
+  const addFnBtn = h("button", { type: "button", class: "pe-add", onClick: addFn }, ico("plus"), " Add Function");
 
   function drawPts(focusLast) {
     ptList.replaceChildren(...st.points.map((p, i) => {
@@ -370,7 +370,7 @@ export function openPlotEditor({ spec, ctx, title, onSave, onClose, always = fal
     if (st.points.length >= MAX_POINTS) return;
     st.points.push({ x: "", y: "", label: "" });
     drawPts(true);
-  } }, ico("plus"), " Add point");
+  } }, ico("plus"), " Add Point");
 
   const field = (label, key, placeholder) => {
     const e = input({ value: st[key], inputmode: "decimal", placeholder, "aria-label": label });

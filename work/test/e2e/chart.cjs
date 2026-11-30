@@ -12,7 +12,7 @@ const PORT = Number(process.env.PORT) || 8092;
 if (PORT === 8080) throw new Error("port 8080 is the owner's data");
 const SHOTS = process.env.SHOTS || "/tmp/claude-0/-home-user/56cd73f1-f7cb-5b2e-b506-7c0fd43d795e/scratchpad/chart";
 fs.mkdirSync(SHOTS, { recursive: true });
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
 const EVIL = "<img src=x onerror=\"window.__chartXss=1\">";
 

@@ -1,4 +1,4 @@
-import { colLabel, columnNameProblem, NAME_RULE, NAME_MAX, LABEL_MAX, toColumnName, uniqueName } from "../columnNames.js";
+import { colLabel, columnNameProblem, NAME_RULE, NAME_MAX, LABEL_MAX, toColumnName, uniqueName, lowerAscii } from "../columnNames.js";
 import { numberSettings } from "./numberSettings.js";
 import { canBeKey } from "../keyCheck.js";
 import { previewFormula, formatResult, FUNCTIONS, formulaCycles, formulaDbRefs } from "../formula.js";
@@ -22,6 +22,17 @@ import { jsonTypeSection } from "./jsonTypeEditor.js";
 import { findRepo } from "../constants.js";
 import { findBacklink, newBacklink, applyRollups, rowTitle } from "../relations.js";
 import { DISPLAY_MODES, DISPLAY_LABEL, DISPLAY_HINT } from "../columns.js";
+/** Names are lowercase: capital letters typed (or pasted) into a name field become lowercase at once, keeping the caret. */
+const lowerAsTyped = (e) => {
+  const el = e.target;
+  if (e.isComposing || !/[A-Z]/.test(el.value)) return;
+  const a = el.selectionStart;
+  const b = el.selectionEnd;
+  el.value = lowerAscii(el.value);
+  try {
+    el.setSelectionRange(a, b);
+  } catch {}
+};
 
 const FUNCTION_GROUPS = {
   Math: "SUM AVERAGE MIN MAX COUNT COUNTA COUNTBLANK PRODUCT MEDIAN LARGE SMALL ABS ROUND ROUNDUP ROUNDDOWN INT TRUNC CEILING FLOOR MOD POWER SQRT EXP LN LOG LOG10 SIGN PI FACT",
@@ -95,7 +106,7 @@ export async function confirmRenames(diff, where = "") {
 }
 export function openColumnEditor({ column, columns = [], rows = [], ws = null, dbId = null, onSave, onDelete }) {
   const draft = column ? structuredClone(column) : { id: newId(), name: "", type: "text", config: {} };
-  const configBox = h("div", {});
+  const configBox = h("div", { class: "col-config" });
   let jsonSection = null; // the Custom (JSON) type section (ui/jsonTypeEditor.js), kept while the column is json
   let refreshStyleRows = null;
   const relCache = new Map(); // related databases loaded for the rollup preview
@@ -134,7 +145,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
   /** A hint shown while the page list is not available; null once it is. */
   const pagesHint = () => {
     if (!ws?.listPages) return h("p", { class: "hint" }, "Open this database to set up its relations.");
-    if (pagesFailed) return h("p", { class: "hint formula-status bad", role: "status" }, ico("triangle-exclamation-point"), " Could not load the databases.");
+    if (pagesFailed) return h("p", { class: "hint formula-status bad", role: "status" }, ico("triangle-exclamation-point"), " Could not load the databases. Close this dialog and open it again.");
     if (!pages) return h("p", { class: "hint", role: "status" }, "Loading…");
     return null;
   };
@@ -147,14 +158,14 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     const n = String(draft.name ?? "").trim();
     const bad = n ? columnNameProblem(n, otherCols(), draft.id) : null;
     nameNote.classList.toggle("bad", !!bad);
-    nameNote.replaceChildren(...(bad ? [ico("triangle-exclamation-point"), ` ${bad}.`] : n ? [ico("circle-check"), ` Formulas use [${n}]. ${NAME_RULE}.`] : [`${NAME_RULE}. Formulas use the name, e.g. [unit_price].`]));
+    nameNote.replaceChildren(...(bad ? [ico("triangle-exclamation-point"), ` ${bad}.`] : n ? [ico("circle-check"), ` Formulas use [${n}].`] : [`${NAME_RULE}. Formulas use the name, e.g. [unit_price].`]));
   };
   const labelInput = h("input", {
     type: "text",
     class: "col-label",
     value: draft.label ?? "",
     maxlength: LABEL_MAX,
-    placeholder: draft.name || "Shown in headers; empty shows the name",
+    placeholder: "Empty: the name is shown",
     "aria-label": "Label",
     onInput: (e) => {
       draft.label = e.target.value;
@@ -178,9 +189,9 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     "aria-label": "Name",
     onInput: (e) => {
       nameTouched = true;
+      lowerAsTyped(e);
       draft.name = e.target.value;
-      labelInput.placeholder = draft.name.trim() || "Shown in headers; empty shows the name";
-      checkName();
+            checkName();
     }
   });
   checkName();
@@ -192,6 +203,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
         const options = draft.config?.options;
         draft.type = e.target.value;
         if (!canBeKey(draft)) delete draft.key; // only text and number columns can be keys
+        if (draft.type !== "text") delete draft.keyCase; // case applies to text keys only
         draft.config = defaultConfig(draft.type);
         if (keepOptions && Array.isArray(options)) draft.config.options = [...options];
         jsonSection = null;
@@ -255,7 +267,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           ),
           c.target ? h(
             "label",
-            { class: "two-way" },
+            { class: "set-check two-way" },
             h("input", { type: "checkbox", checked: twoWay, "aria-label": "Two-way", onChange: (e) => {
               twoWay = e.target.checked;
             } }),
@@ -271,7 +283,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       const rel = src?.columns?.find((x) => x.id === c.relation && x.type === "relation");
       parts.push(!pages ? pagesHint() : rel
         ? h("p", { class: "hint" }, `Back-reference of "${colLabel(rel) || "Untitled"}" in "${src.title || "Untitled"}": it lists the rows there that link to this row. It is read-only and computed, so change the links in ${src.title || "Untitled"}. Delete this column (or turn off Two-way on that relation) to remove it.`)
-        : h("p", { class: "hint formula-status bad" }, ico("triangle-exclamation-point"), " Source removed: the relation this column mirrored is gone. You can delete this column."));
+        : h("p", { class: "hint formula-status bad" }, ico("triangle-exclamation-point"), " The relation this column mirrored was removed. You can delete this column."));
     }
     if (draft.type === "rollup") {
       const hint = pagesHint();
@@ -415,16 +427,36 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     }
     if (draft.type === "number") parts.push(numberSettings(draft, { onChange: () => {} }));
     if (canBeKey(draft)) {
+      // the key column is the database's primary key (dbNames.syncKey, applied when the columns are saved)
+      // other key columns: with this one already a key they are the other parts of a composite key, else the key it replaces
+      const others = columns.filter((c) => c.id !== draft.id && c.key === true);
+      const partners = column?.key === true ? others : [];
+      const current = partners.length ? [] : others;
+      const keyNote = partners.length
+        ? `Part of the primary key with ${partners.map((c) => colLabel(c)).join(", ")}: together the values must be filled in and different from the other rows. Turning this off takes this column out of the key.`
+        : `The primary key: formulas find a row by its value (#row.<database>.<value>). Every value must be filled in and different from the other rows. Blank and duplicate cells are marked in red with a warning icon, in every view.${current.length ? ` Replaces the current key ${current.length > 1 ? "columns" : "column"}, ${current.map((c) => colLabel(c)).join(", ")}.` : ""}`;
+      const caseRow = draft.type === "text" ? h(
+        "label",
+        { class: "set-check col-key-case", hidden: draft.key !== true },
+        h("input", { type: "checkbox", checked: draft.keyCase === "sensitive", "aria-label": "Case-sensitive", onChange: (e) => {
+          if (e.target.checked) draft.keyCase = "sensitive";
+          else delete draft.keyCase;
+        } }),
+        " Case-sensitive",
+        h("span", { class: "field-note" }, "\"Apple\" and \"apple\" count as different values. Off: capital letters are ignored. Spaces at the ends are always ignored.")
+      ) : null;
       parts.push(h(
         "label",
         { class: "set-check col-key-toggle" },
         h("input", { type: "checkbox", checked: draft.key === true, "aria-label": "Key column", onChange: (e) => {
           if (e.target.checked) draft.key = true;
           else delete draft.key;
+          if (caseRow) caseRow.hidden = !e.target.checked;
         } }),
         " Key column",
-        h("span", { class: "field-note" }, "Every value must be filled in and different from the other rows (text ignores spaces at the ends and is case-sensitive). Blank and duplicate cells are marked in red with a warning icon, in every view.")
+        h("span", { class: "field-note" }, keyNote)
       ));
+      if (caseRow) parts.push(caseRow);
     }
     if (draft.type === "select" || draft.type === "multiSelect") {
       parts.push(h(
@@ -599,7 +631,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           h("button", { onClick: () => {
             (c.fields || (c.fields = [])).push({ key: "", type: "text" });
             drawConfig();
-          } }, ico("plus"), " Add key")
+          } }, ico("plus"), " Add Key")
         );
       } else {
         parts.push(h("p", { class: "hint" }, "Keys are free-form; values can be text, number or checkbox."));
@@ -649,18 +681,18 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
         ) : null
       );
     }
-    configBox.replaceChildren(...parts);
+    configBox.replaceChildren(...parts.filter(Boolean)); // h() children may be null; replaceChildren would print "null"
   }
   drawConfig();
   const actions = [];
   if (onDelete) {
     actions.push({
-      label: "Delete column",
+      label: "Delete Column",
       class: "danger",
       run: async () => {
         const oldT = column?.type === "relation" ? column.config?.target : null;
         const back = oldT ? findBacklink(storedColumns(oldT), dbId, column.id) : null;
-        const ok = await confirmDialog(`Delete column "${colLabel(draft)}" and its data?${back ? ` Its back-reference column in "${(pages || []).find((p) => p.id === oldT)?.title || "the related database"}" is removed too.` : ""}`, { title: "Delete column", confirmLabel: "Delete column" });
+        const ok = await confirmDialog(`Delete column "${colLabel(draft)}" and its data?${back ? ` Its back-reference column in "${(pages || []).find((p) => p.id === oldT)?.title || "the related database"}" is removed too.` : ""}`, { title: "Delete column", confirmLabel: "Delete Column" });
         if (!ok) return false;
         const at = back && oldT === dbId ? columns.indexOf(back) : -1;
         if (at >= 0) columns.splice(at, 1); // this database's own back column: gone before the caller saves the rest
@@ -678,7 +710,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     label: "Save",
     class: "primary",
     run: async () => {
-      draft.name = String(draft.name ?? "").trim();
+      draft.name = lowerAscii(String(draft.name ?? "").trim()); // names are lowercase
       draft.label = String(draft.label ?? "").trim();
       if (!draft.label) delete draft.label;
       draft.description = (draft.description ?? "").trim();
@@ -703,6 +735,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       }
       if (!draft.description) delete draft.description;
       if (!draft.key || !canBeKey(draft)) delete draft.key;
+      if (!draft.key || draft.type !== "text" || draft.keyCase !== "sensitive") delete draft.keyCase;
       if (draft.type === "dictionary" && draft.config.mode === "strict") {
         for (const f of draft.config.fields || []) f.key = f.key.trim();
       }
@@ -759,7 +792,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     const add = want && !findBacklink(storedColumns(newT), dbId, draft.id);
     if (remove) {
       const title = (pages || []).find((p) => p.id === oldT)?.title || "the related database";
-      const ok = await confirmDialog(`Remove the back-reference column "${colLabel(remove)}" from "${title}"? Nothing is lost: it is computed from this relation, and turning Two-way on again recreates it.`, { title: "Turn off two-way", confirmLabel: "Remove column" });
+      const ok = await confirmDialog(`Remove the back-reference column "${colLabel(remove)}" from "${title}"? Nothing is lost: it is computed from this relation, and turning Two-way on again recreates it.`, { title: "Turn off two-way", confirmLabel: "Remove Column" });
       if (!ok) return null;
     }
     const src = (pages || []).find((p) => p.id === dbId);
@@ -819,8 +852,8 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           ],
           choices: [
             { label: "Cancel", value: null },
-            { label: inUse.size ? "Clear from rows" : "Clear and save", value: "clear", class: "danger" },
-            inUse.size ? { label: "Keep as custom values", value: "keep", class: "primary" } : null
+            { label: inUse.size ? "Clear From Rows" : "Clear and Save", value: "clear", class: "danger" },
+            inUse.size ? { label: "Keep as Custom Values", value: "keep", class: "primary" } : null
           ].filter(Boolean)
         });
         if (!ans) return false;
@@ -905,16 +938,18 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       paint();
     } });
     const paint = () => {
-      face.replaceChildren(draft.icon ? colIconNode(draft) : "");
-      pickBtn.replaceChildren(ico("shapes"), draft.icon ? " Change" : " Choose an icon");
+      face.replaceChildren(...(draft.icon ? [colIconNode(draft)] : []));
+      pickBtn.replaceChildren(ico("shapes"), draft.icon ? " Change" : " Choose an Icon");
       colorSel.hidden = !draft.icon;
+      rmBtn.hidden = !draft.icon;
     };
-    paint();
-    return h("div", { class: "col-icon-row" }, h("span", { class: "col-icon-label" }, "Icon"), face, pickBtn, colorSel, h("button", { type: "button", class: "icon", title: "Remove the icon", "aria-label": "Remove the icon", onClick: () => {
+    const rmBtn = h("button", { type: "button", class: "icon", title: "Remove the icon", "aria-label": "Remove the icon", onClick: () => {
       delete draft.icon;
       delete draft.iconColor;
       paint();
-    } }, ico("x")));
+    } }, ico("x"));
+    paint();
+    return h("div", { class: "col-icon-field" }, h("span", { class: "col-icon-label" }, "Icon"), h("div", { class: "col-icon-row" }, face, pickBtn, colorSel, rmBtn));
   }
   openModal({
     title: column ? "Edit column" : "New column",
@@ -922,7 +957,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       "div",
       {},
       h("label", {}, "Name", nameInput, nameNote),
-      h("label", {}, "Label (optional)", labelInput, h("span", { class: "field-note" }, "Shown in headers, cards and row pages. Formulas use the name, never the label.")),
+      h("label", {}, "Label (optional)", labelInput, h("span", { class: "field-note" }, "Shown in headers, cards and row pages. Formulas always use the name.")),
       iconRow(),
       h("label", {}, "Description (optional)", h("textarea", {
         rows: 2, maxlength: DESC_MAX, value: draft.description ?? "", placeholder: "What goes in this column. **Bold**, *italic*, `code` and [links](https://example.com) work.",
@@ -930,8 +965,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           draft.description = e.target.value;
         }
       })),
-      h("label", {}, "Type", typeSelect),
-      configBox,
+      h("div", { class: "col-type-box" }, h("label", {}, "Type", typeSelect), configBox),
       h(
         "label",
         {},

@@ -115,7 +115,7 @@ function itemExtras(item, dbId) {
       box.value = item.options.join("\n");
     };
     const terms = env.terms(dbId) ?? [];
-    const importBtn = terms.length ? h("button", { type: "button", class: "st-import", title: "Add Terms, or whole Term groups, as choices", onClick: () => openMenu(importBtn, termImportItems(terms, add), { width: 260 }) }, ico("book-a"), " Import Terms\u2026") : null;
+    const importBtn = terms.length ? h("button", { type: "button", class: "st-import", title: "Add terms or term groups as choices", onClick: () => openMenu(importBtn, termImportItems(terms, add), { width: 260 }) }, ico("book-a"), " Import Terms\u2026") : null;
     return [h("div", { class: "st-field" }, h("div", { class: "st-field-head" }, h("span", {}, "Choices (one per line)"), importBtn), box)];
   }
   if (item.type === "term") {
@@ -151,7 +151,7 @@ export function structuredConfigUi(cfg, redraw, dbId = null) {
         h("div", { class: "st-line-tools" },
           h("button", { type: "button", class: "icon", title: "Move up", "aria-label": "Move line up", disabled: i === 0, onClick: () => move(-1) }, ico("arrow-up")),
           h("button", { type: "button", class: "icon", title: "Move down", "aria-label": "Move line down", disabled: i === cfg.lines.length - 1, onClick: () => move(1) }, ico("arrow-down")),
-          h("button", { type: "button", class: "icon", title: "Remove this line", "aria-label": "Remove line", onClick: () => {
+          h("button", { type: "button", class: "icon", title: "Remove line", "aria-label": "Remove line", onClick: () => {
             cfg.lines.splice(i, 1);
             redraw();
           } }, ico("trash")))),
@@ -212,7 +212,7 @@ export function structuredConfigUi(cfg, redraw, dbId = null) {
           [cfg.fields[i + 1], cfg.fields[i]] = [cfg.fields[i], cfg.fields[i + 1]];
           redraw();
         } }, ico("arrow-down")),
-        h("button", { type: "button", class: "icon", title: "Remove this field (its values are dropped the next time a value is saved)", "aria-label": "Remove field", onClick: () => {
+        h("button", { type: "button", class: "icon", title: "Remove field", "aria-label": "Remove field", onClick: () => {
           for (const l of cfg.lines) if (Array.isArray(l.fields)) l.fields = l.fields.filter((id) => id !== f.id);
           cfg.fields.splice(i, 1);
           redraw();
@@ -232,23 +232,23 @@ export function structuredConfigUi(cfg, redraw, dbId = null) {
   };
   const fieldsSection = [
     h("h5", { class: "st-h" }, "Shared fields"),
-    h("p", { class: "hint" }, "Fields make a line a block of named values, like “Issue: X | Customer | Y”. A field is defined once here and any line can use it (values stay with the field when it is renamed or moved)."),
+    h("p", { class: "hint" }, "Fields give a line named values, like “Issue: X | Customer | Y”. Define a field once and any line can use it. Removing a field drops its values the next time a value is saved."),
     ...cfg.fields.map(fieldBox),
     h("button", { type: "button", onClick: () => {
       cfg.fields.push({ id: `f${Date.now().toString(36)}${cfg.fields.length}`, name: "", item: { type: "text" } });
       redraw();
-    } }, ico("plus"), " Add a field"),
+    } }, ico("plus"), " Add a Field"),
     h("h5", { class: "st-h" }, "Lines")
   ];
   return [
     h("datalist", { id: "st-hends" }, HEADER_ENDS.map((x) => h("option", { value: x }))), // one shared list (an id may occur once)
     ...fieldsSection,
-    h("p", { class: "hint" }, "The cell holds text made of lines like “Thing: Apple. | Bee. | Cow.”. Set up the lines it may have and what each item must be."),
+    h("p", { class: "hint" }, "Each line looks like “Thing: Apple. | Bee. | Cow.”. Set which lines are allowed and what each item must be."),
     ...cfg.lines.map(lineBox),
     h("button", { type: "button", onClick: () => {
       cfg.lines.push({ id: `l${Date.now().toString(36)}${cfg.lines.length}`, header: "", hsep: ":", sep: "|", item: { type: "text" } });
       redraw();
-    } }, ico("plus"), " Add a line"),
+    } }, ico("plus"), " Add a Line"),
     check("Highlight headers in bold (written **Header**: …)", () => cfg.bold !== false, (v) => {
       cfg.bold = v;
     }),
@@ -470,7 +470,7 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
     const removable = !(def?.required && !entries.some((x, j) => j !== i && x.line === def.id));
     return h("div", { class: "sl-line", "data-line": def?.id ?? "" },
       h("div", { class: "sl-text" }, head, " ", ...parts),
-      removable ? h("button", { type: "button", class: "icon sl-del", title: `Remove this ${header} line`, "aria-label": `Remove the ${header} line`, onClick: () => {
+      removable ? h("button", { type: "button", class: "icon sl-del", title: `Remove ${header} line`, "aria-label": `Remove the ${header} line`, onClick: () => {
         entries.splice(i, 1);
         draw();
       } }, ico("x")) : null,
@@ -485,12 +485,12 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
     cfg.extra ? h("button", { type: "button", title: "Add a line with its own header", onClick: () => {
       entries.push({ line: null, header: "", items: [""] });
       draw();
-    } }, ico("plus"), " Other line") : null,
+    } }, ico("plus"), " Other Line") : null,
     h("button", { type: "button", class: "sf-totext", title: "Edit the same value as plain text", onClick: () => {
       area.value = textOf(assess().cleaned, cfg, { tokens: "auto" });
       textMode = true;
       draw();
-    } }, ico("code"), " Edit as text"));
+    } }, ico("code"), " Edit as Text"));
   const draw = () => {
     if (textMode) {
       const checkText = () => {
@@ -505,7 +505,7 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
           entries = toEntries(fromText(area.value, cfg, { terms: terms() }).value, cfg, terms());
           textMode = false;
           draw();
-        } }, ico("list"), " Edit as a form")),
+        } }, ico("list"), " Edit as a Form")),
         area, globalIssues,
         h("p", { class: "hint" }, cfg.lines.map((l) => `${l.header}${l.hsep} ${l.fields ? [...l.fields.map((id) => cfg.fields.find((f) => f.id === id)?.name ?? "?"), ...(l.extend ? ["(Extend)\u2026"] : [])].join(` ${l.sep} `) : `items separated by ${l.sep}`}`).join("  \u00b7  ") + ". Use \\ before a separator to keep it inside an item."));
       checkText();

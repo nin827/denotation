@@ -7,7 +7,7 @@ const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
 if (PORT === 8080) throw new Error("port 8080 is the owner's data");
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const fails = [];
 const check = (ok, msg) => { if (!ok) fails.push(msg); };
 
@@ -62,9 +62,9 @@ async function overflow(page, sel, label) {
   await page.locator(".modal input.col-name").fill("Inventory");
   await page.locator(".modal select.col-type").first().selectOption("structured");
   await page.waitForSelector(".st-line");
-  await page.locator(".modal").getByRole("button", { name: "Add a field" }).click();
+  await page.locator(".modal").getByRole("button", { name: "Add a Field" }).click();
   await page.locator(".st-fieldbox input[type=text]").first().fill("A field with a rather long name");
-  await page.locator(".modal").getByRole("button", { name: "Add a line" }).click();
+  await page.locator(".modal").getByRole("button", { name: "Add a Line" }).click();
   const l2 = page.locator(".st-line:not(.st-fieldbox)").nth(1);
   await page.locator(".st-line:not(.st-fieldbox)").first().locator("input[type=text]").first().fill("Thing");
   await page.locator(".st-line:not(.st-fieldbox)").first().locator("label:has-text('Required') input").check();
@@ -106,13 +106,14 @@ async function overflow(page, sel, label) {
     const item = page.locator(".menu-item", { hasText: /^Repository/ });
     if (await item.count()) {
       await item.click();
+      await page.locator(".menu-item", { hasText: "Other:" }).click();
       for (const tab of ["Constants", "Statuses", "Terms"]) {
         await page.locator(".menu-item", { hasText: tab }).first().click();
         await page.waitForSelector(".modal");
         await overflow(page, ".modal", `Reference ${tab}`);
         await page.keyboard.press("Escape");
         await page.waitForSelector(".modal", { state: "detached" }).catch(() => {});
-        if (tab !== "Terms") { await page.evaluate(() => document.querySelector(".act-more").click()); await page.locator(".menu-item", { hasText: /^Repository/ }).click(); }
+        if (tab !== "Terms") { await page.evaluate(() => document.querySelector(".act-more").click()); await page.locator(".menu-item", { hasText: /^Repository/ }).click(); await page.locator(".menu-item", { hasText: "Other:" }).click(); }
       }
     } else fails.push("no Repository menu entry on the demo page");
   } else fails.push("no page menu (.act-more)");

@@ -23,7 +23,7 @@ const KNOWN = [];
 
 (async () => {
   const { rng, seedFor, XSS, UNICODE, BASE_SEED, RUNS } = await import("../fixtures/fuzz.js");
-  const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+  const server = require("./serve.cjs")(root, PORT);
   await new Promise((r) => setTimeout(r, 800));
   const browser = await chromium.launch();
   const findings = [];

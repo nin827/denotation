@@ -8,8 +8,8 @@ import { findRepo } from "../constants.js";
 import { effectiveProps } from "../repoProps.js";
 
 const MODES = [
-  ["break", "Break", "Independent copies: each page keeps its own property, edits do not follow."],
-  ["unique", "Unique (linked)", "Linked: renaming or changing the property on one page changes it on all linked pages. Values stay per page."]
+  ["break", "Unlinked", "Each page keeps its own copy. Edits on one page do not change the others."],
+  ["unique", "Linked", "Renaming or changing the property on one page changes it on every linked page. Values stay per page."]
 ];
 function modeRadios(name, initial = "break") {
   const radios = MODES.map(([value, label, hint]) => h("label", { class: "share-mode" },
@@ -34,7 +34,7 @@ export function pickPages({ propName, pages }) {
           else chosen.delete(p.id);
           count.textContent = `${chosen.size} selected`;
         } }),
-        pageIcon(p), h("span", {}, ` ${p.title || "Untitled"}`))) : [h("p", { class: "hint" }, "No pages.")]));
+        pageIcon(p), h("span", {}, ` ${p.title || "Untitled"}`))) : [h("p", { class: "hint" }, "No pages match.")]));
       count.textContent = `${chosen.size} selected`;
     };
     q.addEventListener("input", draw);
@@ -43,7 +43,7 @@ export function pickPages({ propName, pages }) {
     openModal({
       title: `Copy "${propName}" to pages`,
       content: h("div", { class: "share-dialog" }, q, list, count, modes.el),
-      actions: [{ label: "Cancel" }, { label: "Copy", class: "primary", run: () => {
+      actions: [{ label: "Cancel" }, { label: "Copy Property", class: "primary", run: () => {
         done = true;
         resolve({ ids: [...chosen], mode: modes.value() });
       } }],
@@ -61,7 +61,7 @@ export function askDuplicateProps() {
     const modes = modeRadios("dup-mode");
     openModal({
       title: "Duplicate properties",
-      content: h("div", { class: "share-dialog" }, h("p", {}, "This page has properties. How should the copy get them? Repo-wide properties stay repo-wide either way, and values are copied."), modes.el),
+      content: h("div", { class: "share-dialog" }, h("p", {}, "This page has properties. Choose how the copy gets them. Global properties stay Global either way, and values are copied."), modes.el),
       actions: [{ label: "Cancel" }, { label: "Duplicate", class: "primary", run: () => {
         done = true;
         resolve(modes.value());

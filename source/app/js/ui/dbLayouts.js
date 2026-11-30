@@ -79,7 +79,7 @@ function card(a, row, skip, extra = {}, moveTo = null) {
   ), a, row);
 }
 // Board cards drag between columns with a mouse; this is the tap alternative (touch has no HTML5 drag).
-const moveBtn = (items) => h("button", { class: "icon", title: "Move to...", "aria-label": "Move card to another column", "aria-haspopup": "menu", onClick: (e) => {
+const moveBtn = (items) => h("button", { class: "icon", title: "Move to…", "aria-label": "Move card to another column", "aria-haspopup": "menu", onClick: (e) => {
   e.stopPropagation();
   openMenu(e.currentTarget, items);
 } }, ico("arrow-right-left"));
@@ -98,7 +98,7 @@ export function renderBoard(a) {
   const groups = groupRows(a.rows, a.db.columns, col.id);
   const move = (row, g) => {
     const value = g.value === void 0 ? void 0 : g.value ?? (col.type === "text" ? "" : null);
-    if (value === void 0) return toast("Cards cannot be moved into that group.", "error");
+    if (value === void 0) return toast("Cards can't be moved into that group.", "error");
     const r = a.setCell(row, col, value);
     if (!r.ok) toast(r.error, "error");
     else a.redraw();
@@ -190,7 +190,7 @@ export function renderCalendar(a) {
       "div",
       { class: "view-hint" },
       h("p", {}, "A calendar needs a Date property."),
-      h("p", { class: "hint" }, "Add a Date column (the + at the end of the table view), then pick it with the Date button above.")
+      h("p", { class: "hint" }, "Add a Date column with the + at the end of the table, then pick it with the Date button above.")
     );
   }
   const now = new Date();

@@ -52,7 +52,7 @@ export function connectOnedrive({ folder = "Denotation", mode = "popup", role = 
 }
 onRedirectPurpose("add-onedrive", async (rec, purpose, { handles }) => {
   const folder = cleanFolderName(purpose.folder);
-  if (!folder || !validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:microsoft:")) throw new Error("The sign-in request was damaged.");
+  if (!folder || !validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:microsoft:")) throw new Error("The sign-in request was damaged. Try signing in again.");
   const handle = { cloud: "onedrive", v: 1, tokenKey: purpose.tokenKey, folder, account: rec.account ?? null };
   await registerLocationFromRedirect({ handles, descriptor: handle, rec, tokenKey: purpose.tokenKey, role: purpose.role, name: onedriveName(handle), type: "onedrive" });
   return `Added "${onedriveName(handle)}".`;

@@ -299,6 +299,6 @@ export function linkPlan(g, from, to, spec0, groupTitle = (db) => db) {
   if (!a || !b || from === to) return { error: "Choose two different nodes" };
   if (a.db === spec.ownerDb && b.db === spec.target) return { owner: from, other: to };
   if (spec.kind === "twoway" && b.db === spec.ownerDb && a.db === spec.target) return { owner: to, other: from };
-  if (a.db !== spec.ownerDb && !(spec.kind === "twoway" && a.db === spec.target)) return { error: `${spec.label} cannot start from a row of ${groupTitle(a.db)}` };
+  if (a.db !== spec.ownerDb && !(spec.kind === "twoway" && a.db === spec.target)) return { error: `${spec.label} cannot start from a row of ${groupTitle(a.db)}. Choose another row.` };
   return { error: `${spec.label} links to ${groupTitle(spec.target)}, not ${groupTitle(b.db)}` };
 }

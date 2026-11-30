@@ -8,7 +8,7 @@ const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
 const SHOTS = process.env.SHOTS || "";
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
 
 async function flow(browser, { phone = false } = {}) {

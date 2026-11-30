@@ -43,7 +43,7 @@ export function createLocalAdapter(storage = globalThis.localStorage, prefix = "
     storage.setItem(`${prefix}:__probe`, "1");
     storage.removeItem(`${prefix}:__probe`);
   } catch {
-    throw new Error("browser storage is blocked here");
+    throw new Error("Browser storage is blocked here. Allow site data for this page and reload.");
   }
   const keyOf = (col, id) => `${prefix}:${col}:${id}`;
   const matches = (item, filter) => Object.entries(filter || {}).every(([k, v]) => item[k] === v);

@@ -34,7 +34,7 @@ export function autoCalloutsBox({ chain, props, onPin = null, skip = () => new S
           h("div", { class: "ac-text rendered" }, rule.text || preset.label),
           h("div", { class: "ac-meta" },
             h("span", { class: "ac-badge" }, ico("wand-sparkles"), " automatic"),
-            onPin ? h("button", { type: "button", class: "ac-pin", title: "Turn this into a normal callout block", onClick: () => onPin(rule) }, ico("pin"), " Pin as block") : null)));
+            onPin ? h("button", { type: "button", class: "ac-pin", title: "Turn this into a normal callout block", onClick: () => onPin(rule) }, ico("pin"), " Pin as Block") : null)));
     }));
   };
   box.refresh = refresh;
@@ -49,7 +49,12 @@ export function autoCalloutsBox({ chain, props, onPin = null, skip = () => new S
 export function openRulesEditor({ rules = [], onSave, propNames = [], where = "" }) {
   let list = cleanRules(rules).map((r) => ({ ...r, when: { ...r.when } }));
   const dl = `ac-props-${Math.random().toString(36).slice(2, 8)}`;
-  const datalist = h("datalist", { id: dl }, [...new Set(propNames)].map((n) => h("option", { value: n })));
+  // suggestions: names (strings) or { name, label } (the label shows beside the name; the rule stores the name)
+  const seen = new Set();
+  const sugg = (propNames ?? []).map((n) => (n && typeof n === "object" ? { name: String(n.name ?? ""), label: typeof n.label === "string" ? n.label : "" } : { name: String(n ?? ""), label: "" }))
+    .filter((s) => s.name && !seen.has(s.name) && seen.add(s.name));
+  propNames = sugg.map((s) => s.name);
+  const datalist = h("datalist", { id: dl }, sugg.map((s) => h("option", { value: s.name, ...(s.label && s.label !== s.name ? { label: s.label } : {}) })));
   const body = h("div", { class: "rules-list" });
   const draw = () => {
     body.replaceChildren(...(list.length ? list.map((r, i) => {
@@ -92,7 +97,7 @@ export function openRulesEditor({ rules = [], onSave, propNames = [], where = ""
     list.push(newRule(propNames[0] ?? "", "is", "", "info", ""));
     draw();
     body.querySelector(".rule:last-child .r-prop")?.focus();
-  } }, ico("plus"), " Add rule");
+  } }, ico("plus"), " Add Rule");
   openModal({
     title: "Automatic callouts",
     content: h("div", { class: "rules-dialog" },

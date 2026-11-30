@@ -7,7 +7,7 @@ import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openMenu } from "./popover.js";
 import { openModal } from "./modal.js";
-import { toast } from "./dialogs.js";
+import { toast, errorToast } from "./dialogs.js";
 import { VIEW_TYPES } from "../dbviews.js";
 import { colLabel } from "../columnNames.js";
 import { validate } from "../schema.js";
@@ -227,7 +227,7 @@ export function renderGraph(a) {
   st.inst?.destroy();
   const root = h("div", { class: "dbg" });
   if (!edgeColumnsOf(mainDb(a), colsOf).length) {
-    root.append(h("p", { class: "hint dbg-hint" }, "Tip: add a Relation column to draw links between rows. Without one, the graph shows the rows only."));
+    root.append(h("p", { class: "hint dbg-hint" }, "Add a Relation column to draw links between rows. Without one, the graph shows rows only."));
   }
   const status = h("p", { class: "dbg-status hint", "aria-live": "polite" });
   const stage = h("div", { class: "dbg-stage" });
@@ -240,7 +240,7 @@ export function renderGraph(a) {
   let dead = false;
   st.inst = inst;
   root.__inst = inst; // test hook (e2e reads node screen positions)
-  init().catch((e) => { if (!dead) root.append(h("p", { class: "hint" }, `The graph could not be drawn: ${e.message}`)); });
+  init().catch((e) => { if (!dead) root.append(h("p", { class: "hint" }, `Could not draw the graph. ${e.message}`)); });
   return root;
 
   async function init() {
@@ -266,7 +266,7 @@ export function renderGraph(a) {
       edgeWidth: 1.6,
       linkMode: () => st.on,
       onOpen: (i) => activate(i),
-      onLink: (f, t) => { doLink(f, t).catch((e) => toast(e.message, "error")); },
+      onLink: (f, t) => { doLink(f, t).catch((e) => errorToast("Could not link the rows.", e, "Choose other rows and try again.")); },
       onArm: () => say(),
       onEdgeTap: (e, x, y) => edgeMenu(e, x, y)
     });
@@ -281,7 +281,7 @@ export function renderGraph(a) {
         const from = renderer.armed;
         if (from < 0) renderer.arm(i);
         else if (from === i) renderer.disarm();
-        else { renderer.disarm(); doLink(from, i).catch((e) => toast(e.message, "error")); }
+        else { renderer.disarm(); doLink(from, i).catch((e) => errorToast("Could not link the rows.", e, "Choose other rows and try again.")); }
         say();
       } else if (n.db === dataDbId) a.onOpenRow?.(n.id);
       else if (!a.readOnly) location.hash = `#row-${n.id}`;
@@ -342,7 +342,7 @@ export function renderGraph(a) {
         undoToast = null;
         try {
           await writeRel(node.id, node.db, spec, back);
-        } catch (e) { toast(e.message, "error"); }
+        } catch (e) { errorToast("Could not undo the change.", e, "Change the link by hand."); }
         if (!dead) rebuild({ still: true });
       } } });
     }
@@ -357,7 +357,7 @@ export function renderGraph(a) {
         if (p.error) { err ||= p.error; continue; }
         plan = p; spec = s; break;
       }
-      if (!plan) return toast(err || "These nodes cannot be linked.", "error");
+      if (!plan) return toast(err || "These nodes can't be linked.", "error");
       const owner = g.nodes[plan.owner], other = g.nodes[plan.other];
       const w = writeSpec(spec); // a backlink column writes the relation it mirrors, on the owning side
       const cur = withLink(owner.row.values?.[w.colId], other.id, w.limit);

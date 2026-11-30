@@ -18,8 +18,17 @@ test("text: blank and duplicate rows are flagged, unique ones are not", () => {
   assert.equal(m.has("r7"), false);
 });
 
-test("text: trimmed, case-sensitive", () => {
-  const m = keyProblems(mk(text, ["a", " a ", "A"]), text);
+test("text: trimmed, ignoring case by default", () => {
+  const m = keyProblems(mk(text, ["a", " a ", "A", "b"]), text);
+  assert.equal(m.get("r0"), "duplicate");
+  assert.equal(m.get("r1"), "duplicate");
+  assert.equal(m.get("r2"), "duplicate");
+  assert.equal(m.has("r3"), false);
+});
+
+test("text: keyCase sensitive keeps case apart (still trimmed)", () => {
+  const sens = { ...text, keyCase: "sensitive" };
+  const m = keyProblems(mk(sens, ["a", " a ", "A"]), sens);
   assert.equal(m.get("r0"), "duplicate");
   assert.equal(m.get("r1"), "duplicate");
   assert.equal(m.has("r2"), false);
@@ -53,11 +62,12 @@ test("fuzz: matches a brute-force check", () => {
   const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
   for (let t = 0; t < 300; t++) {
     const isNum = rnd(2) === 0;
-    const col = isNum ? num : text;
+    const sens = !isNum && rnd(2) === 0;
+    const col = isNum ? num : sens ? { ...text, keyCase: "sensitive" } : text;
     const pool = isNum ? [1, 2, 3, "2", null, "", 0] : ["a", "b", " a", "A", "", "  ", null, "b "];
     const vals = Array.from({ length: rnd(12) }, () => pool[rnd(pool.length)]);
     const rows = mk(col, vals);
-    const norm = (v) => (v == null ? null : isNum ? (String(v).trim() === "" ? null : Number(v)) : String(v).trim() || null);
+    const norm = (v) => (v == null ? null : isNum ? (String(v).trim() === "" ? null : Number(v)) : (sens ? String(v).trim() : String(v).trim().toLowerCase()) || null);
     const expect = new Map();
     rows.forEach((r, i) => {
       const k = norm(vals[i]);

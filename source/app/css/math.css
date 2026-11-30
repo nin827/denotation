@@ -7,7 +7,7 @@
 .math-loading { color: var(--muted); font-family: var(--mono); font-size: .85em; }
 
 .math-block { margin: 4px 0; min-width: 0; }
-.math-block-btn { display: flex; align-items: center; justify-content: center; gap: var(--sp-8); width: 100%; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; padding: 6px 4px; border-radius: var(--radius); cursor: pointer; overflow-x: auto; overflow-y: hidden; max-width: 100%; }
+.math-block-btn { display: flex; align-items: center; justify-content: safe center; gap: var(--sp-8); width: 100%; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; padding: 6px 4px; border-radius: var(--radius); cursor: pointer; overflow-x: auto; overflow-y: hidden; max-width: 100%; }
 .math-block-btn:hover:not(:disabled), .math-block-btn:focus-visible { background: var(--bg-hover); border-color: var(--border); }
 .math-block-btn:disabled { cursor: default; opacity: 1; }
 .math-block-btn.is-empty { justify-content: flex-start; color: var(--muted); font-size: var(--fs-md); }
@@ -18,7 +18,7 @@
 /* editor */
 .math-ta { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 16px; resize: vertical; min-height: 4.5em; }
 .math-preview { min-height: 3.2em; margin: 8px 0 0; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-soft); overflow-x: auto; overflow-y: hidden; display: flex; align-items: center; }
-.math-preview.is-display { justify-content: center; }
+.math-preview.is-display { justify-content: safe center; }
 .math-preview .katex-display { margin: 0; }
 .math-empty { color: var(--muted); font-size: var(--fs-md); font-style: italic; }
 .math-error { display: flex; gap: var(--sp-4); align-items: flex-start; color: var(--danger); font-size: var(--fs-md); margin-top: 6px; min-height: 1.2em; overflow-wrap: anywhere; }

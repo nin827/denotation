@@ -126,10 +126,10 @@ test("reading: allowed vs denied, no title leaks, trash hidden", async (t) => {
 
   const db = await s.call("read_page", { id: "db-groc" });
   assert.equal(db.data.kind, "database");
-  assert.deepEqual(db.data.columns.map((c) => c.name), ["Name", "Qty", "Double"]);
-  assert.deepEqual(db.data.rows.map((r) => r.values.Name), ["Milk", "Eggs"]);
+  assert.deepEqual(db.data.columns.map((c) => c.name), ["name", "qty", "double"]);
+  assert.deepEqual(db.data.rows.map((r) => r.values.name), ["Milk", "Eggs"]);
   const row = await s.call("read_page", { id: "row-eggs" });
-  assert.equal(row.data.values.Qty, 12);
+  assert.equal(row.data.values.qty, 12);
 
   const hits = await s.call("search", { query: "secret" });
   assert.deepEqual(hits.data.results, []);

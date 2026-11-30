@@ -197,7 +197,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
     }, cur.accent === value ? ico("check") : child ?? null);
     return h(
       "div",
-      { class: "swatch-grid", role: "group", "aria-label": "Accent color" },
+      { class: "swatch-grid", role: "group", "aria-label": "Accent colour" },
       mk("random", "Random", "swatch-random"),
       ACCENT_HUES.map((hue) => mk(hue, `Hue ${hue}`)),
       mk("grey", "Grey")
@@ -428,7 +428,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
     title: "Settings",
     content: body,
     actions: [
-      { label: "Reset all", run: () => {
+      { label: "Reset All", run: () => {
         set({ ...DEFAULTS, sidebarLocked: cur.sidebarLocked, favOpen: cur.favOpen, tplOpen: cur.tplOpen, settingsTab: cur.settingsTab });
         return false;
       } },

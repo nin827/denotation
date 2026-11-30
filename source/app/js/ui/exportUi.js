@@ -3,7 +3,7 @@
 import { colLabel } from "../columnNames.js";
 import { h } from "./dom.js";
 import { openModal } from "./modal.js";
-import { toast } from "./dialogs.js";
+import { toast, errorToast } from "./dialogs.js";
 import { ico } from "../icons/index.js";
 import { toCsv, csvSafeCell } from "../csv.js";
 import { toText } from "../dbviews.js";
@@ -253,7 +253,7 @@ export function openExportDialog(src, { format = null } = {}) {
         modal?.close();
       } }, ico("printer"), " Print\u2026")) : null,
       optionsPanel(),
-      h("label", {}, "File name", h("input", { type: "text", value: opts.name, maxlength: 120, spellcheck: "false", "aria-label": "File name", placeholder: "{title} {date}", title: "Tokens: {title}, {view}, {date} and {time}. The extension is added for you; names that repeat get (2), (3)\u2026", onInput: (e) => {
+      h("label", {}, "File name", h("input", { type: "text", value: opts.name, maxlength: 120, spellcheck: "false", "aria-label": "File name", placeholder: "{title} {date}", title: "Use {title}, {view}, {date} and {time}. The extension is added for you, and repeated names get (2), (3)\u2026", onInput: (e) => {
         opts.name = e.target.value;
         refresh();
       } })),
@@ -274,7 +274,7 @@ export function openExportDialog(src, { format = null } = {}) {
         saveStore({ ...store, last: opts });
         draw();
         toast(`Preset \u201c${presetName.value.trim()}\u201d saved.`);
-      } }, ico("save"), " Save as preset"))
+      } }, ico("save"), " Save as Preset"))
     ].filter(Boolean)); // replaceChildren writes a null as the word "null"
     refresh();
   };
@@ -305,7 +305,7 @@ export function openExportDialog(src, { format = null } = {}) {
         built = await buildFiles(src, state.items, opts, { databaseToMarkdown, firstTableCsv, attachments: multi ? state.output.kind !== "individual" : true });
       } catch (e) {
         if (!(e instanceof PdfUnavailable)) throw e;
-        toast(e.message, "error");
+        errorToast("Could not make the PDF.", e, "Choose another format or try again.");
         return false; // stay in the window
       }
       const { files, notes } = built;
@@ -314,7 +314,7 @@ export function openExportDialog(src, { format = null } = {}) {
       if (!multi && files.length === 1) {
         const f = files[0];
         const how = await saveBuiltFile(f);
-        toast(how === "copied" ? "Downloads are unavailable here, so it was copied to your clipboard." : `Exported ${f.name}${note}`);
+        toast(how === "copied" ? "Downloads are unavailable here, so it was copied to your clipboard." : `Exported ${f.name}.${note}`);
         return;
       }
       const day = new Date().toISOString().slice(0, 10);

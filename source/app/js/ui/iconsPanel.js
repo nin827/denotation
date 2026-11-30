@@ -6,11 +6,13 @@ import { ico, svgFor } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
 import { newId } from "../ids.js";
-import { addIcon, renameIcon, removeIcon, cleanIcons, uniqueName, nameProblem, customRef, MAX_ICONS, MAX_NAME, MAX_PNG, MAX_SVG, MAX_TOTAL, PNG_SIDE, totalSize } from "../customIcons.js";
+import { addIcon, renameIcon, removeIcon, cleanIcons, uniqueName, nameProblem, customRef, MAX_ICONS, MAX_NAME, MAX_SVG, MAX_TOTAL, PNG_SIDE, totalSize } from "../customIcons.js";
+import { traceToSvg } from "../iconTrace.js";
 import { setCustomIcons } from "../iconRegistry.js";
 import { iconColorCss } from "../iconColor.js";
 
 const MAX_FILE = 1048576;
+const TRACE_SIDE = 128; // a PNG is traced at up to this many pixels on its longest side
 const PREVIEW_COLORS = [null, 30, 150, 240, "grey"];
 const PREVIEW_NAMES = ["Default", "Red", "Green", "Blue", "Grey"];
 
@@ -33,36 +35,34 @@ const loadPng = (file) => new Promise((res, rej) => {
   };
   img.src = url;
 });
-/** A PNG File as a PNG data URL at most PNG_SIDE pixels on its longest side (smaller when the data URL would be too long). */
-export async function pngDataUrl(file) {
+/** A PNG File traced into SVG text: drawn on a canvas (at most TRACE_SIDE pixels on the longest side, never enlarged), then traced. */
+export async function tracePng(file) {
   const img = await loadPng(file);
   const w = img.naturalWidth, hgt = img.naturalHeight;
   if (!w || !hgt) throw new Error("That PNG has no size.");
-  for (let side = PNG_SIDE; side >= 16; side = Math.floor(side * 0.75)) {
-    const k = Math.min(1, side / Math.max(w, hgt));
-    const c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round(w * k));
-    c.height = Math.max(1, Math.round(hgt * k));
-    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-    const url = c.toDataURL("image/png");
-    if (url.length <= MAX_PNG) return url;
-  }
-  throw new Error("That PNG is too detailed to shrink to an icon. Use a simpler picture.");
+  const k = Math.min(1, TRACE_SIDE / Math.max(w, hgt));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(hgt * k));
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, c.width, c.height);
+  const { data, width, height } = g.getImageData(0, 0, c.width, c.height);
+  return traceToSvg({ width, height, data }).svg;
 }
-/** A File as { kind, data } ready for addIcon (SVG text, or a scaled PNG data URL); throws a readable Error. */
+/** A File as { kind: "svg", data } ready for addIcon (SVG text, or a PNG traced into SVG); throws a readable Error. */
 export async function readIconFile(file) {
   const name = String(file?.name ?? "");
   const isSvg = file?.type === "image/svg+xml" || /\.svg$/i.test(name);
   const isPng = file?.type === "image/png" || /\.png$/i.test(name);
   if (!isSvg && !isPng) throw new Error("Choose an SVG or a PNG file.");
   if (file.size > MAX_FILE) throw new Error("That file is too large (limit 1 MB).");
-  return isSvg ? { kind: "svg", data: await readText(file) } : { kind: "png", data: await pngDataUrl(file) };
+  return isSvg ? { kind: "svg", data: await readText(file) } : { kind: "svg", data: await tracePng(file) };
 }
 
 const GUIDE = [
   "One simple shape on a transparent background. The colour in the file is ignored: the icon takes the colour you choose, like the built-in icons.",
   `SVG: 24 × 24 viewBox recommended, strokes about 2 px (like Lucide), only paths and basic shapes (path, circle, ellipse, rect, line, polyline, polygon). Scripts, styles, text, images, gradients and links are removed. Keep each file under ${Math.round(MAX_SVG / 1024)} KB.`,
-  `PNG: square, ${PNG_SIDE} × ${PNG_SIDE} px recommended (larger files are scaled down to that). Draw it in solid black (any single colour works) on a transparent background, with no white or coloured fill behind the shape: the opaque parts become the icon and their colour is replaced by the one you choose. Avoid soft shadows and thin 1 px lines; they blur when scaled.`,
+  `PNG: traced into a vector shape. Square, ${PNG_SIDE} × ${PNG_SIDE} px recommended (larger files are scaled down). Draw it in solid black on a transparent background (a white background works too: dark parts become the shape). The shape's colour is replaced by the one you choose. Holes are kept. Avoid soft shadows, gradients and fine details: a very detailed picture is too big to trace into an icon.`,
   `Names use lowercase letters, digits and hyphens. A repository can hold ${MAX_ICONS} icons (about ${Math.round(MAX_TOTAL / 1000)} KB in all). Renaming or deleting an icon leaves a placeholder where a page still uses the old name.`
 ];
 
@@ -179,7 +179,7 @@ export function openIconsPanel(env, repo) {
       e.preventDefault();
       input.click();
     }
-  } }, ico("image-plus"), " Add icons… ", h("span", { class: "hint" }, "SVG or PNG, or drop files here"), input);
+  } }, ico("image-plus"), " Add Icons… ", h("span", { class: "hint" }, "SVG or PNG, or drop files here"), input);
   for (const t of ["dragenter", "dragover"]) drop.addEventListener(t, (e) => {
     e.preventDefault();
     drop.classList.add("over");

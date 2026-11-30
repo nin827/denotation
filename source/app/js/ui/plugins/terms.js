@@ -121,7 +121,7 @@ function pick(ctx, { onPick, onCancel } = {}) {
     try {
       await saveTermData(ctx.ws, repo, { terms: cleanTerms([...termsOf(repo), t]) });
     } catch (e) {
-      return void (err.textContent = e?.message || "Could not save.");
+      return void (err.textContent = e?.message || "Could not save. Check the entry and try again.");
     }
     finish(t.id);
   };
@@ -132,9 +132,9 @@ function pick(ctx, { onPick, onCancel } = {}) {
     }
   });
   const form = h("details", { class: "term-new" },
-    h("summary", {}, ico("plus"), " New term"),
+    h("summary", {}, ico("plus"), " New Term"),
     h("div", { class: "term-new-body" }, nText, nDom, nDef, err,
-      h("div", { class: "ip-btns" }, h("button", { type: "button", class: "primary", onClick: create }, "Create and insert"))));
+      h("div", { class: "ip-btns" }, h("button", { type: "button", class: "primary", onClick: create }, "Create and Insert"))));
   body.replaceChildren(input, list, form);
   draw();
   setTimeout(() => input.focus(), 0);

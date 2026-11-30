@@ -2,7 +2,7 @@
 // "Edit columns as JSON" format (ticket 010).
 import { COLUMN_TYPES, validateColumn } from "./schema.js";
 import { newId } from "./ids.js";
-import { colLabel, columnNameProblem, labelProblem } from "./columnNames.js";
+import { colLabel, columnNameProblem, labelProblem, isLegacyName } from "./columnNames.js";
 import { sanitizeTree } from "./typeTree.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -238,7 +238,7 @@ export function sectionColumns(columns, groups) {
 
 // ---------- columns as JSON ----------
 
-const COLUMN_FIELDS = new Set(["id", "name", "label", "type", "icon", "iconColor", "description", "config", "typeText", "typeRef", "schema", "display", "key"]);
+const COLUMN_FIELDS = new Set(["id", "name", "label", "type", "icon", "iconColor", "description", "config", "typeText", "typeRef", "schema", "display", "key", "keyCase"]);
 const GROUP_FIELDS = new Set(["id", "label", "parentId", "colIds"]);
 /** The text shown by "Edit columns as JSON". */
 export function columnsToJson(columns, groups) {
@@ -258,6 +258,7 @@ export function columnsToJson(columns, groups) {
     if (c.config && Object.keys(c.config).length) out.config = c.config;
     if (isDisplay(c.display) && c.display !== "clip") out.display = c.display;
     if (c.key === true && (c.type === "text" || c.type === "number")) out.key = true;
+    if (c.key === true && c.type === "text" && c.keyCase === "sensitive") out.keyCase = "sensitive";
     return out;
   });
   return JSON.stringify({ columns: cols, columnGroups: cleanGroups(columns, groups) }, null, 2);
@@ -299,7 +300,8 @@ export function parseColumnsJson(text) {
     if (ids.has(id)) return err(`${where}: the id "${id}" is used twice.`);
     ids.add(id);
     if (typeof c.name !== "string" || !c.name.trim()) return err(`${where}: "name" is required.`);
-    const name = c.name.trim();
+    const raw = c.name.trim();
+    const name = isLegacyName(raw) ? raw.toLowerCase() : raw; // names are lowercase (ticket 035): capitals are lowered, other problems reported as typed
     const badName = columnNameProblem(name);
     if (badName) return err(`${where}: ${badName}.`);
     if (names.has(name.toLowerCase())) return err(`${where}: another column is already called "${name}".`);
@@ -312,6 +314,7 @@ export function parseColumnsJson(text) {
     if (c.config !== undefined && !isObj(c.config)) return err(`${where}: "config" must be an object.`);
     if (c.display !== undefined && !isDisplay(c.display)) return err(`${where}: "display" must be one of ${DISPLAY_MODES.join(", ")}.`);
     if (c.key !== undefined && typeof c.key !== "boolean") return err(`${where}: "key" must be true or false.`);
+    if (c.keyCase !== undefined && c.keyCase !== "sensitive") return err(`${where}: "keyCase" must be "sensitive" or left out.`);
     if (c.key === true && c.type !== "text" && c.type !== "number") return err(`${where}: "key" is only for text and number columns.`);
     for (const k of ["typeText", "typeRef", "schema"]) if (c[k] !== undefined && c.type !== "json") return err(`${where}: "${k}" is only for type "json".`);
     if (c.typeRef !== undefined && (typeof c.typeRef !== "string" || !c.typeRef)) return err(`${where}: "typeRef" must be a type id.`);
@@ -330,6 +333,7 @@ export function parseColumnsJson(text) {
     }
     if (c.display !== undefined && c.display !== "clip") col.display = c.display;
     if (c.key === true) col.key = true;
+    if (c.key === true && c.type === "text" && c.keyCase === "sensitive") col.keyCase = "sensitive";
     const bad = validateColumn(col);
     if (bad) return err(`${where}: ${bad}.`);
     columns.push(col);

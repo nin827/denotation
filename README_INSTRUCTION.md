@@ -42,18 +42,18 @@ To stop it, press Ctrl+C in the terminal. Your pages stay in the browser and wil
 
 ### B. Install it as an app
 
-Denotation is published on GitHub Pages (`https://<user>.github.io/<repo>/`; the repository root forwards to the app in `source/app/`), so you can use it straight from the web address, with nothing to install and no account.
+Denotation is published on GitHub Pages (`https://<user>.github.io/<repo>/`), so you can use it straight from the web address, with nothing to install and no account.
 
-- **Try it first.** Just open the address and use it in a tab; installing is optional and keeps the same data.
-- **Install.** Open **⋯ → Install app**. Where the browser allows it (Chrome, Edge, Android) its install dialog opens; otherwise it tells you where to find install in your browser menu. **⋯ → Settings → About** shows the same, plus the version. On iPhone and iPad, tap **Share → Add to Home Screen**. An installed app has its own window and icon.
-- **Tabs in the installed app.** An installed window has no browser tabs, so Denotation shows its own tab strip at the top. Clicking a link or page replaces the current tab; **Ctrl/Cmd+click** or **middle-click** opens it in a new tab. **+** opens a new tab on the repository, **×** or middle-click closes one (the last tab stays), and **Ctrl+Page Down / Page Up** switches. Open tabs are remembered. In a normal browser tab there is no strip (use the browser's tabs).
+- **Try it first.** Open the address and use it in a tab. Installing is optional and keeps the same data.
+- **Install.** Open **⋯ → Install app** (it disappears once the app is installed). Where the browser allows it (Chrome, Edge, Android) its install dialog opens. Otherwise a note tells you where to find install in your browser menu. **⋯ → Settings → About** shows the same, with an **Install App** button. On iPhone and iPad, tap **Share → Add to Home Screen**. An installed app has its own window and icon, and its own tabs (see [Tabs in the installed app](#tabs-in-the-installed-app)).
 - **Offline.** After the first visit the whole app is saved on your device, so it opens and works with no connection. Your data stays on your device (or in the folder you chose) either way.
-- **Updates.** When a new version is published, an **Update available · Reload** message appears. Pending edits are saved first, then the app reloads on the new version. Nothing changes until you tap Reload. To check straight away, open **Settings → About → Check for updates**: if there's a newer version it saves your work, updates and reloads; otherwise it says you're on the latest version (this needs a connection).
-- **Keeping your data.** The app asks the browser to keep its data. Safari may still clear it after about 7 days without use unless the app is added to the Home Screen.
+- **Updates.** When a new version is published, **Update available** appears, with a **Reload** button. Pending edits are saved first, then the app reloads. Nothing changes until you press it.
+- **Check now.** **⋯ → Settings → About → Check for Updates** looks for a new version straight away and shows each step: checking, downloading, saving your changes, restarting. It gives up on a stalled check after 15 s, and waits at most 10 s for your changes to sync before restarting. If you're up to date it says so. This needs a connection.
+- **Keeping your data.** The app asks the browser to keep its data. Safari may still clear it after about 7 days without use, unless the app is on the Home Screen.
 
 ### C. Inside a Claude artifact
 
-If the app is opened as a Claude artifact, it saves your workspace to Claude's own storage instead of your browser. The sidebar footer always says where your data is going (see [section 7](#7-your-data)).
+Opened as a Claude artifact, the app saves your workspace to Claude's own storage instead of your browser. The sidebar footer says where your data goes.
 
 ---
 
@@ -67,38 +67,33 @@ The sidebar is on the left. From top to bottom:
 |---|---|
 | **New** button | Opens a menu to create a page, database, sheet, or a database from a CSV file |
 | Search icon | Opens quick find |
-| Pin icon | Keep the sidebar open (on a wide screen). When it is already pinned the icon hides the sidebar instead. On a phone it just closes the sidebar |
-| **⋯** (workspace menu) | Everything that applies to the whole workspace: **Settings** (sections: [Appearance](#8-appearance), Privacy, Storage & sync, AI, About), **[Feedback](#6-feedback)**, **Trash**, **Archive**, **Repository ▸** (pick which repository the sidebar shows, or create one; it also holds the current repository's **Open**, **Rename…**, **Constants…**, **Statuses…**, **Terms…**, **Types…**, **Repository graph** and **AI access…**. The repository itself is not a row in the sidebar: its pages and databases sit at the top level), **Install app**, **Import / Export ▸** and, when a main storage location is connected, **Pull** / **Push**. **Storage…** and **AI access…** are in **Settings → Storage & sync** and **Settings → AI** |
+| Pin icon | Keeps the sidebar open on a wide screen. When it is already pinned, the icon hides the sidebar instead. On a phone it closes the sidebar |
+| **⋯** (workspace menu) | Everything for the whole workspace: **Repository:** (pick a repository, or **New repository…**; for the current one: **Open**, **Rename…**, **Constants…**, **Statuses…**, **Terms…**, **Types…**, **Icons…**, **New group…**, **Repository graph**, **AI access…**), **Show:**, **Sort:**, **Settings**, **Graph**, **Archive**, **Trash**, **Manage:** (export and import), **Pull** / **Push** (with a main storage location), **Feedback**, **Install app** and **Lock now** (with a PIN set). The repository itself is not a row: its pages and databases sit at the top level |
 | **Favourites** | Pages you starred (only shown when you have some). Folds; the fold is remembered |
-| The repository | The repository you picked (**⋯ → Repository**), with its pages nested underneath. Opening a page in another repository switches to it |
+| The repository | The repository you picked (**⋯ → Repository:**), with its pages nested underneath. Opening a page in another repository switches to it |
 | Footer | Where your data is stored (this browser, or the connected folder) |
 
-On a wide screen the sidebar is pinned open by default. Click the **pin icon** at its top to hide it; it then slides in over the page whenever you move the pointer to the left edge of the window and slides away when you leave. Clicking the small button at the top left while it is hidden (or the pin icon while it is showing) pins it open again. On a phone or tablet the small button at the top left slides the sidebar in as an overlay; tap outside it or pick a page to close it. **Ctrl/Cmd + \\** also shows and hides the sidebar.
+On a wide screen the sidebar is pinned open. Click the pin icon to hide it. It then slides in when you point at the left edge of the window, and away when you leave. Click the small button at the top left (or the pin icon while the sidebar shows) to pin it again. On a phone or tablet that button slides the sidebar in over the page. Tap outside it or pick a page to close it. **Ctrl/Cmd + \\** also shows and hides it.
 
 ### Export (PDF, Markdown, CSV)
 
-There is one **Export** window. **⋯ Page options → Export…** opens it with the open page, row or database; **⋯ → Manage: → Export…** opens it empty.
+There is one **Export** window. **Page options (⋯) → Export…** opens it with the open page, row or database. **⋯ → Manage: → Export…** opens it empty.
 
 - **Items** (top): **+ Add** pages and databases (several allowed, the same database twice too); for each database pick a view (its filters, sort and visible columns) or *(All rows and columns)*; × removes an item. Items whose page was deleted are skipped with a note.
 - Items are compact rows; long titles scroll, and the view, format and Rename controls keep a fixed width. **Rename** opens a small prompt for that item's file name (the grey placeholder shows an example such as `Intro_{date}`; tokens `{title}`, `{view}`, `{date}`, `{time}` work; the extension is added for you): **Confirm** (Enter) or **Cancel** (Esc). Confirming an empty name goes back to the File name pattern. A renamed item shows an accent **Renamed** button with a check; hover it to see the name. Each item also has its own **format** (*Default* = the export-wide choice, or PDF / MD / CSV / PNG; CSV only for databases).
 - Formats: **PDF** (a real .pdf made by the app), **MD** (one Markdown file per page or database), **CSV** (one file per database, column labels as headers; greyed out when only pages are chosen) and **PNG** (one image per paper page, numbered when there are several). **Print…** (shown when the open page is the only item) uses the browser's print dialog instead, for the closest match to the screen.
 - **Custom**: when the items include both pages and databases, it replaces the format buttons: *Pages as* PDF, MD or PNG; *Databases as* PDF, MD, CSV or PNG (one each).
 - Format settings show below in one panel, only for the formats that will be produced: **Paper** (size, orientation, margins in mm, px or in (type `0.5in` or `12px` in a field to convert), paper colour; used by PDF and PNG), **Image** (Image size 1× / 2× / 3×, **Save as JPG** (JPEG files instead of PNG), **Compression** for JPEG quality, greyed out until Save as JPG is ticked), **MD** and **CSV**.
-- **Print setup** (paper size, orientation, paper colour, margins) belongs to the repository: every export in it shares it, and changes in the Paper group are saved when the Export window closes. Tick **Temporarily Unlink Print Setup** to change the paper for this export only. Presets keep paper settings only when saved while unlinked (applying one ticks Unlink). **Print…** and Print Mode use the repository's page size and paper colour.
+- **Print setup** (paper size, orientation, paper colour, margins) belongs to the repository: every export in it shares it, and changes in the Paper group are saved when the Export window closes. Tick **Temporarily Unlink Print Setup** to change the paper for this export only. Presets keep paper settings only when saved while unlinked (applying one ticks Unlink). **Print…** and Print mode use the repository's page size and paper colour.
 - PDF and PNG use the standard PDF fonts: Western European text is fine, other scripts (CJK, emoji, Greek, Cyrillic) show as "?". Charts, graphs, flowcharts, pivot tables, previews and images other than JPEG / simple PNG show as labelled boxes; math shows its source.
 - File name tokens: `{title}`, `{view}`, `{date}`, `{time}`; names that repeat get (2), (3)….
-- **Output** (several items): a **Folder** you choose (Chrome / Edge; remembered per preset; files of the same name are replaced; your storage folder is refused), a **ZIP download**, or **Individually** (each file as its own download, handy for giving several files to an AI tool at once; needs more than one file; your browser may ask to allow multiple downloads). Presets keep the choice.
+- **Output** (several items): a **Folder** you choose (Chrome / Edge; remembered per preset; files of the same name are replaced; your storage folder is refused), a **ZIP Download**, or **Individually** (each file as its own download, handy for giving several files to an AI tool at once; needs more than one file; your browser may ask to allow multiple downloads). Presets keep the choice.
 - **Presets** also save the items, views and output, so a saved preset is a one-click repeatable export. Presets are kept in this browser.
 
-The options per format:
+Two formats have extra options:
 
-**⋯ Page options → Export…** opens a dialog for the open page, row or database:
-
-- **PDF**: choose **paper size** (A3, A4, A5, Letter, Legal), **orientation**, **paper colour** and the four **margins** (mm). It opens your browser's print dialog; pick **Save as PDF**. The paper colour and the text colour that goes with it replace the current theme in the print, and the sidebar and toolbars are left out. If your browser leaves the colour out, turn on "Background graphics" in its print dialog.
-- **Markdown**: regular Markdown, with no `[[wiki links]]` or app-specific chips: links to other pages become their titles, embeds and values become their text, block references become `@alias`. Optionally keep the page properties as front matter. A database exports as a table.
-- **CSV**: for databases (every column and row) and for pages that contain a table; choose comma, semicolon or tab, and whether to add the byte order mark Excel likes. When the database has Structured columns you also choose how they are written: **As text** (default, like the table shows them) or **As raw JSON**, with a toggle **Include internal IDs** (with it the file holds the stored form, line and Term ids included, for backups and re-import; without it lines and Terms are named).
-- **File name**: a template such as `{date} {title}` (`{title}`, `{date}`, `{time}`); the extension is added. For PDF the name is what your browser proposes.
-- **Presets**: type a name and **Save as preset** to keep the current paper, margins, colour, file name and format; pick one from **Preset** to apply it, or delete it with the bin button. The last options you used are remembered too. Presets and options are stored in this browser only.
+- **Markdown** is regular Markdown, with no `[[wiki links]]` or app-specific chips. Links to other pages become their titles, embeds and values become their text, and block references become `@alias`. You can keep the page properties as front matter. A database becomes a table.
+- **CSV** works for databases (every column and row) and for pages that contain a table. Choose comma, semicolon or tab, and whether to add the byte order mark Excel likes. Structured columns are written **As text** (default) or **As raw JSON**. With **Include internal IDs** the file holds the stored form (line and Term ids included), for backups and re-import.
 
 ### On a phone or tablet
 
@@ -112,41 +107,79 @@ Denotation works on phones and tablets too:
 
 Folders and storage locations need Chrome or Edge on a computer. On a phone, use ZIP export and import to move your workspace.
 
+### Tabs in the installed app
+
+An installed window has no browser tabs, so Denotation shows its own tab strip at the top. In a normal browser tab there is no strip: use the browser's tabs.
+
+- Clicking a link or a page replaces the current tab. **Ctrl/Cmd+click** or **middle-click** opens it in a new tab instead. The sidebar page menu has **Open in new tab** too.
+- **+** opens a new tab on your repository. **×**, or a middle-click on the tab, closes it. The last tab stays.
+- **Ctrl+Page Down** and **Ctrl+Page Up** switch tabs (**Cmd** on a Mac). Up to 20 tabs stay open, and they are remembered.
+
 ### Repositories, pages and databases
 
-- A **repository** is a top-level container, like a notebook or a project folder. A new workspace starts with one called "My repository", holding a welcome page and a small example database.
+- A **repository** is a top-level container, like a notebook or a project folder. A new workspace starts with one called "My repository", with a welcome page and a small example database.
 - A **page** holds blocks of content. Pages can contain **sub-pages**, as deep as you like. Click the small arrow beside a name to fold or unfold what is inside.
 - A **database** holds rows of structured data. See [section 4](#4-databases).
-- Click a repository's name to open its **home page**. It is a normal page: write blocks at the top. Below them, **Contents** lists its pages and databases with **New page**, **New database** and a **More** menu. Change how it shows from the page's ⋯ menu → **Contents:** (Cards, List or Hidden; Above or Below the page text). Icon, cover, Full width, Small text and Lock page work as on any page.
-- A repository has a **label** (its title, shown everywhere) and a **name** (an identifier: letters, digits and `_`, unique among repositories), shown small under the title. Change both with **Rename…** (page ⋯ menu, sidebar menu, or workspace menu → Repository). Changing the label never changes the name. Existing repositories got a name made from their label once.
+- Click a repository's name to open its **home page**. It is a normal page: write blocks at the top. Below them, **Contents** lists its pages and databases, with **New Page**, **New Database** and a **More** menu. Change how it shows with **Page options (⋯) → Contents:** (Cards, List or Hidden; Above or Below the page text).
+- A repository has a **label** (its title, shown everywhere) and a **name** (an identifier: letters, digits and `_`, unique among repositories), shown small under the title. **Rename…** changes both (**⋯ → Repository: → Rename…**). Changing the label never changes the name.
 
-Create something new with the **New** button in the sidebar. It adds to the repository you are currently in. The menu offers:
+The **New** button in the sidebar adds to the repository you are in. Its menu offers:
 
 - **Page**
-- **Database** and **Sheet** (listed under *Original source*)
+- **From template:** a new page from one of your [templates](#templates)
+- **Database** and **Sheet** (under *New source*)
 - **Database from CSV…**
-- **From template…** (makes a new page from one of your [templates](#templates))
-- **Database view of…** and **Sheet view of…** (listed under *View of an existing source*, see [linked views](#linked-views))
+- **Database view of:** and **Sheet view of:** (under *View of an existing source*, see [linked views](#linked-views))
 
-Create a new repository from **⋯ → Repository → New repository…**.
+Create a repository with **⋯ → Repository: → New repository…**.
 
-### The page menu (right-click, long-press or Shift+F10)
+### The page menu
 
-Every item in the sidebar has its own menu:
+Every item in the sidebar has a menu. Click an item (or press Enter on it) to open the page.
 
 - **Desktop:** right-click it.
 - **Phone or tablet:** press and hold it for about half a second.
-- **Keyboard:** Tab to the item and press **Shift+F10** (or the Menu key). This uses your browser's standard context-menu key, so it can depend on your system.
+- **Keyboard:** Tab to the item and press **Shift+F10** (or the Menu key). This is your browser's context-menu key, so it can depend on your system.
 
-The menu is grouped: **Add sub-page:** (or **Add page or database:** and **Graph** on a repository), plus **Open in new tab** in the installed app; **Rename**, **Duplicate** and **Add to favorites** / **Remove from favorites**; **Move:** (**Move up**, **Move down**, and **Move to:** another page); **Other:** for less common items (**ID**, **Hide from sidebar**, **Archive**, **Data source** on a database, **Constants… / Statuses… / Terms… / Types…** on a repository, **AI access…**); then **Move to trash** on its own. Click a page (or press Enter on it) to open it.
+From top to bottom:
 
-**Reorder and nest.** Pages in the tree are ordered by creation until you move one. With a mouse or pen, drag a page up or down among its siblings; drop it on the middle of another page to nest it inside. **Move up** and **Move down** in the menu do the same from the keyboard or on touch (touch has no dragging, so a long-press never starts a drag). Only the page you moved changes; the others keep their place. Repositories, favourites and templates are not reordered.
+- **Add sub-page:** (**Add page or database:** on a repository), **Graph** (repository only) and **Open in new tab** (installed app only).
+- **Rename**, **Duplicate**, **Add to favourites** / **Remove from favourites** and **Groups:**.
+- **Move:** with **Move up**, **Move down** and **Move to:** another page.
+- **Other:** for less common items: **Folder:**, **ID**, **Hide from sidebar**, **Archive**, **Set as data source** / **Unset data source** (databases), **Constants…**, **Statuses…**, **Terms…**, **Types…** and **Icons…** (repositories) and **AI access…**.
+- **Move to trash**, always last.
 
-When you are on a page, the **⋯ Page options** button at the top has more: change icon, **Graph:** (Local graph, Graph appearance), **Display:** (Full width, Small text, Lock page), **Duplicate**, **Move to** another page or repository, **Export as Markdown**, **Add a property**, **Automatic callouts…**, **Template** (and **Template for ▸** on a template), **Archive** and **Move to trash**. On a database, the database settings are grouped under **Database:** (Automatic callouts, Data source, Row pages, New row template, New row from template, Rename, Primary key); the same **Database:** list is in the database toolbar's **⋯**. Beside it is a star to add the page to your favorites. You can also add an icon and a cover (a choice of eight gradients) from the top of the page.
+**Reorder and nest.** Pages are ordered by creation until you move one. With a mouse or pen, drag a page up or down among its siblings, or drop it on the middle of another page to nest it inside. **Move up** and **Move down** do the same from the keyboard or on touch (a long-press never starts a drag). Only the page you moved changes. Repositories, favourites and templates can't be reordered.
 
-**Image icons.** In **Add icon** / **Change icon**, choose **Upload image…** and pick a PNG, JPEG, GIF, WebP or SVG file (pages and database rows). Denotation keeps a small copy (at most 256 px, about 60 KB) and remembers the file's name, size and original resolution; hover the icon or open the picker to see them (for example `logo.png · 34 KB · 512×512`). SVGs become a picture. Choosing an emoji or built-in icon replaces the image; **Remove icon** clears it.
+On a page, the **Page options** button (⋯) at the top has more:
 
-The breadcrumb at the top shows where you are; click any part to go back up.
+- **Add icon** / **Change icon** and **Add a property**. On a repository, **Rename…** too.
+- **Display:** (**Full width**, **Small text**, **Lock page**) and **Graph:** (**Local graph**, **Graph appearance…**). A repository also has **Contents:**.
+- **Database:** on a database: **Rename…**, **Primary key…**, **Row pages**, **Data source**, **New row template**, **New row from template:** and **Automatic callouts…**. The database toolbar's **⋯ → Database:** has the same list.
+- **Duplicate** and **Move to:**.
+- **Export…**.
+- **Other:** with **ID**, **Automatic callouts…**, **Template** (a template also has **Template for:**), **Hide from sidebar**, **Archive** and **AI access…**. A repository's **Other:** also holds **Constants…**, **Statuses…**, **Terms…**, **Types…** and **Icons…**.
+- **Move to trash**.
+
+On a database row's own page, **Page options (⋯)** has **Change icon**, **Export…** and **Delete row**.
+
+A star beside it adds the page to your favourites. You can also add an icon and a cover (a choice of eight gradients) from the top of the page.
+
+**Image icons.** In **Add icon** / **Change icon**, choose **Upload image…** and pick a PNG, JPEG, GIF, WebP or SVG file (pages and database rows). Denotation keeps a small copy (at most 256 px, about 60 KB) and remembers the file's name, size and original resolution. Hover the icon or open the picker to see them, for example `logo.png · 34 KB · 512×512`. Choosing an emoji or built-in icon replaces the image. **Remove icon** clears it.
+
+The breadcrumb at the top shows where you are. Click any part to go back up.
+
+### Page ID and alias
+
+Every page has an ID. You can also give it a short **alias**, which is easier to type in links.
+
+1. Right-click the page → **Other:** → **ID**. On a page, use **Page options (⋯) → Other: → ID**. The **Page ID** dialog opens.
+2. The ID and the reference are copy-only. Select them, or press **Copy ID**.
+3. Type, change or clear the **Alias** (empty removes it), then press **Save**.
+
+An alias is lowercase: a letter first, then letters, digits, `-` or `_`, up to 32 characters, unique among pages. Capitals you type become lowercase. Repositories and databases use their identifier name instead, in the same field. A duplicated page starts with no alias.
+
+To link a page, type `@@alias` (or `@@<id>`, or the title with `_` for spaces) and a space. `x@@alias` makes a hidden link that draws no line in the graph. An unknown name stays as text. `@@page.alias` links to a block (see [block references](#blocks)).
 
 ### Quick find
 
@@ -154,72 +187,89 @@ Press **Ctrl/Cmd + K** (or click **Search**) and start typing. It searches page 
 
 ### Favourites
 
-Star a page with the star at the top of the page, or choose **Add to favourites** from its menu. It then appears under **Favourites**, its own section at the very top of the sidebar, above the page tree (hidden when empty). Click its heading to fold it; the fold is remembered. Repositories cannot be favourited. A hidden page you starred still shows here.
+Star a page with the star at the top of the page, or choose **Add to favourites** from its menu. It then appears under **Favourites**, a section at the top of the sidebar (hidden when empty). Click its heading to fold it; the fold is remembered. Repositories can't be favourites. A hidden page you starred still shows here.
 
 ### Hidden pages
 
-**Hide from sidebar** (page ⋯ menu, or right-click, long-press or Shift+F10 on a sidebar row) takes a page and its sub-pages out of the sidebar tree. They still open by link, `[[` links, embeds, backlinks, Ctrl+K and the graph. A hidden page shows a **Hidden** badge under its title with an **Unhide** button; **Show in sidebar** in the menu does the same. Repositories can't be hidden.
+**Hide from sidebar** (in **Other:** in the page menu or in **Page options (⋯)**) takes a page and its sub-pages out of the sidebar tree. They still open by link, `[[` links, embeds, backlinks, Ctrl/Cmd + K and the graph. A hidden page shows a **Hidden** badge under its title with an **Unhide** button. **Show in sidebar** in the menu does the same. Repositories can't be hidden.
 
 ### Show: and Sort:
 
-⋯ → **Show:** has four checkboxes, all remembered. **File Name** and **File ID** choose what a sidebar row shows: the title, the identifier (a repository's or database's name, otherwise the page id), or both as `Title (id)`. One of the two always stays on. **Hidden Files** lists hidden pages in the sidebar, dimmed with an eye-off icon. **Print Mode** is a clean reading view: no sidebar, toolbars or editing controls, dark text on white paper at a comfortable width. Leave it with **Exit print mode** or Esc. Printing from the browser gives the same clean output.
+**⋯ → Show:** has four checkboxes, all remembered.
 
-⋯ → **Sort:** sorts the sidebar by **Name**, **Date created**, **Date modified** or **Type**. Sorts stack (up to 4): the first decides, the next breaks ties. Pick a sort again to flip its direction, **Remove** one, or **Clear sort (Manual)** to go back to your own drag order. While a sort is on, drag a page onto another to nest it; reordering by hand needs the sort cleared. Favourites follow the sort; Templates keep their order.
+- **File name** and **File ID** choose what a sidebar row shows: the title, the identifier (a repository's or database's name, otherwise the page ID), or both as `Title (id)`. One of the two always stays on.
+- **Hidden files** lists hidden pages in the sidebar, dimmed with an eye-off icon.
+- **Print mode** is a clean reading view: no sidebar, toolbars or editing controls, and dark text on white paper at a comfortable width. Leave it with **Exit print mode** or Esc. Printing from the browser gives the same output.
 
-Menu entries that open a further list end with ":" (for example **Show:**, **Manage:** (import and export), **Move to:**, **Turn into:**).
+**⋯ → Sort:** sorts the sidebar by **Name**, **Date created**, **Date modified** or **Type**. Sorts stack (up to 4): the first decides and the next breaks ties. Pick a sort again to flip its direction, or **Remove** one. **Clear sort (Manual)** goes back to your own order. While a sort is on, you can still drag a page onto another to nest it, but reordering by hand needs the sort cleared. Favourites follow the sort. Templates keep their order.
+
+A menu entry that opens a further list ends with ":" (for example **Show:**, **Manage:** and **Move to:**).
 
 ### Trash
 
-**Move to trash** hides a page everywhere else, but nothing is gone yet. Open **Trash** in the sidebar to:
+**Move to trash** hides a page everywhere else, but nothing is gone yet. Open **⋯ → Trash** to:
 
 - **Restore** a page, or
-- **Delete forever** (it asks first), or
-- **Empty trash** to clear everything.
+- **Delete Forever** (it asks first), or
+- **Empty Trash** to clear everything.
 
 Trashing a page also hides the pages inside it. Deleting a database row from its page asks for confirmation and removes it permanently, with no trash step.
 
 ### Archive
 
-**Archive** (page menu) puts a page away without deleting it. It leaves the page tree, search and pickers, and becomes read-only. Open **Archive** from the workspace **⋯** menu to **Restore** a page (it goes back where it was, or to the top of its repository if that place is gone) or **Move to trash**. A row body archived from a database shows a link back to its row.
+**Archive** (page menu) puts a page away without deleting it. It leaves the page tree, search and pickers, and becomes read-only. Open **⋯ → Archive** to **Restore** a page (it goes back where it was, or to the top of its repository if that place is gone) or **Move to trash**. A row body archived from a database shows a link back to its row.
 
 ### Properties
 
-Any page or database can have properties under its title: text, number, date, select, choice, checkbox, URL or a link to another page. Add one with **Add a property** (page **⋯** menu, or the link under the list). Click a property's name (or right-click it, or press Shift+F10) to edit, move or delete it. Click **Properties** to fold the list. Database rows use their columns as properties.
+Any page can have properties under its title: text, number, date, select, choice, checkbox, URL or a link to another page. Add one with **Add a property** (**Page options (⋯)**, or the link under the list). Click a property's name (or right-click it, or press Shift+F10) to edit, move or delete it. Click **Properties** to fold the list. Database rows use their columns as properties.
 
-**Shared properties.** In **Add a property** or **Edit property**, **Shared with** sets the scope: **Only this page** (the default), **Linked pages** or **Repo-wide**. A repo-wide property shows on every page of the repository (library icon); a linked one only on the pages that share it (link icon, "Linked with N pages"). Renaming it, changing its type or editing its options on any page changes it on all of them; each page keeps its own value. A shared property's menu has **Delete from all pages**; a linked one also has **Remove from this page** and **Copy to pages…** (pick pages, then **Duplicate Property Unique** to keep them linked or **Duplicate Property Break** for independent copies; pages that already have a property with that name are skipped and listed). Turning a shared property back into **Only this page** asks first, because the other pages lose it.
+**Shared properties.** In **Add a property** or **Edit property**, **Shared with** sets the scope:
 
-**Duplicating a page with properties** asks the same question: **Duplicate Property Unique** links the copy's properties to the original's, **Duplicate Property Break** (the default) makes them independent. Values are copied either way, and repo-wide properties stay repo-wide.
+- **Only this page** (the default).
+- **Linked:** some pages share it (link icon, "Linked with N pages").
+- **Global:** every page of the repository has it (library icon).
 
-**Label and icon.** **Edit property** also has an optional **Label** (shown on the page instead of the name; references, automatic callouts and templates keep using the name) and an **Icon** with a colour (Lucide or the repository's own icons; with no icon the type's icon shows). Two page properties with the same name (ignoring case), or two shared ones, get a red warning sign; a page property named like a shared one is fine.
+Renaming a shared property, changing its type or editing its options on any page changes it on all of them. Each page keeps its own value. A shared property's menu has **Delete from all pages**. A linked one also has **Remove from this page** and **Copy to pages…**: pick pages and a mode, **Linked** to keep the copies linked or **Unlinked** for independent copies. Pages that already have a property of that name are skipped and listed. Setting a shared property back to **Only this page** asks first, because the other pages lose it.
 
-**Page icon.** A page with no icon shows a faint **—** in front of its title (like database rows); click it to choose one.
+**Duplicating a page with properties** asks the same question (**Linked** or **Unlinked**, the default). Values are copied either way, and Global properties stay Global.
+
+**Name, label and icon.** A property's **Name** is an identifier, like a column's: lowercase letters, digits and `_`, not starting with a digit (capitals become lowercase as you type). The optional **Label** is free text shown instead of the name; references, automatic callouts and templates use the name. When you type a label first, the name follows it until you edit the name. Older properties were converted once: `Due date` became the name `due_date` with the label "Due date", and rules followed. **Edit property** also has an **Icon** with a colour. With no icon, the type's icon shows. Two page properties with the same name (ignoring case), or two shared ones, get a red warning sign. A page property named like a shared one is fine.
+
+**Page icon.** A page with no icon shows a faint **—** in front of its title. Click it to choose one.
+
 ### Groups
 
-Put pages (and databases) into **groups** to change many at once. Right-click a page → **Groups:** ticks the groups it belongs to, or **New group…**; the workspace menu's **Repository:** submenu also has **New group…**. A page can be in several groups. Groups are listed in the sidebar under **Groups** (it folds, and the fold is remembered); right-click a group for **Rename…**, **Colour:**, **Set property…**, **Automatic callouts…** and **Delete group** (the pages stay, only the group goes).
+Put pages and databases into **groups** to change many at once. A page can be in several groups.
 
-- **Set property…** sets or removes one property on every member: **only where empty** or **overwrite**. A preview says how many pages change and which are skipped (locked pages, or a property of the same name but another type).
+- Right-click a page → **Groups:** to tick its groups or make a **New group…**. **⋯ → Repository: → New group…** works too.
+- Groups are listed in the sidebar under **Groups** (it folds, and the fold is remembered). Right-click a group for **Rename…**, **Colour:**, **Modify properties…**, **Find and replace…**, **Automatic callouts…** and **Delete group** (the pages stay).
+- **Modify properties…** works on every member: set a value (**Only where empty** or **Overwrite existing values**), remove a property, rename it (name and label; rules follow), change its type or set its icon. Shared properties change once, for all their pages. A preview says how many pages change and which are skipped (locked pages, or a property of the same name but another type). Renames, type and icon changes can be undone from the message that follows.
+- **Find and replace…** searches the members' **Titles**, **Page text** and **Property values** (tick any), with **Match case** and **Whole word**. The preview lists each page with the matches in context; **Replace All** changes them, and **Undo** in the message puts them back. Code, math, embeds, link targets and `{{…}}` chips are never changed, and locked pages are skipped.
 - **Automatic callouts…** on a group apply to every member and its sub-pages, after the page's own rules.
-- **Folder:** (right-click a page → **Other:**) does the same for a page and all its sub-pages.
+- **Folder:** (right-click a page → **Other:** → **Folder:**) does the same for a page and all its sub-pages.
 - In the graph, a style rule can match **Group (name)**.
 
 ### Custom icons
 
-A repository can keep its own icons next to the Lucide set: right-click the repository → **Other:** → **Icons…** (or the workspace menu → **Repository:** → **Icons…**). Upload an **SVG** or a **PNG**, name it (lowercase letters, digits and `-`), rename or delete it. They appear under **This repository** in every icon picker and take the chosen colour like any other icon.
+A repository can keep its own icons next to the Lucide set. Open **Icons…** (right-click the repository → **Other:** → **Icons…**, or **⋯ → Repository: → Icons…**), upload an **SVG** or a **PNG**, and give it a name (lowercase letters, digits and `-`). You can rename or delete it. Custom icons appear under **This repository** in every icon picker and take the colour you choose, like any other icon.
 
-How to make one that works well:
-- **Shape only.** The icon is used as a mask: only where it is opaque counts, and the colour comes from the picker. Draw it in one solid colour on a transparent background.
-- **SVG:** a square `viewBox` (for example `0 0 24 24`) with plain shapes (`path`, `circle`, `rect`, `line`, `polyline`, `polygon`, `ellipse`, `g`). Scripts, styles, links, images and outside references are removed. Stroke icons (like Lucide) work: keep `fill="none"` and a `stroke`.
-- **PNG:** square, **64×64 px** recommended (bigger ones are scaled down). Draw the shape in **solid black** (any single colour) on a **transparent** background, with no white box behind it; the colour in the file is replaced by the one you pick. Avoid soft shadows and 1 px lines, which blur when scaled.
+To make one that works well:
+
+- **Shape only.** The icon is a mask: only the opaque parts count, and the colour comes from the picker. Draw one solid colour on a transparent background.
+- **SVG:** a square `viewBox` (for example `0 0 24 24`) with plain shapes (`path`, `circle`, `rect`, `line`, `polyline`, `polygon`, `ellipse`, `g`). Scripts, styles, links, images and outside references are removed. Stroke icons like Lucide work: keep `fill="none"` and a `stroke`.
+- **PNG:** traced into a vector shape when you upload it, so it stays sharp at any size. Square, **64 × 64 px** recommended. Draw it in solid black on a transparent background, with no white box. Avoid soft shadows and 1 px lines. A picture with too much detail is refused; simplify it or use an SVG.
 - **Limits:** 64 icons per repository, an SVG up to 8 KB after cleaning, and about 150 KB of icon data in total.
-- Renaming or deleting an icon does not update pages that use it: they show a dashed placeholder until you pick again.
+- Renaming or deleting an icon does not update pages that use it. They show a magenta and black checkerboard ("Missing icon") until you pick another icon.
 
-**Icon colours.** Wherever you pick an icon (pages, rows, columns, select options, callouts, properties) the picker has a **Colour**: Default, the 12 block colours or Grey (black or white with the theme). Emoji and uploaded pictures keep their own colours.
+**Icon colours.** Wherever you pick an icon (pages, rows, columns, select options, callouts, properties), the picker has a **Colour**: Default, the 12 block colours or Grey (black or white to match the theme). Emoji and uploaded pictures keep their own colours.
+
+**Icons and Emoji tabs.** Every icon picker (pages, rows, columns, options, callouts, properties, inline and block icons) has an **Icons** tab and an **Emoji** tab with its own search. A picked emoji shows as itself.
 
 ### Templates
 
-Mark a page as a template with **Template** in its **⋯** menu. It moves out of the page tree into the repository's **Templates** group in the sidebar (folded at first; the fold is remembered). **New → From template…** makes a new page with a copy of the template's blocks, properties and automatic callouts; the template itself is unchanged.
+A template is a page you copy to start new ones. Mark a page with **Page options (⋯) → Other: → Template**. It moves out of the page tree into the repository's **Templates** group in the sidebar (folded at first; the fold is remembered). **New → From template:** makes a new page with a copy of the template's blocks, properties and automatic callouts. The template itself stays unchanged.
 
-For a database, **⋯ → New row template** makes a template whose properties match the columns. **New row from template** (**⋯** menu, or **From template** next to New row) adds a row with those values and the template's body. **Template for ▸** switches a template between new pages and rows of a database. Only pages (not databases) can be templates.
+For a database, **Page options (⋯) → Database: → New row template** makes a template whose properties match the columns. **New row from template:** (in the same menu, or the button next to **New row**) adds a row with those values and the template's body. **Template for:** switches a template between new pages and rows of a database. Only pages (not databases) can be templates.
 
 ---
 
@@ -234,16 +284,23 @@ A page is a stack of **blocks**: paragraphs, headings, lists and so on. Click an
 
 The block menu has:
 
-- **Turn into**: change the type of the block.
-- **Color**: a text colour (Default or one of 12 hues) and a background (Default, 12 hues or Grey). Grey is background only. The current choice shows a check mark, and colours adapt to light, neutral and dark mode. Older pages keep their look as closely as possible: old colour names map to the nearest hue, and old grey text becomes default.
-- **Make foldable** on headings (turns it into a toggle heading).
-- **Column count** on a columns block.
-- **Duplicate**, **Copy**, **Cut**, **Paste below**, **Move up**, **Move down**.
-- **Move to page** (sends the block to another page).
-- **Copy link**, **ID: …** (shows the block's alias or ID; click it to view the ID, copy it or set an alias), **Turn into synced block**, **Delete**.
-- **Block references.** Every block has an id and can also have a short **alias** (a letter, then letters, digits, `-` or `_`, up to 32; unique on its page). Type `@<pageId>.<blockId or alias>` in any text (or paste what **Copy reference** gives you) and it becomes a link that opens the page, scrolls to the block and highlights it. Or type `@@page.alias` (or `x@@page.alias` for a hidden link, like `x[[`) with no spaces, then a space (typing `@@` and a page name first opens a page search; picking a page writes `@@<pageId>` and you add `.alias`): the page is an id or its title with `_` for spaces (`@@My_Notes.intro`), and a bare `@@.alias` means the page you are on. More dots step into a block inside the previous one (`@@page.section.item`). It it turns into a chip that reads `@` plus the alias (or the start of the block's text), highlighted blue, and counts as a link to that page in backlinks and the graph. Plain `@pageId.alias` text is highlighted blue too. The alias is stored with the block in the page JSON; duplicating a block does not copy its alias.
-- **Embeds with `!@@`.** `@@` is a link, `x@@` a link hidden from the graph, `!@@` shows the contents instead, and `x!@@` shows them without a graph edge. `!@@Page_Title` embeds a whole page (read-only, first 40 blocks), `!@@Page_Title.alias` one block with its children, `!@@.alias` a block on the same page (write spaces in titles as `_`). An embed that would show itself, directly or through another embed, is not drawn and appears as its typed text (`!@@Page.alias`).
-- **Page aliases.** Right-click a page in the sidebar (or page **⋯**) → **ID** opens the **Page ID** dialog: the ID and the reference are copy-only (select them, or press **Copy ID**), and the **Alias** field is always there to set, change or clear (leave it empty to remove it), then **Save**. An alias follows the block-alias rule (a letter, then letters, digits, `-` or `_`, up to 32) and is unique among pages; repositories and databases use their identifier name instead, edited in the same field (or with Rename…). Type `@@alias` (or `@@<id>`, or the title with `_` for spaces) followed by a space, or leave the block, and it becomes a page link; `x@@alias` a hidden link. An unknown name stays text. A duplicated page starts without an alias.
+- **Turn into:** changes the type of the block.
+- **Colour…**: a text colour (Default or one of 12 hues) and a background (Default, 12 hues or Grey). Grey is background only. The current choice has a check mark, and colours adapt to Light, Neutral and Dark.
+- **Make foldable (toggle heading)** on headings, **Column count:** on a columns block, **Callout style:** on a callout.
+- **Duplicate**, **Move up**, **Move down**, **Move to page:** (sends the block to another page).
+- **Clipboard:** with **Copy**, **Cut** and **Paste below**.
+- **Other:** with **Copy link**, **ID: …** (shows the block's alias or ID; click it to see the ID, copy it with **Copy ID** or set an alias) and **Turn into synced block**.
+- **Delete**.
+
+**Block references.** Every block has an ID and can also have a short **alias**: a letter, then letters, digits, `-` or `_`, up to 32, unique on its page. Type `@<pageId>.<blockId or alias>` in any text and it becomes a link that opens the page, scrolls to the block and highlights it.
+
+You can also type `@@page.alias` (or `x@@page.alias` for a hidden link, like `x[[`) with no spaces, then a space. The page is an ID or its title with `_` for spaces (`@@My_Notes.intro`). A bare `@@.alias` means the page you are on. More dots step into a block inside the previous one (`@@page.section.item`). Typing `@@` and a page name first opens a page search. Picking a page writes `@@<pageId>`, and you add `.alias`.
+
+The link turns into a chip that reads `@` plus the alias (or the start of the block's text), and it counts as a link to that page in backlinks and the graph. The alias is stored with the block. Duplicating a block does not copy its alias.
+
+**Embeds with `!@@`.** `@@` is a link and `x@@` a link hidden from the graph. `!@@` shows the contents instead, and `x!@@` shows them without a graph edge. `!@@Page_Title` embeds a whole page (read-only, first 40 blocks), `!@@Page_Title.alias` one block with its children, and `!@@.alias` a block on the same page. An embed that would show itself, directly or through another embed, is not drawn and appears as its typed text.
+
+**Page aliases.** Pages have aliases too: see [Page ID and alias](#page-id-and-alias).
 
 At the very end of a page there is an empty strip: click it to add one more block at the end.
 
@@ -261,7 +318,7 @@ Some blocks take a size: type `/table 4x5` for a four-row, five-column table, or
 | **Advanced** | Table of contents, Breadcrumb, Pivot table, Synced block |
 | **Pages** | Page, Database (a new sub-page or sub-database, linked right here) |
 
-**Icons in text.** `/icon` → **Inline icon** puts an icon at the cursor, sized like the text, in the colour you pick (or the text colour); click it later to change or remove it. **Block icon** adds one large icon on its own line: click it to change it, and use its block menu for **Colour**, **Size** (16 to 256 px) and **Align**. Exports show the emoji or `[name]`.
+**Icons in text.** `/icon` → **Inline icon** puts an icon at the cursor, sized like the text, in the colour you pick (or the text colour); click it later to change or remove it. **Block icon** adds one large icon on its own line: click it to change it, and use its block menu for **Colour:**, **Size:** (16 to 256 px) and **Align:**. Exports show the emoji or `[name]`.
 
 ### Mention a page: type `@`
 
@@ -294,9 +351,9 @@ You can also **paste markdown** with several lines and it becomes proper blocks.
 
 **Toggles and nesting.** A toggle list folds away what is inside it. Press **Tab** to nest a block under the one above it, **Shift+Tab** to bring it back out. Any heading can also be made foldable from its handle menu, or by choosing a *Toggle heading* from `/`. **Ctrl/Cmd + Enter** folds or unfolds the block you are in.
 
-**Callout.** A highlighted note with an icon. Click the icon to choose a preset (Info, Tip, Note, Success, Warning, Danger, Question, Quote), or **Custom icon…**. A custom icon or colour (handle menu → **Color**) changes only that callout; **Reset to preset** undoes it. Callouts made before presets keep their look. (There is no markdown shortcut; use `/callout`.)
+**Callout.** A highlighted note with an icon. Click the icon to choose a preset (Info, Tip, Note, Success, Warning, Danger, Question, Quote), or **Custom icon and colour…**. A custom icon or colour (handle menu → **Colour…**) changes only that callout; **Reset to preset** undoes it. Callouts made before presets keep their look. (There is no markdown shortcut; use `/callout`.)
 
-**Automatic callouts.** Page **⋯ → Automatic callouts…** (on a database: **⋯ → Database: → Automatic callouts…**) sets rules such as "When Status is Draft, show Warning: Draft, not reviewed yet". Conditions: is, is not, is empty, is not empty, contains, is before, is after (dates, numbers, or "today"). Rules on a page also apply to its sub-pages; rules on a database apply to its row pages; rules on a template are copied into pages made from it. The nearest page with rules wins. Matching callouts appear at the top, marked "automatic", and change as properties change. **Pin as block** turns one into a normal callout.
+**Automatic callouts.** **Page options (⋯) → Other: → Automatic callouts…** (on a database: **Page options (⋯) → Database: → Automatic callouts…**) sets rules such as "When Status is Draft, show Warning: Draft, not reviewed yet". Conditions: is, is not, is empty, is not empty, contains, is before, is after (dates, numbers, or "today"). Rules on a page also apply to its sub-pages; rules on a database apply to its row pages; rules on a template are copied into pages made from it. The nearest page with rules wins. Matching callouts appear at the top, marked "automatic", and change as properties change. **Pin as block** turns one into a normal callout.
 
 **Quote.** A quoted passage. Colours work here too.
 
@@ -304,11 +361,11 @@ You can also **paste markdown** with several lines and it becomes proper blocks.
 
 **Table.** A grid you type straight into. Controls under the table set the number of **Rows** (up to 100) and **Columns** (up to 12), and whether the first row and first column are headers. This is a simple text table; for data you want to sort, filter or calculate, use a [database](#4-databases).
 
-**Tables.** Right-click or long-press a cell (or press Shift+F10 in it, or use the handle) for the table menu: **Header row**, **Header column**, **Row N** (add above, add below, delete, height…, reset height), **Column N** (add left, add right, delete, width…, reset width), **Rows…** and **Columns…** for an exact size, **Reset sizes** and **Use as data source**. Row and column actions apply to the cell you opened the menu on. Headers are bold with a heavier line. Drag the right edge of a top-row cell to change a column's width, or the bottom edge of a first-column cell to change a row's height (double-click to reset). Sizes use px, em or rem; a bare number means px. A table used as a data source always reads its first row as column names.
+**Tables.** Right-click or long-press a cell (or press Shift+F10 in it, or use the handle) for the table menu: **Header row**, **Header column**, **Row N** (add above, add below, delete, height…, reset height), **Column N** (add left, add right, delete, width…, reset width), **Table size:** (**Rows…** and **Columns…** for an exact size, **Reset column widths and row heights**) and **Data source:** (**Set as data source** / **Unset data source**). Row and column actions apply to the cell you opened the menu on. Headers are bold with a heavier line. Drag the right edge of a top-row cell to change a column's width, or the bottom edge of a first-column cell to change a row's height (double-click to reset). Sizes use px, em or rem; a bare number means px. A table used as a data source always reads its first row as column names.
 
 **Columns.** Two to six side-by-side columns. Each is a mini-page of its own: drag blocks into and between them with the handle. Change the count from the block's handle menu.
 
-**Image.** Choose **Upload image** (pictures are shrunk to fit), or paste a link with **Embed link**. Add a caption underneath. You can also paste an image straight in. If an image from another website won't load, upload the file instead.
+**Image.** Choose **Upload Image** (pictures are shrunk to fit), or paste a link with **Embed Link**. Add a caption underneath. You can also paste an image straight in. If an image from another website won't load, upload the file instead.
 
 **Image size.** The block menu has **Image size…**, **Replace image…** and **Align** (left, centre, right). Width and height take px, em or rem (a bare number is px) or the name of a repository constant, so changing that constant resizes every image that uses it. A constant must hold a number (px) or text like `20em`; otherwise the image shows at its natural size and a note says why. Width alone keeps the proportions; setting both stretches it. On the selected image, drag the right edge, bottom edge or corner (corner keeps proportions) to resize by hand.
 
@@ -334,7 +391,7 @@ Quick text form, one line each: `A -> B: yes` (arrow with a label), `A -- B` (no
 
 **Database.** The same, but a new sub-database.
 
-**Synced block.** Turn any block into a synced block from its handle menu. Edits made to it show up everywhere the same synced block is used, which makes it good for something you repeat on many pages, such as a footer or a contact box. Use **Unsync (make independent copy)** to break the connection. A synced block cannot contain itself.
+**Synced block.** Turn any block into a synced block from its handle menu. Edits made to it show up everywhere the same synced block is used, which makes it good for something you repeat on many pages, such as a footer or a contact box. Use **Make independent copy** to break the connection. A synced block cannot contain itself.
 
 **Pivot table.** A summary of a database inside your page. See below.
 
@@ -360,17 +417,17 @@ Show a few rows from a database right inside a page, looked up by their key.
 
 Missing keys say "No row with key …", and keys used by more than one row are marked. Click a row to open it.
 
-**Presets** keep record previews consistent. In Preview settings, **Save as preset…** stores the current display on the database itself. Other blocks can pick it under **Use preset**, and **Edit preset** changes every block that uses it, on every page. **Detach** gives one block its own copy. Deleting a preset leaves each block with a copy of it. Changing the **primary key column** changes it for the database everywhere.
+**Presets** keep record previews consistent. In Preview settings, **Save as Preset…** stores the current display on the database itself. Other blocks can pick it under **Use preset**, and **Edit Preset** changes every block that uses it, on every page. **Detach** gives one block its own copy. Deleting a preset leaves each block with a copy of it. Changing the **primary key column** changes it for the database everywhere.
 
 ### Inline chips: database values and dates
 
 In any text block, type `/` and choose **Database value** or **Date**, or type `{{`. For a value, pick a database, then the row's key (its primary key, the same one Record preview uses), then a column. The chip shows that cell's current value and updates when you edit the row; click it to open the row. If the database, row or column is gone, the chip says **Not found**. In edit mode you see the raw token, `{{value:<db>|<key>|<column>}}`; Backspace right after a token deletes it whole. Markdown export writes the current value as plain text; Denotation JSON keeps the token.
 
-**Preset chips.** A preset saves a database and column (and optionally a fixed key) so you can drop in the same kind of chip quickly. To make one, type `{{`, pick a database, row and column, then choose **Save as preset…**, name it and optionally tick **Always use this key**. To use one, type `/` and pick **Preset: <name>** (then choose the key), or pick it from the Presets list after `{{`. Editing a preset (name, column, fixed key) updates every chip using it; press the pencil next to it in the `{{` picker. Deleting a preset shows how many chips use it, and those chips then show **Not found**.
+**Preset chips.** A preset saves a database and column (and optionally a fixed key) so you can drop in the same kind of chip quickly. To make one, type `{{`, pick a database, row and column, then choose **Save as Preset…**, name it and optionally tick **Always use this key**. To use one, type `/` and pick **Preset: <name>** (then choose the key), or pick it from the Presets list after `{{`. Editing a preset (name, column, fixed key) updates every chip using it; press the pencil next to it in the `{{` picker. Deleting a preset shows how many chips use it, and those chips then show **Not found**.
 
 ### Constants
 
-Open **⋯ → Repository → Constants…** to name values you reuse, such as `foundedyear = 2029`. Each constant has a name (letters, digits, `_` and `-`, unique in the repository), a type (text, number or date), a value and an optional format (decimals and thousands separator for numbers, short or long dates).
+Open **⋯ → Repository: → Constants…** to name values you reuse, such as `foundedyear = 2029`. Each constant has a name (letters, digits, `_` and `-`, unique in the repository), a type (text, number or date), a value and an optional format (decimals and thousands separator for numbers, short or long dates).
 
 - In any text block, type `@` and a few letters of the name, then press Enter (or click) to insert it as a chip. Press Escape or keep typing to keep plain text.
 - Change the value in the dialog and every chip updates. Renaming keeps existing chips (but formulas that use the old name show `#NAME?`). Deleting asks first and tells you how many chips use it.
@@ -382,7 +439,7 @@ Type `/` for:
 
 - **Page chip:** icon and live title; click to open. Also `@` then "… as chip".
 - **Checkbox:** click to tick; saved in the text.
-- **Status tag:** click to switch status. Edit the list with **⋯ → Repository → Statuses…** (default Todo, Doing, Done).
+- **Status tag:** click to switch status. Edit the list with **⋯ → Repository: → Statuses…** (default Todo, Doing, Done).
 - **Constant.**
 - **Inline formula**, for example `{{= 2030 - foundedyear}}`. It can use constants, `value("Database","Key","Column")` and `preset("Preset name","Key")`. Mistakes show a red dashed chip; hover it for the message.
 
@@ -392,15 +449,27 @@ Markdown export writes the resulting text (a checkbox becomes `[x]` or `[ ]`).
 
 Type `[[` to link a page and pick it from the list. The link always shows the page's current title. Start with `x[[` for a **hidden link**, which works the same but draws no line in the graph. `![[` **embeds**: pick a page, then a heading (its section shows inline, read-only) or **Choose blocks…** (up to 12). An embed that would include itself shows a warning instead. Typing `[[Exact title]]` also works. The bottom of every page lists **Linked from**.
 
-Open the **Graph** from the workspace **⋯** menu (it opens on the repository you are in; pick **Whole workspace** in the list for everything), or **⋯ → Repository → Repository graph**: drag to move, scroll or pinch to zoom, click to open; filter by repository or title, hide unlinked pages, or show every row of chosen databases. The **List** view is a keyboard-friendly alternative. Page **⋯ → Graph: → Local graph** shows the pages around the current one (1–3 steps); on a database it shows the database with its rows. Database rows in a graph are joined to their database by a faint line, and **relation** columns draw dashed orange lines between rows (separate from `@` links; the legend names each line, and **Relations** turns them off). Very large databases draw the first 1,500 rows; **Show more** raises the limit. `/graph` adds a graph block. Page **⋯ → Graph: → Graph appearance** sets a node's icon, colour, size and shape. **Graph → Rules…** (for one repository) styles nodes by property, for example "Status is Done → green": each rule sets an icon, a colour, a size and a shape (Circle, Square, Diamond, Triangle, Ring), and the top-most matching rule wins. **Node Size Scaling** sets the default size: **Fixed**, **Link Count** (more links, bigger) or **Letter Count** (longer title, bigger). A rule's size replaces that scaling for the nodes it matches, and a page's own size (Graph appearance) wins over everything. Markdown export writes `[[Title]]`, `x[[Title]]` and `![[Title#Heading]]`.
+Markdown export writes `[[Title]]`, `x[[Title]]` and `![[Title#Heading]]`.
+
+### The graph
+
+The graph shows how your pages link. Open it with **⋯ → Graph**. It opens on the repository you are in, and **Whole workspace** in its list shows everything. **⋯ → Repository: → Repository graph** opens the current repository directly.
+
+Drag to move, scroll or pinch to zoom, and click a node to open it. You can filter by repository or title, hide unlinked pages, or show every row of chosen databases. **List** is a keyboard-friendly alternative. `/graph` adds a graph block.
+
+- **Local graph:** **Page options (⋯) → Graph: → Local graph** shows the pages around the current one (1 to 3 steps). On a database it shows the database with its rows.
+- **Rows and relations:** database rows join their database by a faint line. **Relation** columns draw dashed orange lines between rows (separate from `@` links). The legend names each line, and **Relations** turns them off. A very large database draws its first 1,500 rows, and **Show more** raises the limit.
+- **Graph appearance…** (**Page options (⋯) → Graph: → Graph appearance…**) sets one page's node icon, colour, size and shape.
+- **Rules…** styles nodes by property for a whole repository, for example "Status is Done → green". Each rule sets an icon, a colour, a size and a shape (Circle, Square, Diamond, Triangle or Ring). The top-most matching rule wins. Rules can't use custom icons yet.
+- **Node Size Scaling** sets the default size: **Fixed**, **Link Count** (more links, bigger) or **Letter Count** (longer title, bigger). A rule's size replaces it for the nodes the rule matches, and a page's own size from **Graph appearance…** wins over everything.
 
 ### Terms
 
-A term is a named word or phrase you define once and reuse as a bold chip. Open **⋯ → Repository → Terms…** and press **Add term**. Give it text and, if you like, a short definition, a category and subcategory, a colour and an icon (a Lucide icon or an emoji, shown to the right of the text). In any text, type `@` and start the term's name, or type `/Term`, to insert it. Edit the term once and every chip updates. Hover, focus or tap a chip to read its definition (Esc closes it).
+A term is a named word or phrase you define once and reuse as a bold chip. Open **⋯ → Repository: → Terms…** and press **Add Term**. Give it text and, if you like, a short definition, a category and subcategory, a colour and an icon (a Lucide icon or an emoji, shown to the right of the text). In any text, type `@` and start the term's name, or type `/Term`, to insert it. Edit the term once and every chip updates. Hover, focus or tap a chip to read its definition (Esc closes it).
 
 **Full name and abbreviation.** A term's Text is its full name; add an optional **Abbreviation** (up to 20 characters), for example Stun (STN). **Show terms as** in the Terms panel picks how chips, lists, structured cells and exports show terms: **Full name** (default), **Abbreviation**, or **Both** (`Stun (STN)`). Typing `@name`, `/Term` or a term name in a structured column matches either; an exact full name wins over another term's abbreviation.
 
-**Groups and levels.** Any Term can become a group: open it in Terms, choose **Make this a group** and add members with **Add member…**. Members can be Terms or other groups, so groups can nest (@All holds @Group1 and @Group2) and mix (@Group3 holds @Group2 and @Term1A); a Term can sit in several groups, but a group can never contain itself, directly or through another group (such a choice is greyed out as "would loop"). The list shows a **Group · L2** badge and a folded list of each group's contents, and the **Show** menu filters by groups or by level. Every Term has a **Level** from 0 (default) to 9. Lower levels come first in the Terms panel and in every Term picker (`@`, `/Term`, structured cells), then by name. In a Structured column's **Import Terms…** menu a group offers *Add it as one choice*, *Add its members* and *Add all terms inside*.
+**Groups and levels.** Any Term can become a group: open it in Terms, choose **Make This a Group** and add members with **Add member…**. Members can be Terms or other groups, so groups can nest (@All holds @Group1 and @Group2) and mix (@Group3 holds @Group2 and @Term1A); a Term can sit in several groups, but a group can never contain itself, directly or through another group (such a choice is greyed out as "would loop"). The list shows a **Group · L2** badge and a folded list of each group's contents, and the **Show** menu filters by groups or by level. Every Term has a **Level** from 0 (default) to 9. Lower levels come first in the Terms panel and in every Term picker (`@`, `/Term`, structured cells), then by name. In a Structured column's **Import Terms…** menu a group offers *Add it as one choice*, *Add its members* and *Add all terms inside*.
 
 **Mentions in definitions.** In a definition, type `@` and a few letters to pick another Term; it shows as a chip wherever the definition is shown. You can also just type `@Name` (a full name, abbreviation or `domain:name`): it turns into a chip when the name is complete. While you type, a name that a longer Term name continues waits (`@Credit` stays text while `Credit Limit` exists) and converts once the longer name is done, on punctuation, or when you leave the field. A mentioned Term's own definition is never expanded.
 
@@ -429,17 +498,17 @@ Use `#self` for the current page: `@@#self.alias` is a block reference to this p
 
 ## 4. Databases
 
-A database is a table of **rows**, where every row has the same **columns**. With **Row pages** on (database **⋯** menu), each row also opens as a full page with its own blocks: click the open icon on a row. New databases start with Row pages off: rows are data only, and opening a row shows its values. Databases from before this change keep Row pages on. Turning Row pages off when rows have written content asks whether to **Move to Archive** or **Delete** (to the Trash) those bodies; each becomes a page titled after its row, with the row's values as properties. The rows and their values stay.
+A database is a table of **rows**, where every row has the same **columns**. With **Row pages** on (**Page options (⋯) → Database: → Row pages**), each row also opens as a full page with its own blocks: click the open icon on a row. New databases start with Row pages off: rows are data only, and opening a row shows its values. Older databases keep Row pages on. Turning Row pages off when rows have written content asks whether to **Move to Archive** or **Delete** (to the Trash) those bodies; each becomes a page titled after its row, with the row's values as properties. The rows and their values stay.
 
 Create one from **New → Database**, or **New → Sheet** for a spreadsheet-style start (see views below). The first column is the row's title.
 
 ### Columns
 
-**Key column** (text and number columns, in the column's settings): every blank or duplicate value in it is marked red with a warning icon, counting all rows even when a filter hides some. Text is compared trimmed and case-sensitive. This is separate from the database's **Primary key…** used by formulas.
+**Key column.** In the column editor, tick **Key column** on a text or number column. The key column is the database's primary key (the same setting as **Primary key…**, which formulas and value chips use). Every blank or duplicate value in it is marked red with a warning icon, counting all rows even when a filter hides some. With several key columns (a composite key), the combination must be unique. Text is compared trimmed and ignoring capitals; tick **Case-sensitive** to count "Apple" and "apple" as different.
 
-Each column has a **name** and an optional **label**. The name is what formulas use (`[unit_price]`, `#self.unit_price`, `LOOKUP([items], "unit_price")`): letters, digits and `_`, not starting with a digit, at most 64 characters, unique in the database. The label is free text (up to 80 characters) shown in headers, cards, row pages, menus and charts; with no label the name is shown. Renaming a name updates the formulas, LOOKUPs in other databases, row templates and rules that use it; changing a label changes only the display. In a new column, typing a label first suggests a name. CSV and Markdown exports use labels as headers; CSV import matches a header to a column's name or label.
+Each column has a **name** and an optional **label**. The name is what formulas use (`[unit_price]`, `#self.unit_price`, `LOOKUP([items], "unit_price")`): lowercase letters, digits and `_`, not starting with a digit, at most 64 characters, unique in the database. The label is free text (up to 80 characters) shown in headers, cards, row pages, menus and charts; with no label the name is shown. Renaming a name updates the formulas, LOOKUPs in other databases, row templates and rules that use it; changing a label changes only the display. In a new column, typing a label first suggests a name. CSV and Markdown exports use labels as headers; CSV import matches a header to a column's name or label.
 
-*Upgrading:* databases made before this had free-text column names. They are converted once, automatically: names that aren't valid become snake_case (`Unit price` → `unit_price`, `Scores (3)` → `scores_3`; accents dropped, other non-Latin characters removed, `col_<n>` when nothing is left, `_2` / `_3` for clashes), and formulas follow. Names that are already valid are kept as they are. Labels are left empty, so headers show the new names until you add labels.
+*Older databases* had free-text column names. They were converted once, automatically: invalid names became snake_case (`Unit price` → `unit_price`), formulas followed, and labels were left empty until you add them. Names with capitals (columns, databases, repositories, properties and aliases) were later made lowercase the same way: a clash gets `_2`, and the old text became the label (or title) where there was none.
 
 Click a column's header to edit it, or click the **+** at the end of the header row to add one. Give it a name and pick a type:
 
@@ -473,7 +542,7 @@ Typed values are checked: a number column will not accept "abc", and a select co
 
 ### Views
 
-One database can be shown in many ways at once. The tabs above the data are **views**; click **+** to add another, and use the arrow on the selected tab to **Rename**, **Duplicate**, **Show as…** (switch its type) or **Delete view**. Deleting a view never deletes rows.
+One database can be shown in many ways at once. The tabs above the data are **views**; click **+** to add another, and use the arrow on the selected tab to **Rename**, **Duplicate**, **Show as:** (switch its type) or **Delete view**. Deleting a view never deletes rows.
 
 **Row icons.** Each row's icon shows before its title in Table and Sheet views and on board, gallery and list cards. In editable Table and Sheet views a faint **—** marks rows without an icon: click or tap it (or focus it and press Enter / Space) to pick one, with the same picker as on the row page. Right-click or long-press an icon to remove it. Read-only and locked views show icons but don't change them.
 
@@ -492,11 +561,11 @@ One database can be shown in many ways at once. The tabs above the data are **vi
 
 Boards, lists, galleries, the calendar and feeds all have an add button so you can create a row right there.
 
-**Row height.** In a table or sheet view, **Row height** (toolbar or view menu) sets Compact, Normal or Tall, or a custom size, for that view only.
+**Row height.** In a table or sheet view, **Row height…** (toolbar **⋯**, or the view tab's menu) sets Compact, Normal or Tall, or a custom size, for that view only.
 
 ### Graph view
 
-Add a view with **+** and choose **Graph**, or switch a view with **Show as…**. Every row is a node, laid out by force; drag to move, scroll or pinch to zoom, click a node to open its row. Filters and sorts of the view decide which rows appear. The **Fit** button resets the zoom. **Nodes as a list** under the graph lists the same nodes for keyboard and screen readers.
+Add a view with **+** and choose **Graph**, or switch a view with **Show as:**. Every row is a node, laid out by force; drag to move, scroll or pinch to zoom, click a node to open its row. Filters and sorts of the view decide which rows appear. The **Fit** button resets the zoom. **Nodes as a list** under the graph lists the same nodes for keyboard and screen readers.
 
 **Graph** in the toolbar (the settings) has:
 - **Edges from**: which Relation columns draw lines. Up to two one-way relations, or one two-way relation. Without one, you see the rows only.
@@ -510,33 +579,33 @@ Add a view with **+** and choose **Graph**, or switch a view with **Show as…**
 
 The toolbar above the data has:
 
-- **Filter:** add one or more rules, such as "Status is Done" or "Amount greater than 100". Choose whether **all** or **any** rules must match. The available conditions depend on the column type (contains, is, before, after, is empty, checked, and so on). **Clear filters** removes them.
-- **Sort:** sort by one or more columns, each ascending or descending. Empty values always come last. **Clear sorting** removes them.
+- **Filter:** add one or more rules, such as "Status is Done" or "Amount greater than 100". Choose whether **all** or **any** rules must match. The available conditions depend on the column type (contains, is, before, after, is empty, checked, and so on). **Clear Filters** removes them.
+- **Sort:** sort by one or more columns, each ascending or descending. Empty values always come last. **Clear Sorting** removes them.
 - **Group:** group rows by any column (not offered for Calendar, Sheet, Chart and Dashboard).
 - **Properties:** choose which columns this view shows. The first column (the title) always stays.
-- **Layout** (Table and Sheet): **Wrap all cells** or wrap particular columns, **Freeze columns** (the first 1, 2 or 3 stay in place when you scroll sideways), **Column width** (Narrow, Medium, Wide, Extra wide) and **Reset widths**.
+- **Layout…** (Table and Sheet; in the toolbar's **⋯** menu and the view tab's menu): **Wrap all cells** or wrap particular columns, **Freeze columns:** (the first 1, 2 or 3 stay in place when you scroll sideways), **Column display:**, **Column width:** (Narrow, Medium, Wide, Extra wide) and **Reset column widths**.
 
-Press **Alt+Shift+F** to open Filter and **Alt+Shift+S** to open Sort while focus is in the database (**Option** on a Mac). **⋯ (More) → Show toolbar labels** writes the tool names next to their icons (remembered, and shared by every database view).
+Press **Alt+Shift+F** to open Filter and **Alt+Shift+S** to open Sort while focus is in the database (**Option** on a Mac). **⋯ (More) → Show toolbar labels** (or **Hide toolbar labels**) writes the tool names next to their icons (remembered, and shared by every database view).
 
 Filters, sorts and layout are saved per view, so a "Done" view and a "To do" view of the same data can sit side by side.
 
 ### Linked views
 
-Want the same data in two places? **New → Database view of…** or **Sheet view of…** and pick the source database. You get a new item in the sidebar, with its own filters, sorts and layout, that **always shows the same rows** as the original. Edit a row in either place and both update. Adding a row works from either one. If the source database goes to the trash, the linked view says so; restore the source to bring it back.
+Want the same data in two places? **New → Database view of:** or **Sheet view of:** and pick the source database. You get a new item in the sidebar, with its own filters, sorts and layout, that **always shows the same rows** as the original. Edit a row in either place and both update. Adding a row works from either one. If the source database goes to the trash, the linked view says so; restore the source to bring it back.
 
 ### Database views in a page, and data sources
 
 **Show a database inside a page.** Type `/view` (Database view) and pick a source: databases marked as data sources come first, then your other databases, then tables marked as data sources. Then choose a tab: one of the source's own views (always showing its current filters and layout), or **Custom**, a view that belongs only to this block (its own layout, filters, sorts, groups and column display). Rows you edit or add in the block are the source's rows. The block's ⋯ menu (or right-click / long-press its header) can change the source, open it, copy a source view into a custom one, or turn a custom view into a view of the source. If the source is in the trash, the block says so. Tall tables scroll inside the block.
 
-**Data sources.** Right-click a database in the sidebar (or use its ⋯ page menu) and choose **Data source**. It stays in the tree with a small badge and is listed first in every source list: view blocks, **New → Database view of…**, value chips and record previews. It's still an ordinary, editable database.
+**Data sources.** Right-click a database in the sidebar and choose **Other:** → **Set as data source** (**Unset data source** turns it off), or use **Page options (⋯) → Database: → Data source**. It stays in the tree with a small badge and is listed first in every source list: view blocks, **New → Database view of:**, value chips and record previews. It's still an ordinary, editable database.
 
-**Tables as data sources.** In a `/table` block's handle menu choose **Use as data source**, give it a name and pick a key column. The first row becomes the column names. The table then appears as "Table: <name> on <page>" and can be shown in a view block, used in value chips and previewed, read-only (edit the table block itself). **Convert to database** turns it into a real database next to the page and replaces the table with a view of it.
+**Tables as data sources.** In a `/table` block's handle menu choose **Data source: → Set as data source**, give it a name and pick a key column (**Set as Data Source**). The first row becomes the column names. The table then appears as "Table: <name> on <page>" and can be shown in a view block, used in value chips and previewed, read-only (edit the table block itself). **Data source: → Convert to database…** turns it into a real database next to the page and replaces the table with a view of it.
 
 ### Import and export CSV
 
 - **Create a new database from a CSV file:** **New → Database from CSV…** and choose a `.csv`, `.tsv` or `.txt` file. The first line becomes the column names. Denotation guesses each column's type (number, checkbox for true/false/yes/no, date for `YYYY-MM-DD`, otherwise text) and works out the separator (comma, semicolon, tab or `|`). Up to 5,000 rows.
-- **Add rows to an existing database:** the **CSV** button in the toolbar, then **Import rows from CSV…**. Columns are matched by name; if no names match, the columns are matched by position instead.
-- **Export:** **CSV → Export this view as CSV** saves what the current view shows (so filters and sorts apply). Text cells that start with `=`, `+`, `-` or `@` get a leading `'` so a spreadsheet opens them as text, not formulas.
+- **Add rows to an existing database:** **⋯ → CSV: → Import rows from CSV…** in the toolbar. Columns are matched by name; if no names match, the columns are matched by position instead.
+- **Export:** **⋯ → CSV: → Export view as CSV…** saves what the current view shows (so filters and sorts apply). Text cells that start with `=`, `+`, `-` or `@` get a leading `'` so a spreadsheet opens them as text, not formulas.
 
 ---
 
@@ -551,9 +620,9 @@ Choose the column type **Custom (JSON)** and write a type, for example `Dictiona
 
 Click a cell to edit it in a form (number fields with sliders, pickers for choices, add/remove/reorder for lists, a shape switch for alternatives) or in the **Raw JSON** tab. Numbers outside their range are clamped when you leave the field. Values that don't match the type are kept as written and marked with a warning icon and the reason. The row page shows the full form. Filters and sorts can read a field: type a path such as `stats.hp` next to the property. CSV export writes the JSON text.
 
-**Type library.** Types you reuse can live in the repository: **⋯ → Repository → Types…** lists them, and you add, rename, edit, delete or see where each is used. In the column editor, **Type source** is **Own** (a type written in this column) or **Linked** (a library type; edit it once and every linked column follows). **Save as a library type** keeps a column's own type in the library. In type text, `@Name` uses a library type inside another. Values are stored with internal ids and shown with names everywhere (cells, CSV, Markdown, AI access, formulas, filter paths), so renaming a field or option never breaks a value. If a type text edit removes a key or option that values still use, Denotation asks for each one whether it was **removed or renamed to…** something, so nothing is lost by accident. Columns made before this are converted once, when the repository loads.
+**Type library.** Types you reuse can live in the repository: **⋯ → Repository: → Types…** lists them, and you add, rename, edit, delete or see where each is used. In the column editor, **Type source** is **Own** (a type written in this column) or **Linked** (a library type; edit it once and every linked column follows). **Save as a library type** keeps a column's own type in the library. In type text, `@Name` uses a library type inside another. Values are stored with internal ids and shown with names everywhere (cells, CSV, Markdown, AI access, formulas, filter paths), so renaming a field or option never breaks a value. If a type text edit removes a key or option that values still use, Denotation asks for each one whether it was **removed or renamed to…** something, so nothing is lost by accident. Columns made before this are converted once, when the repository loads.
 
-**Edit columns as JSON** (column header menu, or **Properties → Edit columns as JSON…**) edits the whole column setup as `{ columns, columnGroups }`. It's checked before saving, with a message for each problem. Keep each column's `id` so its values survive; removing a column asks first. For a Custom (JSON) column, a pasted new type keeps existing values: fields and choices are matched by name, and unmatched ones are kept as extra keys.
+**Edit columns as JSON** (column header menu, or **Properties → Edit Columns as JSON…** in the toolbar) edits the whole column setup as `{ columns, columnGroups }`. It's checked before saving, with a message for each problem. Keep each column's `id` so its values survive; removing a column asks first. For a Custom (JSON) column, a pasted new type keeps existing values: fields and choices are matched by name, and unmatched ones are kept as extra keys.
 
 ### Column groups
 
@@ -561,15 +630,15 @@ In a column header's menu choose **Group with…**, pick the columns and name th
 
 ### Column display
 
-Each column can show values as **Clip** (default), **Wrap**, **Marquee** (long text scrolls sideways; it stays still with reduced motion), **Obfuscate** (`———` until you open the cell) or **Hide contents** (a narrow blank column). Set it in the column editor for all views, or per view in the column header menu (**Display in this view**), **Properties**, or **Layout → Column display**. Search, filters, sorts, formulas and exports always use the real value. Obfuscate is for tidiness and screen privacy, not security. **Column width…** in the column menu sets a width from the keyboard or on touch.
+Each column can show values as **Clip** (default), **Wrap**, **Marquee** (long text scrolls sideways; it stays still with reduced motion), **Obfuscate** (`———` until you open the cell) or **Hide contents** (a narrow blank column). Set it in the column editor for all views, or per view in the column header menu (**Display in this view:**), **Properties**, or **⋯ → Layout… → Column display:**. Search, filters, sorts, formulas and exports always use the real value. Obfuscate is for tidiness and screen privacy, not security. **Column width…** in the column menu sets a width from the keyboard or on touch.
 
 On a phone, tap a calendar day to see its rows and add one.
 
 ### Right-click menus in databases
 
 - Right-click a row, card or post in any layout (long-press on a phone, or Shift+F10 / the Menu key on a focused item) to open, duplicate, copy a link to, or delete it. Delete asks first and can't be undone.
-- Right-click a column header in a table or sheet to edit the column, sort by it, hide it in this view, or add a column.
-- Right-click a view tab to rename, duplicate, change layout or delete the view (the active table or sheet view also has **Layout settings**).
+- Right-click a column header in a table or sheet to edit the column (**Edit column…**), sort by it (**Sort ascending**, **Sort descending**, **Clear sorting**), hide it in this view, change its display or width, group it, or add a column.
+- Right-click a view tab to rename, duplicate, switch its type (**Show as:**) or delete the view (the active table or sheet view also has **Layout…** and **Row height…**).
 - Your browser's normal menu still appears on text fields, links and selected text, so copy and paste keep working. In locked linked views, Duplicate and Delete are greyed out.
 
 ## 5. Formulas
@@ -598,7 +667,7 @@ DATEDIF([Start], TODAY(), "D")
 
 ### Columns and rows of databases
 
-A database has a **name** (an identifier, like a column's) and a **label** (its title). Open the database's **⋯ → Database: → Rename…** to change both, and **⋯ → Database: → Primary key…** to choose the column (or several) whose value names a row; the default is the first text column. Older databases got a name made from their title once. Renaming a database updates formulas that use the old name.
+A database has a **name** (an identifier, like a column's) and a **label** (its title). Open the database's **Page options (⋯) → Database: → Rename…** to change both, and **Page options (⋯) → Database: → Primary key…** to choose the column (or several) whose value names a row; the default is the first text column. Older databases got a name made from their title once. Renaming a database updates formulas that use the old name.
 
 | Write | You get |
 |---|---|
@@ -645,7 +714,7 @@ Pivot tables and the sheet footer are the quickest way to total a column without
 2. Choose **Feedback** or **Feature request**.
 3. Write a short **title**, then press **Enter** to start writing.
 4. Write it just like a page: type `/` for blocks, use markdown shortcuts, and paste or drop pictures.
-5. Press **File feedback** (or **Cancel**, which leaves no trace).
+5. Press **File Feedback** (or **Cancel**, which leaves no trace).
 
 The first one creates a database called **Feedback** in your repository, with the columns *Title*, *Type*, *Status* (Open, In progress or Done) and *Details*, and two views: **All feedback** (a table) and **By status** (a board). Each item is a row and a full page. Move items across the board as they progress. A database from an older version called **Tickets** is renamed to Feedback automatically.
 
@@ -673,7 +742,7 @@ IndexedDB can hold far more than the old 5 MB localStorage limit (usually hundre
 
 ### Export and import (backups)
 
-Open the **⋯** menu at the top of the sidebar and choose **Import / Export**. It is grouped by what you get.
+Open **⋯ → Manage:** at the top of the sidebar. It is grouped by what you get.
 
 **Export · Denotation backup**, which restores exactly:
 - **JSON file:** one file with everything, named like `denotion-2025-01-31.json`.
@@ -710,13 +779,13 @@ What happens depends on the format:
 
 Exporting and re-importing is also how you move your workspace to another browser or computer.
 
-Smaller exports are available too: a page, row or database's **Export…** (page options menu: **PDF**, regular **Markdown** or **CSV**; see below), and a database view's **CSV → Export this view as CSV**.
+Smaller exports are available too: **Export…** for a page, row or database (**PDF**, regular **Markdown** or **CSV**; see [Export](#export-pdf-markdown-csv)), and a database view's **⋯ → CSV: → Export view as CSV…**.
 
 > **Make a backup now and then.** Browser storage is convenient but not permanent. Exporting once a week, or before clearing your browser, takes ten seconds.
 
 ### Storage: main and backups
 
-In Chrome or Edge on a computer, **⋯ → Settings → Storage & sync → Storage…** lets you choose where your workspace is kept besides this browser.
+In Chrome or Edge on a computer, **⋯ → Settings → Storage & sync → Storage** lets you choose where your workspace is kept besides this browser.
 
 **Add a location.** **Add location… → Folder as main…** or **Folder as backup…**, then pick a folder. (Google Drive and OneDrive are listed as *coming soon*. Until then, pick a folder inside the Google Drive, OneDrive or Dropbox folder on your computer and it syncs through them.) Denotation only writes its own files there: `denotation.json`, `pages/`, `rows/`, `tombstones/` and `permissions.json`. Anything else in the folder is left alone. See *Folder layout* below for what goes where. A folder named `_temporary` is yours for local-only things (backups, scratch notes, exports): Denotation never reads, writes, syncs or deletes anything inside it, on a computer folder or in the cloud.
 
@@ -754,12 +823,12 @@ In Chrome or Edge on a computer, **⋯ → Settings → Storage & sync → Stora
 
 Other browsers (Firefox, Safari, phones) can't use folders. Use Google Drive, OneDrive or the ZIP export instead.
 
-**Adding Google Drive or OneDrive.** Open **⋯ → Settings → Storage & sync → Storage… → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick where the workspace lives:
+**Adding Google Drive or OneDrive.** Open **⋯ → Settings → Storage & sync → Storage → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick where the workspace lives:
 - **Folder in My Drive:** visible in Drive. Denotation only sees the files it creates.
-- **Full access (existing files):** the same folder in My Drive, but Denotation also sees files that were already there (added by hand, by Drive for desktop or by another device). Google asks for access to your whole Drive, but Denotation only ever reads, writes or trashes files inside that workspace folder, and skips Google Docs and shortcuts. The site's Google project must list the `drive` scope; while it is in testing, your account must be one of its test users.
-- **Hidden app folder:** not visible in Drive. Denotation only sees the files it creates.
+- **Full Access (Existing Files):** the same folder in My Drive, but Denotation also sees files that were already there (added by hand, by Drive for desktop or by another device). Google asks for access to your whole Drive, but Denotation only ever reads, writes or trashes files inside that workspace folder, and skips Google Docs and shortcuts. The site's Google project must list the `drive` scope; while it is in testing, your account must be one of its test users.
+- **Hidden App Folder:** not visible in Drive. Denotation only sees the files it creates.
 
-Press **Sign in…** and allow access in the window that opens. With **Full access (existing files)** you don't type a folder name: after you sign in, a folder browser opens on My Drive. Click a folder to open it, use the path at the top to go back up, and press **Use this folder**; Denotation's files (denotation.json, pages/, rows/ …) go inside it. Nested folders work (for example Work › Notes › folder_a); My Drive itself can't be the workspace folder. **New folder…** creates one inside the folder you're viewing, and **Cancel** adds nothing and forgets the sign-in. Pick the same folder on every device. Denotation remembers the folder itself, not its name, so renaming or moving it keeps sync working. If the folder is deleted or trashed, the location shows an error: remove it and add it again. Only My Drive can be browsed, not *Shared with me* or shared drives. **Change folder…** on a Google Drive location points it at another folder and keeps it as the main or backup with the same sync settings, so you don't need to remove and re-add it. A *Folder in My Drive* or *Hidden app folder* location first switches to full access (Google asks for access to your whole Drive; Denotation still only touches the folder you choose). A main merges with the new folder the way a newly added main does (nothing in this browser is deleted because the new folder lacks it); a backup gets a full copy. Nothing in the old folder is moved or deleted. Folders on this computer have **Change folder…** too (Chrome or Edge): pick another folder and the location keeps its role and sync settings, merging the same way. If pop-ups are blocked, you can sign in in the same tab; the page reloads and adds the location.
+Press **Sign in…** and allow access in the window that opens. With **Full Access (Existing Files)** you don't type a folder name: after you sign in, a folder browser opens on My Drive. Click a folder to open it, use the path at the top to go back up, and press **Use this folder**; Denotation's files (denotation.json, pages/, rows/ …) go inside it. Nested folders work (for example Work › Notes › folder_a); My Drive itself can't be the workspace folder. **New folder…** creates one inside the folder you're viewing, and **Cancel** adds nothing and forgets the sign-in. Pick the same folder on every device. Denotation remembers the folder itself, not its name, so renaming or moving it keeps sync working. If the folder is deleted or trashed, the location shows an error: remove it and add it again. Only My Drive can be browsed, not *Shared with me* or shared drives. **Change Folder** on a Google Drive location points it at another folder and keeps it as the main or backup with the same sync settings, so you don't need to remove and re-add it. A *Folder in My Drive* or *Hidden App Folder* location first switches to full access (Google asks for access to your whole Drive; Denotation still only touches the folder you choose). A main merges with the new folder the way a newly added main does (nothing in this browser is deleted because the new folder lacks it); a backup gets a full copy. Nothing in the old folder is moved or deleted. Folders on this computer have **Change Folder** too (Chrome or Edge): pick another folder and the location keeps its role and sync settings, merging the same way. If pop-ups are blocked, you can sign in in the same tab; the page reloads and adds the location.
 
 Google sign-ins last about an hour and OneDrive sign-ins about a day. When one runs out, the location shows **Signed out**: press **Sign in…** to resume; your edits stay in this browser meanwhile. Encryption, Pull / Push, auto sync and restoring from a backup work as they do for folders. Records over 4 MB stay in this browser only (a warning says so); files follow the limits above. If the menu says **Not configured**, the site owner hasn't added a client ID yet.
 
@@ -767,12 +836,12 @@ Google sign-ins last about an hour and OneDrive sign-ins about a day. When one r
 
 Assistants such as Claude Code can read and change your workspace through a small local connector (an MCP server that comes with Denotation). You decide exactly what they may do.
 
-**1. Set permissions.** Open **⋯ → Settings → AI → AI access…**. For each action (**Read**, **Create**, **Edit**, **Delete**) choose:
+**1. Set permissions.** Open **⋯ → Settings → AI → AI Access**. For each action (**Read**, **Create**, **Edit**, **Delete**) choose:
 - ✗ **No:** not allowed.
 - ✓ **Yes:** allowed.
 - – **Ignore:** not set here, so the level above decides.
 
-That's the **workspace** setting. To set one page or database differently, right-click it in the sidebar (or long-press, or Shift+F10) and choose **AI access…**; for the repository, use **⋯ → Repository → AI access…**. The closest setting wins: a page's own choice, then its parent's, and so on up to its repository, then the workspace. Rows follow their database. If nothing says Yes, the answer is **No**, so by default assistants can do nothing. The page dialog shows the effective result and where it comes from.
+That's the **workspace** setting. To set one page or database differently, right-click it in the sidebar (or long-press, or Shift+F10) and choose **Other:** → **AI access…**. For the repository, use **⋯ → Repository: → AI access…**. The closest setting wins: a page's own choice, then its parent's, and so on up to its repository, then the workspace. Rows follow their database. If nothing says Yes, the answer is **No**, so by default assistants can do nothing. The page dialog shows the effective result and where it comes from.
 
 **2. Connect.** The connector works on a [connected folder](#storage-main-and-backups), so connect one first (Chrome or Edge). Then add the connector to your assistant. For Claude Code:
 
@@ -786,54 +855,56 @@ It needs [Node.js](https://nodejs.org) on your computer. Other assistants and op
 
 > **Keep the folder private to the connector.** Permissions are checked by the connector. An assistant that can also open files directly (for example one started inside that folder) could get around them.
 
----
+### Security and PIN lock
 
-## Security and PIN lock
+Open **⋯ → Settings → Privacy → Security** and press **Set PIN Lock** to set a 4- or 6-digit PIN for this browser.
 
-Open **⋯ → Settings → Privacy → Security** to set a 4- or 6-digit PIN for this browser.
+- With a PIN, Denotation opens on a lock screen. It locks itself after the idle time you choose under **Lock when idle** (Never, or after 1, 5 or 15 minutes, or 1 hour; the default is 5 minutes). **⋯ → Lock now** locks at once.
+- On its own, the PIN hides the app on this device. It doesn't encrypt your pages. For that, turn on encryption (below).
+- With a PIN set, your Google Drive and OneDrive sign-ins are stored encrypted. While the app is locked, cloud sync pauses ("Locked") and carries on when you unlock. Removing the PIN keeps you signed in.
+- After a wrong PIN, input is blocked for 3 seconds. There is no PIN reset. If you forget it, choose **Forgot PIN? Reset This Browser** on the lock screen.
+- **Change PIN** and **Remove PIN** appear once a PIN is set.
+- Locking reaches every open tab: **Lock now**, the idle lock, and setting or changing the PIN lock all open Denotation tabs in this browser. The idle timer counts activity in any tab. Removing the PIN opens the other tabs again.
 
-- With a PIN, Denotation opens on a lock screen, and locks itself after the idle time you choose (Never, 1, 5, 15 minutes or 1 hour; default 5). **⋯ → Lock now** locks at once.
-- On its own, the PIN hides the app on this device; it doesn't encrypt your pages. For that, turn on encryption (below).
-- With a PIN set, your Google Drive / OneDrive sign-ins are stored encrypted. While the app is locked, cloud sync pauses ("Locked") and picks up again when you unlock. Removing the PIN keeps you signed in.
-- After a wrong PIN, input is blocked for 3 seconds, then you can try again.
-- **There is no PIN reset.** If you forget it, choose **Forgot PIN? Reset this browser** on the lock screen.
-- **Reset Local Cache** (Settings → Privacy → Security) deletes all Denotation data in this browser: pages and rows, original files (`denotation-files`), preferences, the PIN, the AI access copy and storage-location links. Folders on disk are not touched. To confirm, type the 8-digit number shown (a new one each time). Export first if you have no main storage location or have unpushed changes. Other open Denotation tabs in this browser stop saving, show "Reset in another tab. Reloading…" (or just reload if locked) and start fresh.
-- Locking reaches every open tab: Lock now, the idle lock, setting a PIN or changing it locks all open Denotation tabs in this browser (each asks for the PIN to unlock). The idle timer counts activity in any tab. Removing the PIN opens the other tabs again.
-- **Settings → Privacy → Linked images**: *Load automatically* (default) or *Click to load*. Pictures linked from other websites tell that site when you open the page; with Click to load each shows a placeholder (alt text and site) with a **Load image** button that loads just that picture until you leave the page. Uploaded pictures always show.
+**Reset Local Cache** (**⋯ → Settings → Privacy → Security**) deletes all Denotation data in this browser: pages and rows, original files, preferences, the PIN, the AI access copy and storage-location links. Folders on disk are not touched. To confirm, type the 8-digit number shown (a new one each time), then press **Delete Everything**. Export first if you have no main storage location or have unpushed changes. Other open Denotation tabs stop saving, show "Reset in another tab. Reloading…" and start fresh.
+
+**Linked images.** **⋯ → Settings → Privacy → Linked images** is **Load automatically** (default) or **Click to load**. A picture linked from another website tells that site when you open the page. With **Click to load**, each one shows a placeholder (alt text and site) with a **Load image** button that loads just that picture until you leave the page. Uploaded pictures always show.
 
 ### Encryption
 
-**Settings → Privacy → Security → Encryption** (needs a PIN):
+Encryption needs a PIN. It is under **⋯ → Settings → Privacy → Security**.
 
-- **Encrypt storage locations…** encrypts every page and row file in your main location and backups with a key unlocked by your PIN. Folder and file names stay visible. Every location must be connected; you can export a backup first. Progress is shown, and an interrupted job continues on the next unlock.
-- When you turn it on, a **recovery key** (8 groups of 4 characters) is shown once. Save it: it's the only way back if you forget your PIN. Turn on **Keep recovery key in the app** to view it later under **Show recovery key** whenever the app is unlocked (changing this later makes a new recovery key).
+- **Encrypt Storage** encrypts every page and row file in your main location and backups, with a key unlocked by your PIN. Folder and file names stay visible. Every location must be connected, and you can export a backup first. Progress is shown, and an interrupted job continues on the next unlock. **Turn Off Encryption** decrypts every file again, resuming if interrupted.
+- When you turn it on, a **recovery key** (8 groups of 4 characters) is shown once. Save it: it's the only way back if you forget your PIN. Tick **Keep recovery key in the app** to see it later with **Show Recovery Key** whenever the app is unlocked. Changing that setting later makes a new recovery key.
 - **Encrypt Browser Copy** encrypts the pages kept in this browser too (off by default).
-- **Another device:** when you connect an encrypted folder, enter that folder's PIN or its recovery key; if it differs from this device's PIN, you're asked for this device's PIN too. Until then the folder shows **Encrypted — unlock to sync** and nothing is written to it.
-- **Changing the PIN** re-protects the key everywhere. **Removing the PIN** needs encryption turned off first. Turning encryption off decrypts every file safely, resuming if interrupted.
-- A 4–6 digit PIN can be guessed by someone who has a copy of the files, so keep the files private. If you forget the PIN and lose the recovery key, encrypted data can't be recovered. The AI access (MCP) server can't read encrypted folders.
+- **Another device:** when you connect an encrypted folder, enter that folder's PIN or its recovery key. If it differs from this device's PIN, you're asked for this device's PIN too. Until then the folder shows **Encrypted — unlock to sync** and nothing is written to it.
+- **Changing the PIN** re-protects the key everywhere. **Removing the PIN** needs encryption turned off first.
+- A 4 to 6-digit PIN can be guessed by someone who has a copy of the files, so keep the files private. If you forget the PIN and lose the recovery key, encrypted data can't be recovered. The AI access connector can't read encrypted folders.
 
-**Password-protected exports:** **Import / Export → ZIP file with password… → Protect with a password** makes a standard AES-256 ZIP (made for 7-Zip, WinRAR, Keka and macOS Archive Utility, though not yet tried in those apps; Windows Explorer may not open it). JSON exports are always plain. Importing a protected ZIP asks for the password.
+**Password-protected exports.** **⋯ → Manage: → ZIP file with password…** has a **Protect with a password** option. It makes a standard AES-256 ZIP (meant for 7-Zip, WinRAR, Keka and the macOS Archive Utility, though not yet tried in those apps; Windows Explorer may not open it). JSON exports are always plain. Importing a protected ZIP asks for the password.
+
+---
 
 ## 8. Appearance
 
-Open **⋯ → Settings**. It has five sections: **Appearance**, **Privacy** (linked images, PIN lock and encryption), **Storage & sync**, **AI** and **About** (install and updates). On a computer the sections are listed on the left. On a phone you see the list first, tap a section to open it and use **Settings** (back) to return. The section you were in is remembered. This part covers **Appearance**; changes apply immediately and are remembered in your browser.
+Open **⋯ → Settings**. It has five sections: **Appearance**, **Privacy** (linked images, PIN lock and encryption), **Storage & sync**, **AI** and **About** (version, **Install App** and **Check for Updates**). On a computer the sections are listed on the left. On a phone you see the list first, tap a section to open it and use **Settings** (back) to return. The section you were in is remembered. This part covers **Appearance**. Changes apply at once and are remembered in your browser.
 
-- **Theme:** Denotation has one clean theme in four shades:
+- **Theme**: Denotation has one clean theme in four shades:
   - **Neutral** (the default): a soft, low-glare grey.
   - **Light:** white pages.
   - **Dark:** dark pages for night use.
   - **Adapt:** follows your device's light or dark setting, and switches when it does.
-- **Font:**
+- **Font**
   - **Recommended:** System sans (the default), System serif, System monospace, Noto Sans, Noto Serif and Noto Sans Mono. The Noto fonts come with the app, so they work offline and look the same everywhere.
-  - **On this device:** in Chrome or Edge, **Show fonts installed on this device** lists the fonts on your computer (your browser asks for permission first). In other browsers, type a font name instead. These fonts only work on the device that has them, so they aren't recommended.
-- **Font size:** a slider from 12 to 24 px.
-- **Heading sizes:** two numbers.
+  - **On this device:** in Chrome or Edge, **Show Device Fonts** lists the fonts on your computer (your browser asks for permission first). In other browsers, type a font name instead. These fonts only work on the device that has them, so they aren't recommended.
+- **Size**: a slider from 12 to 24 px.
+- **Heading sizes**: two numbers.
   - **Font size steps** is the size added for each heading level. `0` keeps the default heading sizes.
   - **Font size intercept** is added to every heading.
   - A preview line shows the resulting H4 to H1 sizes.
-- **Accent colour:** pick one of 24 hues (every 15° round the colour wheel, at 80% saturation and brightness) or grey. Text on accent buttons turns dark on light hues such as yellow. Grey shows as dark grey in Neutral and Light, and light grey in Dark. By default the accent is **Random**: a different hue each time you open the app, never grey. Choose Random again to go back to it.
-- **Sidebar → Long titles:** **Marquee** (the default: a title too long for one line scrolls sideways, still with reduced motion) or **Wrap** onto up to 1–4 lines (pick the number); text beyond the last line is cut off with `…`.
-- **Reset all** puts every setting back to the defaults (except the sidebar lock, the Favourites and Templates folds, and the section you were in).
+- **Accent**: pick one of 24 hues (every 15° round the colour wheel, at 80% saturation and brightness) or grey. Text on accent buttons turns dark on light hues such as yellow. Grey shows as dark grey in Neutral and Light, and light grey in Dark. By default the accent is **Random**: a different hue each time you open the app, never grey. Choose Random again to go back to it.
+- **Sidebar → Long titles**: **Marquee** (the default: a title too long for one line scrolls sideways, still with reduced motion) or **Wrap** onto up to 1–4 lines (pick the number); text beyond the last line is cut off with `…`.
+- **Reset All**: puts every setting back to the defaults (except the sidebar lock, the Favourites and Templates folds, and the section you were in).
 
 ---
 
@@ -849,6 +920,8 @@ On Mac, use **Cmd** where this guide says **Ctrl**.
 | Ctrl/Cmd + \\ | Open or close the sidebar (when it is unlocked) |
 | Shift+F10 | Open the menu of the focused sidebar item (browser context-menu key) |
 | Enter | Open the focused sidebar item |
+| Ctrl/Cmd + click, or middle-click | Open a link or page in a new tab (installed app only) |
+| Ctrl + Page Down / Page Up | Next / previous tab (installed app only) |
 
 **While writing**
 
@@ -904,17 +977,17 @@ Make sure Python 3 is installed (`python3 --version`). If port 8080 is in use, s
 **My pages are gone / the workspace looks empty.**
 - Check the address bar. `localhost` and `127.0.0.1`, and different ports, each hold separate workspaces.
 - Check you are in the same browser and profile as before.
-- If you cleared your browser's site data, the workspace was cleared with it. Restore from an export with **Import**.
+- If you cleared your browser's site data, the workspace was cleared with it. Restore from an export with **⋯ → Manage:** → **File…**.
 - Check the sidebar footer. If it says changes last only until you close the page, your browser is blocking storage.
 
 **A message says it could not save, or things stop saving.**
 Browser storage is probably full (very rare with IndexedDB; with the older localStorage fallback it is around 5 MB). Export a backup, then delete large images, old pages and trashed items.
 
 **An image won't show.**
-Pictures linked from other websites are sometimes blocked, especially inside Claude artifacts. Use **Upload image** to embed the file itself.
+Pictures linked from other websites are sometimes blocked, especially inside Claude artifacts. Use **Upload Image** to embed the file itself.
 
 **I can't type in a page.**
-The page may be locked. Open **Page options → Lock page** to switch it off. Pages in the trash are read-only; restore them first.
+The page may be locked. Open **Page options (⋯) → Display: → Lock page** to switch it off. Pages in the trash are read-only: restore them first.
 
 **A page vanished from the sidebar.**
 Look in **Trash** and press **Restore**. Pages inside a trashed page are hidden with it.
@@ -925,14 +998,17 @@ Look in **Trash** and press **Restore**. Pages inside a trashed page are hidden 
 **A CSV import said there is no data, or too many rows.**
 The file needs at least one line, and the limit is 5,000 rows. For rows added to an existing database, at least one column name must match, otherwise columns are matched by position.
 
-**Import failed: "Not a Denotion export file".**
-Import only reads the `.json` files made by the sidebar's **Export**. A CSV or Markdown export is imported through a database instead.
+**Import failed: "Not a Denotation export file".**
+That `.json` file wasn't made by Denotation's own export. Use a file from **⋯ → Manage:**. Markdown and CSV files import too, as `.md` or `.csv` files or in a ZIP.
 
 **Export gave me nothing to download.**
 Some embedded views block downloads. Denotation then copies the data to your clipboard. Paste it into a text file and save it as `.json`.
 
 **Ctrl/Cmd + K typed a link instead of opening quick find.**
-Inside a block, that key makes a link. Click outside the text first, or use the **Search** button in the sidebar.
+Inside a block, that key makes a link. Click outside the text first, or use the search icon in the sidebar.
+
+**Check for Updates says the update is taking too long.**
+The new version keeps downloading in the background. Close and reopen the app later to get it. In a browser tab with no offline support, reload the page instead.
 
 **Something else is wrong.**
 Reload the page, since your changes are saved as you go. If it keeps happening, file **Feedback** (section 6) describing what you did, then export a backup.

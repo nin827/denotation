@@ -318,7 +318,7 @@ test("export: pdfForDatabase uses the view, column labels and CSV cell text", as
 
 test("raster: reports that image export is not available without a canvas", async () => {
   assert.equal(rasterAvailable(), false);
-  await assert.rejects(renderPages({ pages: [{ width: 100, height: 100, ops: [] }] }), /not available/);
+  await assert.rejects(renderPages({ pages: [{ width: 100, height: 100, ops: [] }] }), /isn't available/);
   const { ws, doc } = await sampleWorkspace();
-  await assert.rejects(imagesForPage(ws, doc.id, opts), /not available/);
+  await assert.rejects(imagesForPage(ws, doc.id, opts), /isn't available/);
 });

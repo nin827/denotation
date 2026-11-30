@@ -10,7 +10,7 @@ const { watchCsp } = require("./csp-watch.cjs");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8094;
 const APP = `http://127.0.0.1:${PORT}/source/app/index.html`;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const PNG = Buffer.from(PNG_B64, "base64");
 const MD = ["# Gallery", "", `![Pixel](data:image/png;base64,${PNG_B64})`, "", "Some text.", ""].join("\n");

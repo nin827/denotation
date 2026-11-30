@@ -78,6 +78,7 @@
 .graph-title h1 { margin: 0; font-size: 1.5em; display: inline-flex; align-items: center; gap: var(--sp-6); }
 .graph-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 .graph-tools > button { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: 32px; }
+.graph-tools > button.icon { border: 1px solid var(--border); background: var(--bg-soft); padding: 4px 10px; color: var(--text); }   /* Fit to screen: same frame as Rules… */
 .graph-search { flex: 1 1 160px; min-width: 0; max-width: 280px; min-height: 32px; }
 .graph-repo { min-height: 32px; max-width: 220px; }
 .graph-dbs { position: relative; }

@@ -1,12 +1,24 @@
 // Page ID dialog: the page's ID and reference (copy-only), and its alias (edited in place). Plain pages keep `page.alias`;
-// repositories and databases already have an identifier `name`, which is shown and edited as the alias.
+// repositories and databases already have an identifier `name`, which is shown and edited as the alias. Both are lowercase.
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { toast } from "./dialogs.js";
 import { NAME_MAX, REPO_NAME_RULE, repoNameProblem } from "../repoNames.js";
 import { DB_NAME_RULE, dbNameProblem } from "../dbNames.js";
+import { lowerAscii } from "../columnNames.js";
 import { pageAliasProblem } from "../workspace.js";
+/** Names and aliases are lowercase: capital letters typed (or pasted) into a name field become lowercase at once, keeping the caret. */
+const lowerAsTyped = (e) => {
+  const el = e.target;
+  if (e.isComposing || !/[A-Z]/.test(el.value)) return;
+  const a = el.selectionStart;
+  const b = el.selectionEnd;
+  el.value = lowerAscii(el.value);
+  try {
+    el.setSelectionRange(a, b);
+  } catch {}
+};
 
 /** Repositories and databases (not linked views) are named by their `name`, not by `alias`. */
 export const hasNameIdent = (p) => p.type === "repo" || (p.type === "database" && !p.sourceId);
@@ -20,7 +32,7 @@ async function copyText(text, done) {
     await navigator.clipboard.writeText(text);
     toast(done);
   } catch {
-    toast(`Could not copy automatically. It is: ${text}`, "error");
+    toast(`Could not copy it. Select and copy it yourself: ${text}`, "error");
   }
 }
 
@@ -41,7 +53,8 @@ export function openPageId(env, p) {
     type: "text", class: "page-alias-input", value: aliasOf(p), maxlength: named ? NAME_MAX : 32, placeholder: named ? "" : "None (for example: intro)",
     "aria-label": named ? "Alias (name)" : "Alias", style: "font-size:16px", autocomplete: "off", autocapitalize: "off", spellcheck: false
   });
-  const value = () => input.value.trim();
+  // repository and database names and plain page aliases are lowercase
+  const value = () => lowerAscii(input.value.trim());
   const problem = () => {
     const v = value();
     if (isRepo) return repoNameProblem(v, env.pages(), p.id);
@@ -50,7 +63,7 @@ export function openPageId(env, p) {
   };
   const rule = isRepo ? `${REPO_NAME_RULE}. Unique among repositories.`
     : named ? `${DB_NAME_RULE}. Unique among databases.`
-    : "Optional. A letter first, then letters, digits, - or _ (up to 32). Unique among pages.";
+    : "Optional. Lowercase: a letter first, then letters, digits, - or _ (up to 32). Unique among pages.";
   const check = () => {
     const bad = problem();
     note.classList.toggle("bad", !!bad);
@@ -59,7 +72,10 @@ export function openPageId(env, p) {
     const btn = document.querySelector(".modal-actions button.page-id-save");
     if (btn) btn.disabled = !!bad;
   };
-  input.addEventListener("input", check);
+  input.addEventListener("input", (e) => {
+    lowerAsTyped(e);
+    check();
+  });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();

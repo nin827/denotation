@@ -9,7 +9,7 @@ import { buildToken, scanTokens } from "../../blocks/inline.js";
 import { h } from "../dom.js";
 import { ico } from "../../icons/index.js";
 import { openModal } from "../modal.js";
-import { toast } from "../dialogs.js";
+import { toast, errorToast } from "../dialogs.js";
 import { safeSrc, shrink } from "../imageUtil.js";
 import { resolveSize, parseSizeField, SIZE_RANGES } from "../../sizes.js";
 import { constantsFor, onConstantsChange } from "../sizing.js";
@@ -58,7 +58,7 @@ function pick(ctx, { onPick, onCancel }) {
       url.value = "";
       fileInfo.textContent = `Embedded ${f.name || "picture"} (${Math.round(data.length / 1024)} KB)`;
     } catch (err) {
-      toast(err.message, "error");
+      errorToast("Could not use that picture.", err, "Try another file.");
     }
   } });
   const alt = h("input", { type: "text", maxlength: 200, "aria-label": "Alt text", placeholder: "Describe the picture", autocomplete: "off" });
@@ -71,10 +71,10 @@ function pick(ctx, { onPick, onCancel }) {
     "div",
     { class: "img-pick" },
     h("label", {}, "Image URL", url),
-    h("div", {}, h("button", { type: "button", onClick: () => file.click() }, ico("image-plus"), " Upload a picture"), " ", fileInfo, file),
+    h("div", {}, h("button", { type: "button", onClick: () => file.click() }, ico("image-plus"), " Upload a Picture"), " ", fileInfo, file),
     h("label", {}, "Alt text (read by screen readers)", alt),
     h("div", { class: "row2" }, h("label", {}, "Width", width), h("label", {}, "Height", height), names),
-    h("p", { class: "hint" }, "Sizes use px, em or rem (a bare number is px) or the name of a repository constant. Leave empty for automatic. Uploads are shrunk to about 150 KB.")
+    h("p", { class: "hint" }, "Sizes use px, em or rem, or a repository constant name. A bare number means px; leave empty for automatic.")
   );
   const insert = () => {
     const source = src || url.value.trim();

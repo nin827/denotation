@@ -141,7 +141,8 @@ export function cleanOwn(page, repo) {
 export function setValue(page, def, value, options = null) {
   const list = (page.props ??= []);
   const i = list.findIndex((p) => isObj(p) && p.id === def.id);
-  const base = { id: def.id, name: def.name, type: def.type, options: options ?? def.options ?? [], value, repo: true };
+  // name and label are copies of the definition's (ignored while it exists; links.js reads them from the raw entry)
+  const base = { id: def.id, name: def.name, label: def.label, type: def.type, options: options ?? def.options ?? [], value, repo: true };
   const c = cleanProp(base);
   if (i >= 0) list[i] = c;
   else list.push(c);

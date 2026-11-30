@@ -51,7 +51,7 @@ async function persist(env, perms, statusEl) {
       r.folder === "saved" ? " Saved to the folder." : r.folder === "failed" ? " Saved in this browser; the folder could not be written." : " Saved in this browser."
     );
   }
-  if (r.folder === "failed") toast("Could not write permissions.json to the folder.", "error");
+  if (r.folder === "failed") toast("Could not save permissions.json to the folder. Check the folder is still connected and try again.", "error");
   return r.perms;
 }
 
@@ -116,7 +116,7 @@ function connectBlock(store) {
         range.selectNodeContents(code);
         getSelection()?.removeAllRanges();
         getSelection()?.addRange(range);
-        toast("Press Ctrl+C to copy.");
+        toast("Press Ctrl/Cmd+C to copy.");
       }
     }
   }, ico("copy"), " Copy");
@@ -129,7 +129,7 @@ function connectBlock(store) {
         ? `Replace <path to folder> with the full path of the folder "${f.name}" (the browser can't see it), and <path to Denotation> with where this app's files are. `
         : "Replace the paths with where this app's files are and the folder you connect. ",
       "Changes made by an assistant show up after the next sync, or when you come back to this window."),
-    h("p", { class: "hint" }, "Only share the folder with assistants through this server: a tool with general file access could read the files directly."));
+    h("p", { class: "hint" }, "Share the folder with assistants only through this server. A tool with general file access could read the files directly."));
 }
 
 function summary(set) {
@@ -179,7 +179,7 @@ export async function openAiAccess(env) {
       h("section", {},
         h("h4", {}, "Whole workspace"),
         table,
-        h("p", { class: "hint" }, "Ignore means not set; for the whole workspace it counts as No.")),
+        h("p", { class: "hint" }, "Ignore means \"not set\". For the whole workspace it counts as No.")),
       h("section", {}, h("h4", {}, "Page overrides"), overrides),
       connectBlock(store),
       saved
@@ -187,7 +187,7 @@ export async function openAiAccess(env) {
     if (focusAction) refocus(body, focusAction);
   };
   draw();
-  return openModal({ title: "AI Access", content: body, actions: [{ label: "Done", class: "primary" }] });
+  return openModal({ title: "AI access", content: body, actions: [{ label: "Done", class: "primary" }] });
 }
 
 // ---------- granular dialog ----------

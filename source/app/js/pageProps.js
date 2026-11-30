@@ -4,6 +4,7 @@ import { newId } from "./ids.js";
 import { cleanIconColor } from "./iconColor.js";
 import { remapOptionValue, isOptionEdit } from "./choice.js";
 import { colLabel, isColumnName, toColumnName, LABEL_MAX } from "./columnNames.js";
+import { isPropName, toPropName, PROP_NAME_MAX } from "./propNames.js";
 
 export const PROP_TYPES = [
   { id: "text", label: "Text", icon: "text-initial" },
@@ -17,7 +18,9 @@ export const PROP_TYPES = [
 ];
 const TYPE_IDS = new Set(PROP_TYPES.map((t) => t.id));
 export const PROPS_MAX = 50;
-export const NAME_MAX = 80;
+/** Longest property name (an identifier, see propNames.js). Labels and option texts stay at most 80 characters. */
+export const NAME_MAX = PROP_NAME_MAX;
+const OPTION_MAX = 80;
 const TEXT_MAX = 5000;
 const OPTIONS_MAX = 100;
 const ID_RE = /^[A-Za-z0-9-]{1,100}$/;
@@ -55,7 +58,7 @@ const parses = (u, base) => {
 const cleanOptions = (list) => {
   const out = [];
   for (const o of Array.isArray(list) ? list : []) {
-    const s = String(o ?? "").trim().slice(0, NAME_MAX);
+    const s = String(o ?? "").trim().slice(0, OPTION_MAX);
     if (s && !out.includes(s)) out.push(s);
     if (out.length >= OPTIONS_MAX) break;
   }
@@ -95,13 +98,15 @@ export function cleanValue(type, v, options = []) {
 export function cleanProp(p) {
   if (!p || typeof p !== "object" || Array.isArray(p)) return null;
   const type = TYPE_IDS.has(p.type) ? p.type : "text";
-  const out = { id: typeof p.id === "string" && ID_RE.test(p.id) ? p.id : newId(), name: String(p.name ?? "").trim().slice(0, NAME_MAX) || "Property", type };
+  // The name is kept as written (never renamed here: propNames.migratePropNames converts old free-text names and keeps the
+  // text as the label), up to 80 characters so an old name is not cut before it is converted. New names are identifiers.
+  const out = { id: typeof p.id === "string" && ID_RE.test(p.id) ? p.id : newId(), name: String(p.name ?? "").trim().slice(0, LABEL_MAX) || "property", type };
   if (hasOptions(type)) out.options = cleanOptions(p.options);
   if (hasOptions(type)) {
     // values typed before the option existed are added as options, so nothing is dropped
     const vals = type === "multi" ? (Array.isArray(p.value) ? p.value : p.value ? [p.value] : []) : p.value ? [p.value] : [];
     for (const v of vals) {
-      const s = String(v ?? "").trim().slice(0, NAME_MAX);
+      const s = String(v ?? "").trim().slice(0, OPTION_MAX);
       if (s && !out.options.includes(s) && out.options.length < OPTIONS_MAX) out.options.push(s);
     }
   }
@@ -131,7 +136,12 @@ export function cleanProps(list) {
   }
   return out;
 }
-export const newProp = (name, type = "text", options = []) => cleanProp({ id: newId(), name, type, options, value: defaultFor(type) });
+/** A new property. A `name` that is not a valid property name becomes one (toPropName) and the text its label (unless `label` is given). */
+export const newProp = (name, type = "text", options = [], label = null) => {
+  const text = String(name ?? "").trim();
+  const ok = isPropName(text);
+  return cleanProp({ id: newId(), name: ok ? text : toPropName(text), label: label ?? (ok ? null : text), type, options, value: defaultFor(type) });
+};
 
 /**
  * A Select / Choice property with an option edit applied (`{ map: old -> new, clear }`, see choice.js): renamed options are
@@ -180,7 +190,7 @@ export function propText(p, titleOf = null) {
 }
 /** All property names and values as one string for search (entries that are not objects are skipped). */
 export const propsSearchText = (props, titleOf = null) => (Array.isArray(props)
-  ? props.filter((p) => p && typeof p === "object").map((p) => `${scalarText(p.name)}: ${propText(p, titleOf)}`).join("\n")
+  ? props.filter((p) => p && typeof p === "object").map((p) => `${typeof p.label === "string" && p.label.trim() && p.label.trim() !== p.name ? `${scalarText(p.label.trim())} (${scalarText(p.name)})` : scalarText(p.name)}: ${propText(p, titleOf)}`).join("\n")
   : "");
 
 /**
@@ -189,27 +199,43 @@ export const propsSearchText = (props, titleOf = null) => (Array.isArray(props)
  */
 export function propsFromRow(columns, row, textOf = (c, v) => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v))) {
   const out = [];
+  const taken = new Set();
   for (const [i, col] of (columns ?? []).entries()) {
     if (i === 0) continue;
     const v = row?.values?.[col.id];
     let p;
-    const name = colLabel(col);
-    if (["text", "number", "checkbox", "date"].includes(col.type)) p = { name, type: col.type, value: v };
-    else if (col.type === "select") p = { name, type: "select", options: col.config?.options ?? [], value: v };
-    else if (col.type === "multiSelect") p = { name, type: "multi", options: col.config?.options ?? [], value: Array.isArray(v) ? v : [] };
-    else p = { name, type: "text", value: textOf(col, v) };
+    // the column name becomes the property name (lowercase identifier, unique), what the column shows its label
+    const name = uniquePropName(String(col.name ?? ""), i, taken);
+    const label = colLabel(col);
+    if (["text", "number", "checkbox", "date"].includes(col.type)) p = { name, label, type: col.type, value: v };
+    else if (col.type === "select") p = { name, label, type: "select", options: col.config?.options ?? [], value: v };
+    else if (col.type === "multiSelect") p = { name, label, type: "multi", options: col.config?.options ?? [], value: Array.isArray(v) ? v : [] };
+    else p = { name, label, type: "text", value: textOf(col, v) };
     out.push(cleanProp(p));
   }
   return out.slice(0, PROPS_MAX);
 }
+/** Text as a property name (valid text lower-cased, else toPropName) not yet in `taken` (lower-case names; the result is added). */
+function uniquePropName(text, index, taken) {
+  const t = String(text ?? "").trim();
+  const base = isPropName(t.toLowerCase()) ? t.toLowerCase() : toPropName(t, index);
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base.slice(0, NAME_MAX - String(n).length - 1).replace(/_+$/, "") || "prop"}_${n}`;
+  taken.add(name);
+  return name;
+}
 /**
- * Values for a new row from template properties, matched to columns by name, then label (case-insensitive), then a
- * property written before column names were converted (its snake_case form). Title column included.
+ * Values for a new row from template properties, matched to columns by name, then label (case-insensitive; a property's
+ * label counts too), then a property written before column names were converted (its snake_case form). Title column included.
  */
 export function valuesFromProps(columns, props) {
   const list = (props ?? []).filter((p) => p && typeof p.name === "string");
   const byName = new Map();
   for (const p of list) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
+  for (const p of list) {
+    const l = typeof p.label === "string" ? p.label.trim().toLowerCase() : "";
+    if (l && !byName.has(l)) byName.set(l, p);
+  }
   const legacy = new Map();
   for (const p of list) if (!isColumnName(p.name.trim()) && !legacy.has(toColumnName(p.name))) legacy.set(toColumnName(p.name), p);
   const out = {};
@@ -250,6 +276,7 @@ export function frontMatter(title, props, titleOf = null, { hidden = false } = {
 /** Reads simple `key: value` front-matter lines back as properties (title skipped). Types are guessed. */
 export function propsFromFrontMatter(text) {
   const out = [];
+  const taken = new Set();
   for (const line of String(text ?? "").split("\n")) {
     const m = /^("(?:[^"\\]|\\.)*"|[A-Za-z_][\w -]*?)\s*:\s*(.*)$/.exec(line);
     if (!m) continue;
@@ -262,6 +289,10 @@ export function propsFromFrontMatter(text) {
       }
     }
     if (name.toLowerCase() === "title") continue;
+    // a free-text key ("Due date") becomes a property name (due_date, unique in this file) with the key as its label
+    const key = String(name).trim();
+    name = uniquePropName(key, out.length, taken);
+    const label = name === key ? null : key;
     let raw = m[2].trim();
     let p;
     const unq = (s) => {
@@ -285,6 +316,7 @@ export function propsFromFrontMatter(text) {
       else if (/^https?:\/\//i.test(raw)) p = { name, type: "url", value: raw };
       else p = { name, type: "text", value: raw };
     }
+    if (label) p.label = label;
     out.push(cleanProp(p));
     if (out.length >= PROPS_MAX) break;
   }

@@ -180,8 +180,8 @@ test("database source: columns, aggregates, saved view filter, errors", () => {
   assert.match(dataFromRows({ ...base, c: "t" }, db, rows.slice(2, 3)).error ?? "", /no numbers/);
   assert.equal(dataFromRows({ ...base, c: "zz" }, db, rows).error, "Column not found");
   assert.equal(dataFromRows({ ...base, c: "" }, db, rows).error, "Pick a column");
-  assert.equal(dataFromRows({ ...base, v: "nope" }, db, rows).error, "View not found");
-  assert.equal(dataFromRows(base, null, rows).error, "Database not found");
+  assert.equal(dataFromRows({ ...base, v: "nope" }, db, rows).error, "View not found. Choose another view.");
+  assert.equal(dataFromRows(base, null, rows).error, "Database not found. It may have been deleted or moved.");
   assert.deepEqual(dataFromRows(base, db, []).values, []);
   assert.equal(cellNumber(db.columns[3], undefined), 0);
   assert.equal(cellNumber(db.columns[0], "12"), 12);
@@ -209,7 +209,7 @@ test("formula source: numbers, lists and errors", () => {
   assert.deepEqual(dataFromFormula({ ok: true, value: 42 }).values, [42]);
   assert.deepEqual(dataFromFormula({ ok: true, value: "3, 5, 8" }).values, [3, 5, 8]);
   assert.deepEqual(dataFromFormula({ ok: true, value: "[1; 2 ; x]" }).values, [1, 2]);
-  assert.equal(dataFromFormula({ ok: true, value: "hello" }).error, "The formula gives no numbers");
+  assert.equal(dataFromFormula({ ok: true, value: "hello" }).error, "The formula returns no numbers. Check it and try again.");
   assert.deepEqual(dataFromFormula({ ok: true, value: null }).values, []);
   assert.deepEqual(dataFromFormula({ ok: true, value: true }).values, [1]);
   assert.equal(dataFromFormula({ ok: false, error: "#NAME?", detail: "x" }).error, "#NAME?");

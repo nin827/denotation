@@ -115,7 +115,7 @@ export function flowBody(b, inst, a) {
     const text = `[${title} › ${clean(n.text || n.id) || n.id}](#page-${c.pageId}~${n.id})`;
     try {
       await navigator.clipboard.writeText(text);
-      toast("Link to box copied");
+      toast("Link to box copied.");
     } catch {
       toast(text);
     }

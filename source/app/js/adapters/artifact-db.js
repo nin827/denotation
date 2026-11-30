@@ -38,7 +38,7 @@ function checkSegment(value, what) {
   return s;
 }
 export async function createArtifactDbAdapter({ scope = "private", claude = globalThis.claude } = {}) {
-  if (typeof claude?.use !== "function") throw new Error("this page is not running inside a Claude artifact");
+  if (typeof claude?.use !== "function") throw new Error("This page is not running inside a Claude artifact.");
   if (scope !== "private" && scope !== "shared") throw new Error(`unknown scope "${scope}"`);
   const db = await claude.use("db");
   if (!db) throw new Error("this view has no access to the artifact database");
@@ -46,7 +46,7 @@ export async function createArtifactDbAdapter({ scope = "private", claude = glob
   if (scope === "private") {
     const user = await claude.use("user");
     const uid = await user?.id();
-    if (!uid) throw new Error("private storage needs a signed-in identity");
+    if (!uid) throw new Error("Private storage needs a signed-in identity. Sign in to Claude and reload.");
     base = `${PRIVATE_PREFIX}/${checkSegment(uid, "user id")}`;
   }
   const priv = base !== null;

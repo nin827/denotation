@@ -6,6 +6,7 @@ import { toast } from "./dialogs.js";
 import { setDataSource } from "../sources.js";
 import { openRulesEditor } from "./autoCalloutsUi.js";
 import { cleanProps } from "../pageProps.js";
+import { effectiveProps } from "../repoProps.js";
 import { openModal } from "./modal.js";
 import { openDbRename, openPrimaryKey } from "./dbRename.js";
 
@@ -14,7 +15,7 @@ export async function useTemplate(env, t) {
   await env.persistence.flush();
   if (t.templateFor) {
     const db = env.pages().find((p) => p.id === t.templateFor && p.type === "database");
-    if (!db) return toast("The database of this row template is gone.", "error");
+    if (!db) return toast("This row template's database no longer exists.", "error");
     const row = await env.ws.createRowFromTemplate(db, t.id);
     await env.refresh();
     toast("Row added from template");
@@ -47,10 +48,10 @@ async function toggleRowPages(env, db) {
       openModal({
         title: "Turn off row pages",
         content: h("div", {}, h("p", {}, `${written.length} row${written.length === 1 ? " has" : "s have"} written content in ${written.length === 1 ? "its" : "their"} page body. Where should ${written.length === 1 ? "it" : "they"} go?`),
-          h("p", { class: "hint" }, "Each body becomes a page titled after its row, with the row's values as properties. Move to Archive keeps them read-only in the Archive; Delete moves them to the Trash. The rows and their values stay in the database.")),
+          h("p", { class: "hint" }, "Each body becomes a page titled after its row, with the row's values as properties. Archive keeps them read-only; Move to Trash puts them in the Trash. Your rows and their values stay in the database.")),
         actions: [
           { label: "Cancel" },
-          { label: "Delete", class: "danger rp-trash", run: () => {
+          { label: "Move to Trash", class: "danger rp-trash", run: () => {
             picked = "trash";
           } },
           { label: "Move to Archive", class: "primary rp-archive", run: () => {
@@ -63,8 +64,8 @@ async function toggleRowPages(env, db) {
     if (!bodies) return;
   }
   const r = await ws.setRowPages(db.id, false, { bodies });
-  if (!r.ok) return toast("Row pages could not be turned off.", "error");
-  toast(r.moved ? `Row pages are off. ${r.moved} row bod${r.moved === 1 ? "y" : "ies"} moved to ${bodies === "trash" ? "the Trash" : "the Archive"}.` : "Row pages are off: rows are data only.");
+  if (!r.ok) return toast("Could not turn off row pages. Try again.", "error");
+  toast(r.moved ? `Row pages are off. ${r.moved} row bod${r.moved === 1 ? "y" : "ies"} moved to ${bodies === "trash" ? "the Trash" : "the Archive"}.` : "Row pages are off. Rows now hold data only.");
   await env.refresh();
   env.rerender();
 }
@@ -72,8 +73,13 @@ async function toggleRowPages(env, db) {
 export function editRules(env, holder) {
   const isDb = holder.type === "database";
   const all = env.pages();
-  const names = isDb ? (holder.sourceId ? all.find((p) => p.id === holder.sourceId)?.columns ?? [] : holder.columns ?? []).map((c) => c.name)
-    : [...(holder.props ?? []).map((p) => p.name), ...all.filter((p) => p.parentId === holder.id).flatMap((p) => (p.props ?? []).map((x) => x.name)), "Title"];
+  // suggestions carry the name (what rules match) and the label (what the list shows); Global properties come from the repository
+  const repo = ancestors(all, holder.id).find((p) => p.type === "repo") ?? null;
+  const pick = (x) => ({ name: x.name, label: x.label ?? "" });
+  const seen = new Set();
+  const names = (isDb ? (holder.sourceId ? all.find((p) => p.id === holder.sourceId)?.columns ?? [] : holder.columns ?? []).map(pick)
+    : [...effectiveProps(holder, repo).map(pick), ...all.filter((p) => p.parentId === holder.id).flatMap((p) => effectiveProps(p, repo).map(pick)), { name: "Title", label: "" }])
+    .filter((s) => s.name && !seen.has(s.name) && seen.add(s.name));
   openRulesEditor({
     rules: holder.autoCallouts,
     propNames: names,
@@ -114,30 +120,14 @@ async function newRowTemplate(env, db) {
 export function databaseMenuItems(env, db, opts = {}) {
   const { ws } = env;
   const all = env.pages();
-  const items = [];
+  const callouts = [];
   if (!opts.locked) {
     const n = db.autoCallouts?.length ?? 0;
-    items.push({ label: "Automatic callouts…", icon: ico("wand-sparkles"), hint: n ? `${n} rule${n === 1 ? "" : "s"}` : null, onSelect: () => editRules(env, db) });
+    callouts.push({ label: "Automatic callouts…", icon: ico("wand-sparkles"), hint: n ? `${n} rule${n === 1 ? "" : "s"}` : null, onSelect: () => editRules(env, db) });
   }
-  if (db.sourceId) return items;
-  items.push({
-    label: "Data source",
-    icon: ico("database-zap"),
-    checked: !!db.dataSource,
-    hint: db.dataSource ? "listed first in pickers" : null,
-    onSelect: async () => {
-      setDataSource(db, !db.dataSource);
-      await ws.savePage(db);
-      await env.refresh();
-      env.rerender();
-    }
-  });
-  const on = db.rowPages !== false;
-  items.push({ label: "Row pages", icon: ico("file-text"), checked: on, hint: on ? "rows open as pages" : "rows are data only", onSelect: () => toggleRowPages(env, db) });
-  const rowTemplates = all.filter((p) => p.template && p.templateFor === db.id && !isHidden(all, p));
-  items.push({ label: "New row template", icon: ico("layout-template"), onSelect: () => newRowTemplate(env, db) });
-  if (rowTemplates.length) items.push({ label: "New row from template:", icon: ico("copy-plus"), items: rowTemplates.map((t) => ({ label: t.title || "Untitled", icon: pageIcon(t), onSelect: () => useTemplate(env, t) })) });
-  items.push(
+  if (db.sourceId) return callouts;
+  // Groups: identity (Rename, Primary key), data behaviour (Row pages, Data source), templates, Automatic callouts.
+  const identity = [
     { label: "Rename…", icon: ico("pencil"), hint: "label and name", onSelect: async () => {
       await env.persistence.flush();
       openDbRename(env, db);
@@ -146,6 +136,25 @@ export function databaseMenuItems(env, db, opts = {}) {
       await env.persistence.flush();
       openPrimaryKey(env, db);
     } }
-  );
-  return items;
+  ];
+  const on = db.rowPages !== false;
+  const behaviour = [
+    { label: "Row pages", icon: ico("file-text"), checked: on, hint: on ? "rows open as pages" : "rows are data only", onSelect: () => toggleRowPages(env, db) },
+    {
+      label: "Data source",
+      icon: ico("database-zap"),
+      checked: !!db.dataSource,
+      hint: db.dataSource ? "listed first in pickers" : null,
+      onSelect: async () => {
+        setDataSource(db, !db.dataSource);
+        await ws.savePage(db);
+        await env.refresh();
+        env.rerender();
+      }
+    }
+  ];
+  const rowTemplates = all.filter((p) => p.template && p.templateFor === db.id && !isHidden(all, p));
+  const templates = [{ label: "New row template", icon: ico("layout-template"), onSelect: () => newRowTemplate(env, db) }];
+  if (rowTemplates.length) templates.push({ label: "New row from template:", icon: ico("copy-plus"), items: rowTemplates.map((t) => ({ label: t.title || "Untitled", icon: pageIcon(t), onSelect: () => useTemplate(env, t) })) });
+  return [identity, behaviour, templates, callouts].filter((g) => g.length).flatMap((g, i) => (i ? [{ separator: true }, ...g] : g));
 }

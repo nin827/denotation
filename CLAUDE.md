@@ -15,7 +15,7 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
   sync, UI). The only third-party code allowed is **Lucide icons** (a trimmed set in `source/app/js/icons/lucide-data.js`) and
   **KaTeX** (math rendering, MIT; vendored with its fonts and licence when the math feature lands, ticket 022).
   Nothing loads from a CDN, so the app works offline. `npm` is just a script runner (`npm start`, `npm test`), with no dependencies.
-  Dev-only exception: Playwright (preinstalled) for the browser smoke test.
+  Dev-only exception: Playwright (outside the repo, see Testing) for the browser smoke test.
 - **Served over HTTP:** `npm start` (`python3 -m http.server 8080 -d source/app`, binds 127.0.0.1). Port 8080 is the
   owner's real data; agents test on **8090–8099**, never 8080.
 - After adding, removing or renaming any file under `source/app/`, run `node work/tools/gen-sw-files.mjs` (service-worker
@@ -67,6 +67,7 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
 - `README_INSTRUCTION.md`: the full user guide. Update it whenever user-facing behaviour changes.
 - `README_TECHNICAL.md`: the technical manual (architecture, storage interface, data model, testing).
 - `CLAUDE.md`: the developer and agent spec.
+- `work/design/writing.md`: the writing style for docs and in-app text (voice, labels, messages, hints). Follow it for both.
 - `work/HANDOFF.md`: current state and open items for the next session; update it before stopping.
 - The top agent owns all docs; mid and low agents report doc changes instead of editing them, unless a brief assigns a doc.
 
@@ -76,6 +77,10 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
 npm test                     # node --test work/test/*.test.js  (built-in runner only)
 node work/test/e2e/smoke.cjs      # Playwright smoke test on port 8099
 ```
+- Playwright lives outside the repo (dev only, pinned 1.65.1, installed with `--ignore-scripts`): on the owner's machine in
+  `D:/Programs/playwright` with Chromium in `D:/Programs/playwright/browsers`. Run e2e scripts with
+  `NODE_PATH=D:/Programs/playwright/node_modules PLAYWRIGHT_BROWSERS_PATH=D:/Programs/playwright/browsers node work/test/e2e/<file>.cjs`.
+  Don't add it to `package.json`. The e2e scripts serve the repo with `work/test/e2e/serve.cjs` (Node built-ins), so they need no Python.
 - Add `node:test` unit tests (seeded fuzz where useful) for pure logic modules as they're touched: `schema`, `dbviews`,
   `formula`, `pivot`, `csv`, `prefs`, `blocks/*`, `workspace` (with the `memory` adapter).
 - Keep the smoke test green and extend it for new UI flows.

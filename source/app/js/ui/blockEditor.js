@@ -27,7 +27,7 @@ import { markdownToBlocks, blocksToMarkdown } from "../blocks/markdown.js";
 import { h } from "./dom.js";
 import { ico, iconNode, pageIcon, colorIcon } from "../icons/index.js";
 import { openMenu } from "./popover.js";
-import { toast } from "./dialogs.js";
+import { toast, errorToast } from "./dialogs.js";
 import { parseArgs, filterCatalog, labelFor, CATALOG, presetEntries } from "../blocks/catalog.js";
 import { listChipPresets } from "../preview.js";
 import { renderInline } from "./inlineView.js";
@@ -373,10 +373,10 @@ export function createBlockEditor(container, ctx) {
     const copyCode = async () => {
       try {
         await navigator.clipboard.writeText(b.text);
-        toast("Copied");
+        toast("Copied.");
       } catch {
         ta.select();
-        toast("Press Ctrl/Cmd+C to copy", "info");
+        toast("Press Ctrl/Cmd+C to copy.", "info");
       }
     };
     setBlockMenu(b, () => [
@@ -564,17 +564,35 @@ export function createBlockEditor(container, ctx) {
     }
     const args = parseArgs(q);
     const entries = [...CATALOG, ...presetEntries(listChipPresets(ctx.livePages()))];
-    return filterCatalog(q, entries).filter((e) => !(e.inline && b.type === "code")).map((entry) => entry.inline ? {
-      label: entry.label,
-      icon: ico(entry.icon),
-      hint: entry.group,
-      onSelect: () => openPicker(b, ta, entry.inline, start, caret, entry.presetId)
-    } : ({
-      label: labelFor(entry, args),
-      icon: ico(entry.icon),
-      hint: entry.group,
-      onSelect: () => insertEntry(b, ta, entry, args, start, caret)
-    }));
+    let found = filterCatalog(q, entries).filter((e) => !(e.inline && b.type === "code"));
+    // with nothing typed, list by group under headers (a group's entries are gathered even when plugins registered them later);
+    // once the user types, the list is a flat ranked result with the group as a hint, so every block stays findable
+    const grouped = !q.trim();
+    if (grouped) {
+      const order = [...new Set(found.map((e) => e.group))];
+      found = order.flatMap((g) => found.filter((e) => e.group === g));
+    }
+    const out = [];
+    let lastGroup = null;
+    for (const entry of found) {
+      if (grouped && entry.group !== lastGroup) {
+        lastGroup = entry.group;
+        out.push({ header: true, label: entry.group });
+      }
+      const hint = grouped ? null : entry.group;
+      out.push(entry.inline ? {
+        label: entry.label,
+        icon: ico(entry.icon),
+        hint,
+        onSelect: () => openPicker(b, ta, entry.inline, start, caret, entry.presetId)
+      } : {
+        label: labelFor(entry, args),
+        icon: ico(entry.icon),
+        hint,
+        onSelect: () => insertEntry(b, ta, entry, args, start, caret)
+      });
+    }
+    return out;
   }
   // Open the inline picker and put the chosen token in place of text[start, end).
   function openPicker(b, ta, kind, start, end, presetId) {
@@ -833,7 +851,7 @@ export function createBlockEditor(container, ctx) {
       save();
       redraw();
     } catch (err) {
-      toast(err.message, "error");
+      errorToast("Could not insert the block.", err, "Try again.");
     }
   }
   function onPaste(e, b, ta) {
@@ -916,7 +934,7 @@ export function createBlockEditor(container, ctx) {
       } catch {
       }
       if (cut) await actions.remove(b);
-      else toast("Block copied");
+      else toast("Block copied.");
     },
     async paste(b) {
       if (!clip.block) return toast("Nothing copied yet. Use Copy or Cut on a block first.");
@@ -942,13 +960,13 @@ export function createBlockEditor(container, ctx) {
       for (const pb of subtreeRefs(moved)) await ctx.ws.movePage(pb.ref, target.id);
       save();
       redraw();
-      toast(`Moved to "${target.title || "Untitled"}"`);
+      toast(`Moved to "${target.title || "Untitled"}".`);
     },
     async copyLink(b) {
       const text = b.type === "page" && b.ref ? `[${ctx.pageInfo(b.ref).title}](#page-${b.ref})` : `[${ctx.pageInfo(ctx.pageId).title}](#page-${ctx.pageId})`;
       try {
         await navigator.clipboard.writeText(text);
-        toast("Link copied");
+        toast("Link copied.");
       } catch {
         toast(text);
       }

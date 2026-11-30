@@ -177,12 +177,12 @@ export const literalData = (spec) => ({ values: [...(spec.n ?? [])], labels: spe
  */
 export function dataFromRows(spec, db, rows) {
   const col = (db?.columns ?? []).find((c) => c.id === spec.c);
-  if (!db) return empty({ error: "Database not found" });
+  if (!db) return empty({ error: "Database not found. It may have been deleted or moved." });
   if (!col) return empty({ error: spec.c ? "Column not found" : "Pick a column" });
   let list = Array.isArray(rows) ? rows : [];
   if (spec.v) {
     const view = (db.views ?? []).find((x) => x.id === spec.v);
-    if (!view) return empty({ error: "View not found" });
+    if (!view) return empty({ error: "View not found. Choose another view." });
     list = visibleRows(db, view, list);
   }
   const a = spec.a ?? "rows";
@@ -196,7 +196,7 @@ export function dataFromRows(spec, db, rows) {
     if (n !== null) nums.push(n);
   }
   const max = col.type === "checkbox" ? list.length : void 0;
-  if (!nums.length) return empty(list.length && col.type !== "checkbox" ? { error: "This column has no numbers (use Count by value for categories)" } : {});
+  if (!nums.length) return empty(list.length && col.type !== "checkbox" ? { error: "This column has no numbers. Use Count by value for categories." } : {});
   if (a === "rows") return { values: nums, labels: [], max };
   const st = stats(nums);
   const v = a === "sum" ? st.sum : a === "avg" ? st.sum / st.n : a === "min" ? st.min : st.max;
@@ -210,8 +210,8 @@ export function dataFromFormula(result) {
   const n = toNum(v);
   if (n !== null && typeof v !== "string") return { values: [n], labels: [] };
   const { values, bad } = parseNumbers(String(v).replace(/[\[\]()]/g, " "));
-  if (!values.length) return empty({ error: "The formula gives no numbers" });
-  return { values, labels: [], ...bad.length ? { note: `Ignored: ${bad.join(", ")}` } : {} };
+  if (!values.length) return empty({ error: "The formula returns no numbers. Check it and try again." });
+  return { values, labels: [], ...bad.length ? { note: `Ignored (not numbers): ${bad.join(", ")}` } : {} };
 }
 /** Labels for a data set: the spec's own labels win over those the source gave. */
 export const labelsFor = (spec, data) => (spec.l?.length ? spec.l : data.labels ?? []);

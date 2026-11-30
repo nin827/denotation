@@ -5,7 +5,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` }) : null;
 (async () => {
   await new Promise((r) => setTimeout(r, 700));
@@ -56,8 +56,8 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     await show.hover();
     await page.waitForSelector(".menu-item[role=menuitemcheckbox]", { timeout: 2000 }).catch(() => fails.push("Show: did not open on hover"));
     if (!(await page.locator(".menu-item[role=menuitemcheckbox]").count())) await show.click();
-    await page.locator(".menu-item", { hasText: "Hidden Files" }).click();
-    ok(await page.locator(".menu-item[aria-checked='true']", { hasText: "Hidden Files" }).count() === 1, "Hidden Files has no checkmark");
+    await page.locator(".menu-item", { hasText: "Hidden files" }).click();
+    ok(await page.locator(".menu-item[aria-checked='true']", { hasText: "Hidden files" }).count() === 1, "Hidden Files has no checkmark");
     await page.keyboard.press("Escape");
     await page.waitForSelector(".side-list .side-item.dim");
     ok(await row(title).first().evaluate((e) => e.classList.contains("dim") && !!e.querySelector(".side-hidden")), "hidden page not dimmed with the eye-off icon");
@@ -70,11 +70,12 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     ok(await row(title).first().evaluate((e) => !e.classList.contains("dim")), "unhidden page still dimmed");
     // hide again from the page menu, turn Hidden Files off
     await page.getByLabel("Page options").click();
+    await page.locator(".menu-item", { hasText: "Other:" }).click();
     await page.locator(".menu-item", { hasText: "Hide from sidebar" }).click();
     await page.waitForSelector(".hidden-badge");
     await page.locator(".act-more").click();
     await page.locator(".menu-item", { hasText: "Show:" }).click();
-    await page.locator(".menu-item", { hasText: "Hidden Files" }).click();
+    await page.locator(".menu-item", { hasText: "Hidden files" }).click();
     await page.keyboard.press("Escape");
     ok(await row(title).count() === 0, "page back in the sidebar with Hidden Files off");
     // unhide via the badge (page is open)
@@ -85,7 +86,7 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     // Print mode on / off
     await page.locator(".act-more").click();
     await page.locator(".menu-item", { hasText: "Show:" }).click();
-    await page.locator(".menu-item", { hasText: "Print Mode" }).click();
+    await page.locator(".menu-item", { hasText: "Print mode" }).click();
     await page.waitForSelector(".print-exit");
     ok(await page.evaluate(() => document.documentElement.dataset.print === "1"), "print attribute missing");
     ok(!(await page.locator("#sidebar").isVisible()), "sidebar visible in print mode");
@@ -97,7 +98,7 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     ok(await page.locator("#sidebar").isVisible(), "sidebar not back after Esc");
     await page.locator(".act-more").click();
     await page.locator(".menu-item", { hasText: "Show:" }).click();
-    await page.locator(".menu-item", { hasText: "Print Mode" }).click();
+    await page.locator(".menu-item", { hasText: "Print mode" }).click();
     await page.waitForSelector(".print-exit");
     await page.reload();
     await page.waitForSelector(".print-exit");

@@ -67,7 +67,7 @@ export function rowIconNode(a, row, { placeholder = true } = {}) {
     try {
       await a.saveRow(row);
     } catch (e) {
-      toast(e.message, "error");
+      toast(`Could not remove the icon. ${e.message}`, "error");
     }
     a.redraw();
   } }], { width: 180 });

@@ -6,7 +6,25 @@
   -webkit-mask-position: center; mask-position: center;
   -webkit-mask-size: contain; mask-size: contain;
 }
-.icon-svg.icon-missing { background: none; border: 1.5px dashed currentColor; border-radius: 3px; opacity: .6; box-sizing: border-box; }
+/* A missing custom icon (renamed or deleted): a magenta and black 2x2 checkerboard, like a missing texture. Ignores the text and icon colour. */
+.icon-svg.icon-custom.icon-missing {
+  background: conic-gradient(#000 0 25%, #ff00ff 0 50%, #000 0 75%, #ff00ff 0) no-repeat;
+  background-size: 100% 100%;
+  -webkit-mask: none; mask: none;
+  border-radius: 0; opacity: 1;
+  forced-color-adjust: none;
+}
+
+/* The picker: Icons / Emoji tabs */
+.pick-tabs { display: flex; gap: var(--sp-4, 4px); border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.pick-tab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; min-height: 40px; padding: 0 12px; color: var(--muted); }
+.pick-tab.active, .pick-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.pick-panel[hidden] { display: none; }
+.emoji-groups { max-height: 55vh; overflow-y: auto; overflow-x: hidden; margin-top: 6px; }
+.emoji-groups .st-h { margin: 8px 0 4px; }
+.emoji-grid { max-height: none; overflow: visible; }
+.emoji-grid button.emoji-btn { font-size: 22px; line-height: 1; min-width: 40px; min-height: 40px; padding: 4px; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+@media (max-width: 700px) { .emoji-grid button.emoji-btn { min-height: 44px; } }
 
 /* The picker: colour row and the repository's icons */
 .icon-pick-color { display: flex; align-items: center; gap: var(--sp-6, 6px); margin: 6px 0; }

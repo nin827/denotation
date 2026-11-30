@@ -2,21 +2,29 @@
 // MCP server).
 //
 // A database (a page with type "database", not a linked view with `sourceId`) keeps `title` as its LABEL: free text shown
-// everywhere. Its NAME is an identifier, like a repository name (repoNames.js) or a column name: ASCII letters, digits and
-// "_", not starting with a digit, at most 64 characters, unique among databases ignoring case. Formulas write
+// everywhere. Its NAME is an identifier, like a repository name (repoNames.js) or a column name: lowercase ASCII letters,
+// digits and "_", not starting with a digit, at most 64 characters, unique among databases ignoring case. Formulas write
 // #column.<name>.<col> and #row.<name>.<row>; `[Title]` in brackets also finds a database by its label.
 //
 // Older databases have no name. migrateDbNames() gives every database without a valid, unique name one derived from its
 // title (snake_case, deduped with _2, _3 ...), deterministically (oldest first), so every device and the MCP server
-// produce the same names; valid names are kept.
+// produce the same names; valid names are kept. Names of the older rule with capital letters are lowercased (deduped),
+// and an empty title becomes the old name.
 //
 // PRIMARY KEY: `db.primaryKey` is a column id (older data) or an array of column ids (composite key). Without a valid
 // key the first text column is the key. A row is found by id, or by its key written as the key's values: one value for
 // a single key, `[a|b]` (parts separated by "|") for a composite key; "\|" is a literal "|" and "\\" a backslash.
-import { NAME_MAX, NAME_RE, uniqueName } from "./columnNames.js";
+//
+// KEY COLUMN = PRIMARY KEY (ticket 034): the columns of an explicit primary key that can be key columns (text, number) carry
+// `key: true` (keyCheck.js marks their blank and duplicate values), and no other column does. syncKey() keeps the two
+// together: on a column save it follows the switch that changed (a column turned on becomes the single primary key, one
+// turned off leaves it); on load (no previous columns) an explicit primary key wins, else the first key column becomes it.
+// The default key (the first text column, no primaryKey) is never marked.
+import { NAME_MAX, NAME_RE, LEGACY_NAME_RE, uniqueName, planNames, isLegacyName } from "./columnNames.js";
+import { canBeKey, isKeyColumn } from "./keyCheck.js";
 
 export { NAME_MAX };
-export const DB_NAME_RULE = "Letters (A–Z, a–z), digits and _ only, not starting with a digit, at most 64 characters";
+export const DB_NAME_RULE = "Lowercase letters (a–z), digits and _ only, not starting with a digit, at most 64 characters";
 
 const lower = (s) => String(s ?? "").trim().toLowerCase();
 const isDb = (p) => !!p && typeof p === "object" && p.type === "database" && !p.sourceId;
@@ -41,27 +49,22 @@ export function dbNameProblem(name, pages = [], selfId = null) {
   if (typeof name !== "string" || !name.trim()) return "Name is required";
   if (name.length > NAME_MAX) return `Name is too long (${NAME_MAX} characters at most)`;
   if (/^[0-9]/.test(name)) return "Name cannot start with a digit";
-  if (!NAME_RE.test(name)) return `Not a valid name: ${DB_NAME_RULE} (no spaces). Put display text in the title`;
+  if (!LEGACY_NAME_RE.test(name)) return `Not a valid name: ${DB_NAME_RULE} (no spaces). Put display text in the title`;
   const clash = ordered(pages).find((p) => p.id !== selfId && typeof p.name === "string" && p.name.toLowerCase() === name.toLowerCase());
   if (clash) return `Another database is already named "${clash.name}" (names are unique, ignoring case)`;
+  if (!NAME_RE.test(name)) return `Name "${name}" has capital letters: ${DB_NAME_RULE}`;
   return null;
 }
 
-/** Map(dbId -> new name) for every database whose name is missing, invalid or repeats an older one (ignoring case). */
+/**
+ * Map(dbId -> new name) for every database whose name is missing, invalid, has capital letters or repeats an older one
+ * (ignoring case). Capital letters are lowercased (columnNames.planNames: valid names reserved first, then lowercased
+ * ones, then names derived from the title).
+ */
 export function planDbNames(pages) {
-  const taken = new Set();
-  const bad = [];
-  for (const p of ordered(pages)) {
-    if (isDbName(p.name) && !taken.has(p.name.toLowerCase())) taken.add(p.name.toLowerCase());
-    else bad.push(p);
-  }
-  const out = new Map();
-  for (const p of bad) {
-    const name = uniqueName(toDbName(p.title), taken);
-    taken.add(name.toLowerCase());
-    out.set(p.id, name);
-  }
-  return out;
+  const list = ordered(pages);
+  const plan = planNames(list, (p) => p.name, (p) => toDbName(p.title));
+  return new Map([...plan].map(([i, name]) => [list[i].id, name]));
 }
 /** Does any database of the list need a name? (Cheap check for every read.) */
 export const dbNamesPending = (pages) => {
@@ -76,11 +79,17 @@ export const dbNamesPending = (pages) => {
   }
   return false;
 };
+/** A copy of database `p` with its planned name; an old name with capital letters becomes the title when the title is empty. */
+export const renamedDb = (p, name) => {
+  const out = { ...p, name };
+  if (isLegacyName(p.name) && !String(p.title ?? "").trim()) out.title = p.name;
+  return out;
+};
 /** Copies of the databases that get a (new) name; the input is not changed. */
 export function migrateDbNames(pages) {
   const plan = planDbNames(pages);
   if (!plan.size) return [];
-  return (pages ?? []).filter((p) => isDb(p) && plan.has(p.id)).map((p) => ({ ...p, name: plan.get(p.id) }));
+  return (pages ?? []).filter((p) => isDb(p) && plan.has(p.id)).map((p) => renamedDb(p, plan.get(p.id)));
 }
 /** The page list with migrateDbNames applied (unchanged pages kept as they are), for readers that do not save. */
 export function withDbNames(pages) {
@@ -173,3 +182,72 @@ export function splitKey(text) {
 }
 /** The text of a key as a formula writes it inside brackets: parts joined with "|", "|" and "\" escaped. */
 export const joinKey = (parts) => (parts ?? []).map((p) => String(p ?? "").replace(/[\\|]/g, "\\$&")).join("|");
+
+// ---------- key columns and the primary key ----------
+
+const sameIds = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** `db` with primaryKey `pk` (undefined = removed) and `key: true` on exactly the columns of `ids` that can be keys; the same object when nothing changes. */
+function keyed(db, ids, pk) {
+  const want = new Set(ids);
+  let colsChanged = false;
+  const columns = db.columns.map((c) => {
+    const on = !!c && want.has(c.id) && canBeKey(c);
+    if (on && c.key !== true) {
+      colsChanged = true;
+      return { ...c, key: true };
+    }
+    if (!on && c?.key === true) {
+      colsChanged = true;
+      const { key, ...rest } = c;
+      return rest;
+    }
+    return c;
+  });
+  const pkSame = pk === undefined ? !("primaryKey" in db) || db.primaryKey === undefined : JSON.stringify(pk) === JSON.stringify(db.primaryKey);
+  if (!colsChanged && pkSame) return db;
+  const out = { ...db, columns: colsChanged ? columns : db.columns };
+  if (pk === undefined) delete out.primaryKey;
+  else out.primaryKey = pk;
+  return out;
+}
+/** A copy of database `db` whose primary key is `ids` (a column id or an array; empty = the default), its key columns marked to match. */
+export function withPrimaryKey(db, ids) {
+  if (!db || !Array.isArray(db.columns)) return db;
+  const pk = cleanPrimaryKey(ids);
+  return keyed(db, pk === undefined ? [] : Array.isArray(pk) ? pk : [pk], pk);
+}
+/**
+ * `db` with `col.key` and `db.primaryKey` made consistent (the same object when they already are). Pure.
+ * - `prevColumns` given (a column save): a column whose key switch was turned on becomes the single primary key (the first
+ *   in column order if several were); one turned off leaves the primary key (a composite key keeps its other parts).
+ * - Then, and on load: an explicit primary key wins and marks its text / number columns, unmarking the others; without
+ *   one, the first key column (column order) becomes the primary key and the others are unmarked.
+ */
+export function syncKey(db, prevColumns = null) {
+  if (!db || !Array.isArray(db.columns)) return db;
+  const cols = db.columns;
+  const base = primaryKeyIds(db);
+  let ids = base;
+  const saving = Array.isArray(prevColumns);
+  if (saving) {
+    const was = new Set(prevColumns.filter(isKeyColumn).map((c) => c.id));
+    const on = cols.filter((c) => isKeyColumn(c) && !was.has(c.id));
+    const off = new Set(cols.filter((c) => was.has(c?.id) && !isKeyColumn(c)).map((c) => c.id));
+    if (on.length) ids = [on[0].id];
+    else if (off.size) ids = base.filter((id) => !off.has(id));
+  }
+  if (!ids.length) {
+    const k = cols.find(isKeyColumn);
+    if (k) ids = [k.id];
+  }
+  // on load the stored primary key is kept as it is when it still says the same (older forms, ids of removed columns)
+  if (!saving && (sameIds(ids, base) || !ids.length)) return keyed(db, ids, db.primaryKey);
+  return withPrimaryKey(db, ids);
+}
+/** Does any database of the list need syncKey? (Cheap check for every read.) */
+export const keySyncPending = (pages) => Array.isArray(pages) && pages.some((p) => isDb(p) && syncKey(p) !== p);
+/** The page list with syncKey applied to every database (unchanged pages kept as they are), for readers that do not save. */
+export function withKeys(pages) {
+  if (!keySyncPending(pages)) return pages;
+  return pages.map((p) => (isDb(p) ? syncKey(p) : p));
+}

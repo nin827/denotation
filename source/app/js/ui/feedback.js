@@ -72,7 +72,7 @@ export function openFeedback({ env, onFile, onOpen }) {
       h("div", { class: "hint" }, "Write it like a page: type / for blocks, paste or drop pictures.")
     ),
     actions: [{ label: "Cancel" }, {
-      label: "File feedback",
+      label: "File Feedback",
       class: "primary",
       run: async () => {
         const { db } = await onFile({ kind, title: title.value, blocks: draft.blocks });

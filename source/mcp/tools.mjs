@@ -14,7 +14,7 @@ import { toText } from "../app/js/dbviews.js";
 import { propsSearchText } from "../app/js/pageProps.js";
 import { ToolError, fail, isObj, json, str, id, int, bool, oneOf, idList } from "./util.mjs";
 import { NO_ACCESS, toMarkdown, repoFor, referenceOf, linksOf, evalOnDatabase, formulaEnv, formulaDatabases } from "./render.mjs";
-import { withDbNames, findDbByRef } from "../app/js/dbNames.js";
+import { withDbNames, findDbByRef, withKeys } from "../app/js/dbNames.js";
 import { formulaDbRefs, formulaReadsRows } from "../app/js/formula.js";
 import { formulaReferencedDbIds } from "../app/js/formulaRefresh.js";
 import { collect, buildFiles, inlinePage, writeFiles, INLINE_DEFAULT, INLINE_MAX } from "./export.mjs";
@@ -25,6 +25,7 @@ import { jsonView, setTypesProvider, cleanTypes } from "../app/js/typeLibrary.js
 import { formatNumber } from "../app/js/numberFormat.js";
 import { cleanProps, propText } from "../app/js/pageProps.js";
 import { effectiveProps } from "../app/js/repoProps.js";
+import { withPropNames } from "../app/js/propNames.js";
 import { groupNamesOf } from "../app/js/groups.js";
 import { withRepoNames, findRepoByRef, repoLabel, newRepoName, repoNameProblem } from "../app/js/repoNames.js";
 import { withColumnNames, colLabel, isColumnName, toColumnName, uniqueName, LABEL_MAX } from "../app/js/columnNames.js";
@@ -44,7 +45,8 @@ async function snapshot(store) {
   // saves half a conversion.
   // Repositories without a name get one the same way (repoNames.js); the app saves it.
   // Databases without a name get one too (dbNames.js, for #column.<db>.<col>); the app saves it.
-  const pages = withDbNames(withRepoNames(withColumnNames(rawPages)));
+  // Page property names too (propNames.js): free-text names read as identifiers, the old text as the label.
+  const pages = withKeys(withPropNames(withDbNames(withRepoNames(withColumnNames(rawPages)))));
   const rawMap = new Map(rawPages.map((p) => [p.id, p]));
   const rawPage = (x) => rawMap.get(x) ?? null;
   const pageMap = new Map(pages.map((p) => [p.id, p]));
@@ -261,7 +263,7 @@ const pageMeta = (s, p) => {
     ...(p.favorite === true ? { favorite: true } : {}),
     ...(Array.isArray(p.groups) && p.groups.length && groupNamesOf(p, findRepo(s.pages, p.id)).length ? { groups: groupNamesOf(p, findRepo(s.pages, p.id)) } : {}),
     ...(p.template ? { template: true, ...(p.templateFor ? { templateFor: p.templateFor } : {}) } : {}),
-    ...(props.length ? { props: props.map((x) => ({ name: x.name, type: x.type, value: x.type === "page" && x.value && !s.readable(x.value) ? null : x.value, text: propText(x, titleOf), ...(x.options?.length ? { options: x.options } : {}) })) } : {})
+    ...(props.length ? { props: props.map((x) => ({ name: x.name, ...(x.label ? { label: x.label } : {}), type: x.type, value: x.type === "page" && x.value && !s.readable(x.value) ? null : x.value, text: propText(x, titleOf), ...(x.options?.length ? { options: x.options } : {}) })) } : {})
   };
 };
 
@@ -715,10 +717,10 @@ const handlers = {
       if (parentId) fail("A repository has no parent; leave out parentId.");
       s.need(null, "create");
       if (repoName !== undefined) {
-        const why = repoNameProblem(repoName.trim(), s.pages, null);
+        const why = repoNameProblem(repoName.trim().toLowerCase(), s.pages, null);
         if (why) fail(`${why}.`);
       }
-      page.name = repoName !== undefined ? repoName.trim() : newRepoName(title, s.pages);
+      page.name = repoName !== undefined ? repoName.trim().toLowerCase() : newRepoName(title, s.pages);
     } else {
       if (!parentId) fail("Give parentId (a repository or doc page). Use list_pages to find one.");
       const parent = s.pageMap.get(parentId);

@@ -6,7 +6,7 @@ const path = require("path");
 
 const PORT = Number(process.env.PORT) || 8099;
 const pub = path.resolve(__dirname, "../../../source/app");
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", pub], { stdio: "ignore" });
+const server = require("./serve.cjs")(pub, PORT);
 
 const N = 1500;
 const col = (id, name, type, config = {}) => ({ id, name, type, config });

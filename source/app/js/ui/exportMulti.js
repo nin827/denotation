@@ -2,7 +2,7 @@
 // file per item with the existing CSV / Markdown code, and write them to a remembered folder or a ZIP download.
 import { h } from "./dom.js";
 import { ico, pageIcon } from "../icons/index.js";
-import { toast } from "./dialogs.js";
+import { toast, errorToast } from "./dialogs.js";
 import { watchMarquee } from "./cellEditors.js";
 import { openAnchoredEditor } from "./anchoredEditor.js";
 import { createZip } from "../zip.js";
@@ -134,7 +134,7 @@ export function itemsEditor(src, state, onChange, opts, onPreview = () => {}) {
         onChange();
       } }, ico("x")));
   });
-  const search = h("input", { type: "search", placeholder: "Search pages and databases", "aria-label": "Search pages and databases", autocomplete: "off", spellcheck: "false" });
+  const search = h("input", { type: "search", placeholder: "Search pages and databases…", "aria-label": "Search pages and databases", autocomplete: "off", spellcheck: "false" });
   const results = h("ul", { class: "ex-results", role: "list" });
   const live = () => src.pages().filter((p) => p.type !== "sync" && p.type !== "repo" && !isHidden(src.pages(), p));
   const fill = () => {
@@ -145,7 +145,7 @@ export function itemsEditor(src, state, onChange, opts, onPreview = () => {}) {
       state.items.push({ pageId: p.id, viewId: null });
       state.adding = false;
       onChange();
-    } }, pageIcon(p), " ", titleOf(p), h("span", { class: "hint" }, taken.has(p.id) ? " added (add again for another view)" : p.type === "database" ? " database" : "")))) : [h("li", { class: "hint" }, "No results")]);
+    } }, pageIcon(p), " ", titleOf(p), h("span", { class: "hint" }, taken.has(p.id) ? " added (add again for another view)" : p.type === "database" ? " database" : "")))) : [h("li", { class: "hint" }, "No results.")]);
   };
   search.addEventListener("input", fill);
   const panel = state.adding ? h("div", { class: "ex-add-panel" }, search, results) : null;
@@ -287,7 +287,7 @@ export async function deliver(files, state, zipName) {
         await writeFiles(state.dir, files);
         return `Exported ${n} to “${state.dir.name}”.`;
       }
-      toast("Folder access was refused, so a ZIP is downloaded instead.");
+      toast("Folder access was refused, so a ZIP file was downloaded instead.");
     } catch (e) {
       if (/workspace storage/.test(e?.message)) throw e;
       toast(`Could not write to the folder (${e?.message ?? e}), so a ZIP is downloaded instead.`, "error");
@@ -319,7 +319,7 @@ export function outputControls(state, onChange, count = 2) {
     h("div", { class: "ex-items-head" }, h("strong", {}, "Output"),
       h("div", { class: "ex-formats", role: "group", "aria-label": "Output" },
         btn("folder", [ico("folder-output"), " Folder"], can ? {} : { disabled: true, title: "Folders need Chrome or Edge on a computer. Use ZIP instead." }),
-        btn("zip", [ico("file-archive"), " ZIP download"]),
+        btn("zip", [ico("file-archive"), " ZIP Download"]),
         btn("individual", [ico("files"), " Individually"], several ? { title: "Export Individually: each file downloads separately", "aria-label": "Export Individually: each file downloads separately" } : { disabled: true, title: "Needs more than one file" }))),
     kind === "folder" ? h("div", { class: "ex-row" },
       h("button", { type: "button", onClick: async () => {
@@ -327,8 +327,8 @@ export function outputControls(state, onChange, count = 2) {
           state.dir = await pickExportFolder();
           onChange();
         } catch (e) {
-          if (!aborted(e)) toast(e.message, "error");
+          if (!aborted(e)) errorToast("Could not choose the folder.", e, "Pick another folder or try again.");
         }
-      } }, ico("folder"), state.dir ? " Change folder…" : " Choose folder…"),
-      h("span", { class: "hint ex-dir" }, state.dir ? `Folder: ${state.dir.name}. Files with the same name are overwritten.` : "No folder yet. You are asked when you export.")) : kind === "individual" ? h("p", { class: "hint" }, "Your browser may ask to allow multiple downloads.") : h("p", { class: "hint" }, "One ZIP file with a file per item and format."));
+      } }, ico("folder"), state.dir ? " Change Folder…" : " Choose Folder…"),
+      h("span", { class: "hint ex-dir" }, state.dir ? `Saving to ${state.dir.name}. Files with the same name are replaced.` : "No folder yet. You are asked when you export.")) : kind === "individual" ? h("p", { class: "hint" }, "Your browser may ask to allow multiple downloads.") : h("p", { class: "hint" }, "One ZIP file with a file per item and format."));
 }

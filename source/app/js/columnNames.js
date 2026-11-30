@@ -1,20 +1,28 @@
 // Column names and labels (ticket 032). Pure, import-free (Node imports it through the MCP server).
 //
 // A database column has a NAME, the identifier formulas use ([unit_price], #self.unit_price, LOOKUP([Items], "price")):
-// ASCII letters, digits and "_", not starting with a digit (so it never reads as a number), at most 64 characters,
-// unique in its database ignoring case. Its optional LABEL is free text (at most 80 characters) shown wherever the
+// lowercase ASCII letters, digits and "_", not starting with a digit (so it never reads as a number), at most 64
+// characters, unique in its database ignoring case. Its optional LABEL is free text (at most 80 characters) shown wherever the
 // column is displayed; colLabel(col) is the label, or the name when there is none. Labels never resolve in formulas.
 //
 // Older data allowed any text as a name ("Unit price"). migrateColumnNames() converts such names to snake_case
 // (toColumnName), deterministically, so every device and the MCP server produce the same names; valid names are kept
 // as they are. Formulas, LOOKUP strings that reach the database through a relation, row-template properties and
 // automatic-callout rules are rewritten to the new names at the same time. Labels are left empty.
+// Names of the older rule with capital letters ("UnitPrice") are lowercased as they are ("unitprice", deduped with _2,
+// _3 ...), and the old name becomes the label when there is none, so the display does not change.
 
 export const NAME_MAX = 64;
 export const LABEL_MAX = 80;
-export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+export const NAME_RE = /^[a-z_][a-z0-9_]*$/;
+/** The older rule (any case): names of this shape are migrated by lowercasing them. */
+export const LEGACY_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** The naming rule, as the column editor and errors show it. */
-export const NAME_RULE = "Letters (A–Z, a–z), digits and _ only, not starting with a digit, at most 64 characters";
+export const NAME_RULE = "Lowercase letters (a–z), digits and _ only, not starting with a digit, at most 64 characters";
+/** A name of the older rule with capital letters (valid apart from its case): migrated to name.toLowerCase(). */
+export const isLegacyName = (name) => typeof name === "string" && name.length <= NAME_MAX && LEGACY_NAME_RE.test(name) && !NAME_RE.test(name);
+/** Capital ASCII letters to lowercase, nothing else (the length stays the same, so a caret position stays valid). */
+export const lowerAscii = (s) => String(s ?? "").replace(/[A-Z]+/g, (m) => m.toLowerCase());
 
 const lower = (s) => String(s ?? "").trim().toLowerCase();
 /** Is `name` a well-formed column name (shape only; uniqueness is checked against the database)? */
@@ -53,9 +61,10 @@ export function columnNameProblem(name, columns = [], selfId = null) {
   if (typeof name !== "string" || !name.trim()) return "Column name is required";
   if (name.length > NAME_MAX) return `Column name is too long (${NAME_MAX} characters at most)`;
   if (/^[0-9]/.test(name)) return "Column name cannot start with a digit";
-  if (!NAME_RE.test(name)) return `Column name "${name}" is not valid: ${NAME_RULE} (no spaces). Put display text in the label`;
+  if (!LEGACY_NAME_RE.test(name)) return `Column name "${name}" is not valid: ${NAME_RULE} (no spaces). Put display text in the label`;
   const clash = (columns ?? []).find((c) => c && c.id !== selfId && lower(c.name) === name.toLowerCase());
   if (clash) return `Another column is already named "${clash.name}" (names are unique, ignoring case)`;
+  if (!NAME_RE.test(name)) return `Column name "${name}" has capital letters: ${NAME_RULE}`;
   return null;
 }
 /** Why `label` is not a valid column label, or null. Empty or missing is fine. */
@@ -85,25 +94,42 @@ export function columnsFromHeaders(headers) {
 }
 
 /**
- * New names for a column list: Map(index -> new name) for every column whose name is not valid or repeats an earlier
- * one (ignoring case). Valid, unique names are reserved first, so a converted name never takes one of them.
+ * Which names need a change, and to what; shared by columns, databases and repositories. `items` are in a deterministic
+ * order, `nameOf(item)` is the stored name and `derive(item, index)` the name made from free text. Valid, unique (ignoring
+ * case) names are reserved first; then names of the older rule with capital letters are lowercased as they are
+ * ("SalesData" -> "salesdata", or "salesdata_2" when taken); then the rest (missing, free text, repeats) are derived.
+ * Returns Map(index -> new name).
  */
-export function planColumnNames(columns) {
-  const list = Array.isArray(columns) ? columns : [];
+export function planNames(items, nameOf, derive) {
   const taken = new Set();
+  const legacy = [];
   const bad = [];
-  list.forEach((c, i) => {
-    const n = c?.name;
-    if (isColumnName(n) && !taken.has(n.toLowerCase())) taken.add(n.toLowerCase());
+  items.forEach((it, i) => {
+    const n = nameOf(it);
+    if (isColumnName(n) && !taken.has(n)) taken.add(n);
+    else if (isLegacyName(n)) legacy.push(i);
     else bad.push(i);
   });
   const out = new Map();
+  for (const i of legacy) {
+    const name = uniqueName(nameOf(items[i]).toLowerCase(), taken);
+    taken.add(name.toLowerCase());
+    out.set(i, name);
+  }
   for (const i of bad) {
-    const name = uniqueName(toColumnName(list[i]?.name, i), taken);
+    const name = uniqueName(derive(items[i], i), taken);
     taken.add(name.toLowerCase());
     out.set(i, name);
   }
   return out;
+}
+/**
+ * New names for a column list: Map(index -> new name) for every column whose name is not valid (free text, capital
+ * letters) or repeats an earlier one (ignoring case). See planNames for the order.
+ */
+export function planColumnNames(columns) {
+  const list = Array.isArray(columns) ? columns : [];
+  return planNames(list, (c) => c?.name, (c, i) => toColumnName(c?.name, i));
 }
 /** A database page (not a linked view) whose columns need new names. */
 const isSourceDb = (p) => !!p && p.type === "database" && !p.sourceId && Array.isArray(p.columns);
@@ -166,7 +192,7 @@ export function rewriteFormulaRefs(expr, { col = () => null, lookup = () => null
         const ref = m[1] ?? m[2];
         const n = col(ref.trim());
         if (n == null) out += m[0];
-        else out += `${m[0].slice(0, 6)}${m[1] !== void 0 || !NAME_RE.test(n) ? `[${n}]` : n}`;
+        else out += `${m[0].slice(0, 6)}${m[1] !== void 0 || !LEGACY_NAME_RE.test(n) ? `[${n}]` : n}`;
         i += m[0].length;
         continue;
       }
@@ -229,18 +255,21 @@ export function migrateColumnNames(pages) {
     const m = new Map();
     for (const [i, to] of plan) {
       const c = p.columns[i];
-      if (c && typeof c === "object") m.set(c.id ?? `#${i}`, { from: c.name, to, index: i });
+      if (c && typeof c === "object") m.set(c.id ?? `#${i}`, { from: c.name, to, index: i, keepLabel: isLegacyName(c.name) && !(typeof c.label === "string" && c.label.trim()) });
     }
     if (m.size) renames.set(p.id, m);
   }
   if (!renames.size) return { changed: [], renames };
   const out = rewriteReferences(list, renames);
   const byId = new Map(list.map((p) => [p.id, p]));
-  // the renamed columns themselves (label left empty)
+  // the renamed columns themselves (free text: label left empty; capital letters: the old name becomes the label when there is none)
   for (const [dbId, m] of renames) {
     if (!out.has(dbId)) out.set(dbId, clone(byId.get(dbId)));
     const p = out.get(dbId);
-    for (const { to, index } of m.values()) p.columns[index].name = to;
+    for (const { from, to, index, keepLabel } of m.values()) {
+      p.columns[index].name = to;
+      if (keepLabel) p.columns[index].label = from;
+    }
   }
   const changed = [...out.values()].sort((a, b) => (renames.has(a.id) ? 1 : 0) - (renames.has(b.id) ? 1 : 0));
   return { changed, renames };
@@ -286,10 +315,8 @@ function rewriteReferences(list, renames, { own = true } = {}) {
     const dbId = p.templateFor && renames.has(p.templateFor) ? p.templateFor : renames.has(p.id) && isSourceDb(p) ? p.id : null;
     if (!dbId) continue;
     const cols = byId.get(dbId).columns;
-    const softNew = (ref) => {
-      const key = lower(ref);
-      return newNameOf(dbId, cols.find((x) => typeof x?.name === "string" && lower(x.name) === key));
-    };
+    // exact name first, then ignoring case (as formulas resolve), so "foo" stays with column foo when Foo is renamed foo_2
+    const softNew = (ref) => newNameOf(dbId, findByName(cols, ref.trim()));
     if (p.templateFor === dbId && Array.isArray(p.props)) {
       p.props.forEach((prop, i) => {
         const n = prop && typeof prop.name === "string" ? softNew(prop.name) : null;

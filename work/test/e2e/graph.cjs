@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
 const SIZES = (process.env.GRAPH_SIZES || "1000").split(",").map(Number);
 const SHOTS = process.env.SHOTS || "";
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const base = `http://127.0.0.1:${PORT}`;
 
 const HARNESS = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

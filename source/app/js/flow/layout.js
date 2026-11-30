@@ -144,7 +144,7 @@ export function parseFlow(text) {
     }
     const n = NODE_RE.exec(line);
     if (!n) {
-      errors.push({ line: i + 1, message: "Not understood (expected: A -> B: label, or A [shape]: text)" });
+      errors.push({ line: i + 1, message: "Line not understood. Use A -> B: label, or A [shape]: text." });
       return;
     }
     const [, id, tokens, colon, rest] = n;
@@ -154,7 +154,7 @@ export function parseFlow(text) {
       if (SHAPES.includes(t)) node.shape = t;
       else if (t.startsWith("bg=") && cleanColour(t.slice(3)) !== undefined) node.bg = cleanColour(t.slice(3));
       else if (cleanColour(t) !== undefined) node.hue = cleanColour(t);
-      else errors.push({ line: i + 1, message: `Unknown option "${cut(tok, 20)}"` });
+      else errors.push({ line: i + 1, message: `Unknown option "${cut(tok, 20)}". Remove it or check the spelling.` });
     }
     if (rest || colon) node.text = cleanText(rest);
   });

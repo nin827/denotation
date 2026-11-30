@@ -176,7 +176,7 @@ export function renderSidebar(el, props) {
         { label: "ID", icon: ico("at-sign"), hint: aliasHint(p), onSelect: () => onPageId(p) },
         p.type !== "repo" ? { label: p.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(p.hidden ? "eye" : "eye-off"), onSelect: () => onHide(p) } : null,
         p.type !== "repo" ? { label: "Archive", icon: ico("archive"), onSelect: () => onArchive(p) } : null,
-        p.type === "database" && !p.sourceId ? { label: p.dataSource ? "Data source (on)" : "Data source", icon: ico("database-zap"), hint: p.dataSource ? "turn off" : null, onSelect: () => onDataSource(p) } : null,
+        p.type === "database" && !p.sourceId ? { label: p.dataSource ? "Unset data source" : "Set as data source", icon: ico("database-zap"), onSelect: () => onDataSource(p) } : null,
         p.type === "repo" ? { label: "Constants…", icon: ico("variable"), onSelect: () => onRepoSettings(p, "constants") } : null,
         p.type === "repo" ? { label: "Statuses…", icon: ico("circle-dot"), onSelect: () => onRepoSettings(p, "statuses") } : null,
         p.type === "repo" ? { label: "Terms…", icon: ico("book-a"), onSelect: () => onRepoSettings(p, "terms") } : null,
@@ -260,7 +260,7 @@ export function renderSidebar(el, props) {
           collapsed.delete(p.id);
           return Promise.resolve(call("onMove")(id, p.id)).then(() => focusRow(id));
         }
-        if (sorted) return toast("Clear the sort to reorder by hand", "info");
+        if (sorted) return toast("Clear the sort to reorder by hand.", "info");
         const next = movedOrder(siblingsOf(p).map((x) => x.id), id, { targetId: p.id, after: z === "after" });
         if (next) reorder(p, next, id);
       },
@@ -438,7 +438,7 @@ export function renderSidebar(el, props) {
         h("span", { class: "side-icon" }, ico("layers")),
         h("span", { class: "side-title" }, h("span", { class: "side-text" }, g.name)),
         h("span", { class: "side-count" }, String(mem.length))),
-        ...isOpen ? (ordered.length ? ordered.map((m) => item(m, depth + 2, { tree: false })[0]) : [h("p", { class: "hint side-empty grp-empty", style: pad(depth + 2) }, "No pages. Add them from a page's menu (Groups).")]) : []
+        ...isOpen ? (ordered.length ? ordered.map((m) => item(m, depth + 2, { tree: false })[0]) : [h("p", { class: "hint side-empty grp-empty", style: pad(depth + 2) }, "No pages yet. Open a page's menu and choose Groups to add it.")]) : []
       ];
     });
     return [
@@ -473,10 +473,10 @@ export function renderSidebar(el, props) {
     }
     toast(mode === "ios"
       ? "To install on iPhone or iPad: tap Share, then Add to Home Screen."
-      : "To install: open your browser menu and choose Install app (Chrome, Edge) or Add to Dock (Safari on Mac), or Add to Home screen on Android. Firefox on desktop can't install web apps; the app works fine in a tab.", "info", { sticky: true });
+      : "Install from your browser menu: Install app (Chrome, Edge), Add to Dock (Safari) or Add to Home screen (Android). Firefox on desktop can't install it, but it works in a tab.", "info", { sticky: true });
   };
   // Show: > File Name / File ID. At least one stays on: the only one that is on can't be turned off (the getter re-reads both after each toggle).
-  const nameItem = { label: "File Name", checked: showName, keepOpen: true, get disabled() {
+  const nameItem = { label: "File name", checked: showName, keepOpen: true, get disabled() {
     return nameItem.checked && !idItem.checked;
   }, onSelect: () => call("onShowFileParts")({ showFileName: nameItem.checked, showFileId: idItem.checked }) };
   const idItem = { label: "File ID", checked: showId, keepOpen: true, get disabled() {
@@ -485,14 +485,14 @@ export function renderSidebar(el, props) {
   // Sort: the stack is shown numbered; picking a row flips its direction, "Remove" drops it, "Add" appends a key. Each change closes the menu.
   const setSort = (next) => call("onSidebarSort")(sanitizeSort(next));
   const sortItems = () => [
-    ...sort.length ? [{ header: true, label: "Sorted by (1 first)" }] : [],
+    ...sort.length ? [{ header: true, label: "Sort order" }] : [],
     ...sort.map((s, i) => ({ label: `${i + 1}. ${SORT_LABELS[s.key]}`, hint: sortDirLabel(s.key, s.dir), icon: ico(s.dir === "desc" ? "arrow-down" : "arrow-up"), stay: true, onSelect: () => setSort(sort.map((x, j) => j === i ? { ...x, dir: x.dir === "desc" ? "asc" : "desc" } : x)) })),
-    ...sort.map((s, i) => ({ label: `Remove ${i + 1}. ${SORT_LABELS[s.key]}`, icon: ico("x"), stay: true, onSelect: () => setSort(sort.filter((_, j) => j !== i)) })),
+    ...sort.map((s, i) => ({ label: `Remove ${SORT_LABELS[s.key]} from sort`, icon: ico("x"), stay: true, onSelect: () => setSort(sort.filter((_, j) => j !== i)) })),
     ...sort.length ? [{ separator: true }] : [],
     ...sort.length < MAX_SORTS ? [{ header: true, label: sort.length ? "Then by" : "Sort by" }] : [],
     ...sort.length < MAX_SORTS ? SORT_KEYS.filter((k) => !sort.some((s) => s.key === k)).map((k) => ({ label: SORT_LABELS[k], icon: ico("plus"), stay: true, onSelect: () => setSort([...sort, { key: k, dir: "asc" }]) })) : [],
     { separator: true },
-    { label: "Clear sort (Manual)", icon: ico(sort.length ? "rotate-ccw" : "check"), disabled: !sort.length, stay: true, onSelect: () => setSort([]) }
+    { label: "Clear sort", hint: "Manual", icon: ico(sort.length ? "rotate-ccw" : "check"), disabled: !sort.length, stay: true, onSelect: () => setSort([]) }
   ];
   // Grouped: look (Settings), views of the workspace (Graph, Archive, Trash), data (vault items), tools, then app/session.
   const workspaceMenu = (e) => openMenu(e.currentTarget, stepAside([
@@ -504,14 +504,17 @@ export function renderSidebar(el, props) {
       { separator: true },
       here ? { label: `Open "${here.title || "Untitled"}"`, icon: ico("arrow-up-right"), onSelect: () => onOpen(here.id) } : null,
       here ? { label: "Rename\u2026", icon: ico("pencil"), onSelect: () => onRename(here) } : null,
-      here ? { label: "Constants\u2026", icon: ico("variable"), onSelect: () => onRepoSettings(here, "constants") } : null,
-      here ? { label: "Statuses\u2026", icon: ico("circle-dot"), onSelect: () => onRepoSettings(here, "statuses") } : null,
-      here ? { label: "Terms\u2026", icon: ico("book-a"), onSelect: () => onRepoSettings(here, "terms") } : null,
-      here ? { label: "Types\u2026", icon: ico("braces"), onSelect: () => onRepoSettings(here, "types") } : null,
-      here ? { label: "Icons\u2026", icon: ico("shapes"), onSelect: () => onRepoSettings(here, "icons") } : null,
-      here ? { label: "New group\u2026", icon: ico("layers"), onSelect: () => newGroupDialog(P.env, here.id) } : null,
       here ? { label: "Repository graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(here.id) } : null,
-      here ? { label: "AI access\u2026", icon: ico("bot"), onSelect: () => onPageAiAccess(here) } : null,
+      here ? { label: "New group\u2026", icon: ico("layers"), onSelect: () => newGroupDialog(P.env, here.id) } : null,
+      // the repository's settings dialogs (rarely opened), as in the row menu's Other:
+      here ? { label: "Other:", icon: ico("ellipsis"), items: [
+        { label: "Constants\u2026", icon: ico("variable"), onSelect: () => onRepoSettings(here, "constants") },
+        { label: "Statuses\u2026", icon: ico("circle-dot"), onSelect: () => onRepoSettings(here, "statuses") },
+        { label: "Terms\u2026", icon: ico("book-a"), onSelect: () => onRepoSettings(here, "terms") },
+        { label: "Types\u2026", icon: ico("braces"), onSelect: () => onRepoSettings(here, "types") },
+        { label: "Icons\u2026", icon: ico("shapes"), onSelect: () => onRepoSettings(here, "icons") },
+        { label: "AI access\u2026", icon: ico("bot"), onSelect: () => onPageAiAccess(here) }
+      ] } : null,
       here ? { separator: true } : null,
       { label: "New repository\u2026", icon: ico("plus"), onSelect: () => onCreate("repo", null) }
     ].filter(Boolean) },
@@ -519,8 +522,8 @@ export function renderSidebar(el, props) {
     { label: "Show:", icon: ico("eye"), items: [
       nameItem,
       idItem,
-      { label: "Hidden Files", checked: showHidden, keepOpen: true, onSelect: (on) => call("onShowHidden")(on) },
-      { label: "Print Mode", checked: !!props.printMode, onSelect: (on) => call("onPrintMode")(on) }
+      { label: "Hidden files", checked: showHidden, keepOpen: true, onSelect: (on) => call("onShowHidden")(on) },
+      { label: "Print mode", checked: !!props.printMode, onSelect: (on) => call("onPrintMode")(on) }
     ] },
     { label: "Sort:", icon: ico("arrow-up-down"), hint: sort.length ? sort.map((s) => SORT_LABELS[s.key]).join(", ") : "Manual", items: sortItems() },
     { label: "Settings", icon: ico("settings-2"), onSelect: onSettings },
@@ -559,7 +562,7 @@ export function renderSidebar(el, props) {
           h("span", { class: `icon twist${favOpen ? " open" : ""}`, "aria-hidden": "true" }, ico("chevron-right")), h("span", {}, "Favourites"), h("span", { class: "side-count" }, String(favorites.length))),
         ...favOpen ? favorites.flatMap((p) => item(p, 0, { tree: false, fav: true })) : []) : null,
       // the repository itself is not a row: its pages sit at the root (its settings are in \u22ef \u203a Repository)
-      ...here ? [...(collapsed.has(here.id) ? [] : (children.get(here.id) || []).flatMap((c) => item(c, 0, { tree: true }))), ...templateGroup(here.id, 0), ...groupSection(here, 0)] : [h("p", { class: "hint side-empty" }, "No repository yet. Use \u22ef \u203a Repository \u203a New repository.")],
+      ...here ? [...(collapsed.has(here.id) ? [] : (children.get(here.id) || []).flatMap((c) => item(c, 0, { tree: true }))), ...templateGroup(here.id, 0), ...groupSection(here, 0)] : [h("p", { class: "hint side-empty" }, "No repository yet. Open \u22ef \u2192 Repository \u2192 New repository\u2026")],
       ...(children.get(null) || []).flatMap((p) => item(p, 0, { tree: true }))
     ),
     footer

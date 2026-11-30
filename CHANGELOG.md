@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4 (in progress)
+
+- **Sidebar page menu** (right-click) is shorter: Add sub-page, then Rename / Duplicate / favourite, a **Move:** submenu (up, down, **Move to:**), rarely used items under **Other:** (ID, Hide from sidebar, Archive, AI access…, repository settings, Data source) and Move to trash last. **Open in new tab** in the installed app.
+- **Tabs in the installed app:** an installed window gets its own tab strip (Ctrl/Cmd+click or middle-click opens a new tab, Ctrl+Page Down / Up switches, tabs are remembered). Nothing changes in a browser tab.
+- **Page ID and alias:** right-click a page (or page ⋯) → **ID** to copy its ID or set a short **alias** (copy-only ID and reference, the alias always editable). Type `@@alias` (or the ID, or the title with `_` for spaces) and a space to link the page; `x@@alias` makes a hidden link.
+- **Shared page properties:** a property can be **Only this page** (default), **Linked** (some pages share it) or **Global** (every page in the repository). Renaming, retyping or editing options on one page changes it everywhere; each page keeps its own value.
+- **Duplicate** asks how to copy properties: **Linked** (stays linked to the original) or **Unlinked** (independent, the default); values are copied either way. A property's menu has **Copy to pages…** with the same choice.
+- **Custom icons:** a repository keeps its own SVG or PNG icons (**Icons…** in the repository menu, with a short guide); they show in every icon picker and take any colour.
+- **Icon colours** everywhere an icon is picked: pages, rows, columns, select options, callouts and page properties.
+- **Inline and block icons:** `/icon` puts a coloured icon in text, or a large one on its own line with size and alignment.
+- **Groups:** put pages in groups (sidebar **Groups**), then **Modify properties…**, **Find and replace…** or **Automatic callouts…** for the whole group; **Folder:** does the same for a page and its sub-pages; graph rules can match a group.
+- **Page properties** get an optional **Label** and an **Icon**; duplicate names get a warning sign. A page without an icon shows a faint **—** you can click to add one.
+- **Names are lowercase identifiers** for columns, databases, repositories, page properties and aliases; capitals become lowercase as you type, and older names were converted once (formulas, templates and rules follow). Page properties now have a **Name** and an optional **Label**, like columns.
+- **Modify properties…** (set, remove, rename, retype, icon) and **Find and replace…** (titles, page text, property values, with preview and Undo) for a group or a folder.
+- **Key column = primary key:** ticking Key column sets the database's primary key; composite keys are checked as a combination; key checks ignore capitals unless the column is **Case-sensitive**.
+- **Emoji tab** in every icon picker; picked emoji show as themselves. Uploaded PNG icons are traced into sharp vector shapes. A missing custom icon shows a magenta and black checkerboard.
+- **Tidier menus and dialogs:** regrouped menus, sentence-case menus and dialog titles, Title Case buttons, clearer error messages (what failed and what to do), 40 px touch targets, and a calmer column editor (type settings grouped, Two-way aligned, no stray "null").
+
 ## 0.3.1 (2026-11-30)
 
 - **Key columns:** mark a text or number column as a key; blank and duplicate values are marked red with an icon.
@@ -11,16 +29,6 @@
 - **Large databases:** opening a 20,000-row database is about twice as fast and editing a cell no longer recomputes every row (only row-local formulas and rollups of the edited rows).
 - **Check for Updates** no longer hangs: it shows each step (checking, downloading, saving, restarting), gives up on a stalled check after 15 s, waits at most 10 s for the sync push before restarting, and reloads even if the browser never signals the switch.
 - **Linked from** titles follow the Long titles setting (marquee or wrap); hints say to type `@` to link a page.
-- **Sidebar page menu** (right-click) is shorter: Add sub-page, then Rename / Duplicate / favourite, a **Move:** submenu (up, down, **Move to:**), rarely used items under **Other:** (ID, Hide from sidebar, Archive, AI access…, repository settings, Data source) and Move to trash last. **Open in new tab** in the installed app.
-- **Tabs in the installed app:** an installed window gets its own tab strip (Ctrl/Cmd+click or middle-click opens a new tab, Ctrl+Page Down / Up switches, tabs are remembered). Nothing changes in a browser tab.
-- **Page ID and alias:** right-click a page (or page ⋯) → **ID** to copy its ID or set a short **alias** (copy-only ID and reference, the alias always editable). Type `@@alias` (or the ID, or the title with `_` for spaces) and a space to link the page; `x@@alias` makes a hidden link.
-- **Shared page properties:** a property can be **Only this page** (default), **Linked pages** (some pages share it) or **Repo-wide** (every page in the repository). Renaming, retyping or editing options on one page changes it everywhere; each page keeps its own value.
-- **Duplicate** asks how to copy properties: **Duplicate Property Unique** (stay linked to the original) or **Duplicate Property Break** (independent, the default); values are copied either way. A property's menu has **Copy to pages…** with the same choice.
-- **Custom icons:** a repository keeps its own SVG or PNG icons (**Icons…** in the repository menu, with a short guide); they show in every icon picker and take any colour.
-- **Icon colours** everywhere an icon is picked: pages, rows, columns, select options, callouts and page properties.
-- **Inline and block icons:** `/icon` puts a coloured icon in text, or a large one on its own line with size and alignment.
-- **Groups:** put pages in groups (sidebar **Groups**), then **Set property…** or **Automatic callouts…** for the whole group; **Folder:** does the same for a page and its sub-pages; graph rules can match a group.
-- **Page properties** get an optional **Label** and an **Icon**; duplicate names get a warning sign. A page without an icon shows a faint **—** you can click to add one.
 
 ## 0.3 (2026-11-30)
 

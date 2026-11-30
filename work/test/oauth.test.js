@@ -112,8 +112,8 @@ test("token records: Google must grant the Drive scope; token keys are validated
   assert.equal(r.expiresAt, 1000 + 3599 * 1000);
   const hs = memoryHandles();
   const ts = tokenStore(hs);
-  await assert.rejects(ts.put("loc:x", r), /Bad token key/);
-  await assert.rejects(ts.put("tok:google:short", r), /Bad token key/);
+  await assert.rejects(ts.put("loc:x", r), /Sign-in data was damaged/);
+  await assert.rejects(ts.put("tok:google:short", r), /Sign-in data was damaged/);
   const key = newTokenKey("google");
   await ts.put(key, r);
   assert.equal((await ts.get(key)).accessToken, "t");

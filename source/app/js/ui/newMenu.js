@@ -19,7 +19,7 @@ export function newItems({ pages: pages, parentId, onCreate, onImportCsv, repoLe
     { label: "Page", icon: ico("file-text"), disabled: !ok, onSelect: () => onCreate("doc", parentId) },
     { label: "From template:", icon: ico("layout-template"), disabled: !ok || !templates.length, hint: templates.length ? null : "none yet", items: templates.map((t) => ({ label: t.title || "Untitled", icon: ico("file-text"), onSelect: () => onCreate("template", parentId, { templateId: t.id }) })) },
     ...repoLevel ? [
-      { header: true, label: "Original source" },
+      { header: true, label: "New source" },
       { label: "Database", icon: ico("database"), disabled: !ok, onSelect: () => onCreate("database", parentId) },
       { label: "Sheet", icon: ico("sheet"), disabled: !ok, onSelect: () => onCreate("database", parentId, { viewType: "sheet" }) },
       ...onImportCsv ? [{ label: "Database from CSV\u2026", icon: ico("file-spreadsheet"), disabled: !ok, onSelect: () => onImportCsv(parentId) }] : [],

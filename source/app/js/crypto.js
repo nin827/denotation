@@ -209,15 +209,15 @@ export async function unwrapWithSecret(file, secret) {
 /** Same key file with the DEK wrapped for a new PIN (fresh salt). */
 export async function rewrapPin(file, dek, pin, { iterations = KDF_ITERATIONS, now = Date.now() } = {}) {
   const f = sanitizeKeyFile(file);
-  if (!f) throw new Error("Invalid key file.");
-  if (typeof pin !== "string" || !/^[0-9]{4,12}$/.test(pin)) throw new Error("Invalid PIN.");
+  if (!f) throw new Error("That isn't a valid key file. Choose the key file you saved.");
+  if (typeof pin !== "string" || !/^[0-9]{4,12}$/.test(pin)) throw new Error("That PIN is not right. Check it and try again.");
   const salt = rand(16);
   return { ...f, kdf: { name: "PBKDF2-SHA256", salt: toB64(salt), iterations }, pinWrap: await wrap(dek, await pinKek(pin, salt, iterations), AAD_PIN), updatedAt: now };
 }
 /** Replace the recovery key (the old one stops opening this file). keep: also store it with the DEK. */
 export async function replaceRecovery(file, dek, { keep = false, now = Date.now() } = {}) {
   const f = sanitizeKeyFile(file);
-  if (!f) throw new Error("Invalid key file.");
+  if (!f) throw new Error("That isn't a valid key file. Choose the key file you saved.");
   const rk = newRecoveryKey();
   const rsalt = rand(16);
   const next = { ...f, recoveryWrap: { kdf: "HKDF-SHA256", salt: toB64(rsalt), ...(await wrap(dek, await recoveryKek(parseRecovery(rk), rsalt), AAD_RECOVERY)) }, updatedAt: now };
@@ -228,7 +228,7 @@ export async function replaceRecovery(file, dek, { keep = false, now = Date.now(
 /** Keep (text given) or forget (null) the recovery key inside the file. Verifies the text opens the file first. */
 export async function setSavedRecovery(file, dek, text, { now = Date.now() } = {}) {
   const f = sanitizeKeyFile(file);
-  if (!f) throw new Error("Invalid key file.");
+  if (!f) throw new Error("That isn't a valid key file. Choose the key file you saved.");
   const next = { ...f, updatedAt: now };
   delete next.savedRecovery;
   if (text != null) {
@@ -257,7 +257,7 @@ export async function encryptText(dek, kid, col, id, text) {
 }
 /** Decrypt an envelope for <col>/<id> -> JSON text. Throws (code "decrypt") on a wrong key, a swap or tampering. */
 export async function decryptText(dek, col, id, env) {
-  if (!isEnvelope(env)) throw new Error("Not an encrypted record.");
+  if (!isEnvelope(env)) throw new Error("This record isn't encrypted, so it can't be unlocked.");
   if (!dek) throw Object.assign(new Error("Encrypted data is locked."), { code: "locked" });
   return openText(dek, env, aadFor(col, id));
 }
@@ -278,7 +278,7 @@ export async function sealBytes(dek, col, id, bytes) {
 }
 /** Decrypt sealed bytes for <col>/<id>. Throws (code "decrypt") on a wrong key, a swap or tampering. */
 export async function openBytes(dek, col, id, sealed) {
-  if (!isSealedBytes(sealed)) throw new Error("Not an encrypted file.");
+  if (!isSealedBytes(sealed)) throw new Error("This file isn't encrypted, so it can't be unlocked.");
   if (!dek) throw Object.assign(new Error("Encrypted data is locked."), { code: "locked" });
   try {
     return new Uint8Array(await subtle().decrypt({ name: "AES-GCM", iv: sealed.slice(BIN_MAGIC.length, BIN_MAGIC.length + 12), additionalData: te.encode(aadFor(col, id)) }, dek, sealed.slice(BIN_MAGIC.length + 12)));
@@ -354,7 +354,7 @@ export function createKeyring({ storage = globalThis.localStorage } = {}) {
     },
     saveFile(f) {
       const clean = sanitizeKeyFile(f);
-      if (!clean) throw new Error("Invalid key file.");
+      if (!clean) throw new Error("That isn't a valid key file. Choose the key file you saved.");
       storage.setItem(LOCAL_KEYS, JSON.stringify(clean));
       notify();
       return clean;

@@ -188,7 +188,7 @@ export function tokenStore(handles = null) {
       return (await lk()).read(key);
     },
     async put(key, rec) {
-      if (!validTokenKey(key)) throw new Error("Bad token key.");
+      if (!validTokenKey(key)) throw new Error("Sign-in data was damaged. Sign in again.");
       await (await lk()).write(key, rec);
     },
     delete: async (key) => (validTokenKey(key) ? (await lk()).remove(key) : undefined)
@@ -372,7 +372,7 @@ const purposes = new Map();
 export const onRedirectPurpose = (name, fn) => void purposes.set(name, fn);
 // Reconnect through a full-page sign-in: store the fresh token for the existing location (same account only).
 onRedirectPurpose("reauth", async (rec, purpose, { handles }) => {
-  if (!validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith(`tok:${rec.provider}:`)) throw new Error("The sign-in request was damaged.");
+  if (!validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith(`tok:${rec.provider}:`)) throw new Error("The sign-in request was damaged. Try signing in again.");
   const store = tokenStore(handles);
   const old = await store.get(purpose.tokenKey);
   if (old?.account?.id && rec.account?.id && rec.account.id !== old.account.id) throw new Error("That's a different account than this location uses.");

@@ -176,9 +176,13 @@ function pageForRef(name, resolveTitle, opts) {
   const c = candidates(resolveTitle, t);
   return c.length === 1 ? opts.pageGet?.(c[0].id) ?? c[0] : null;
 }
+/** What a property answers to in typed references: its name and its label (ignoring case and repeated spaces). */
+const propKeys = (p) => [p.name, p.label].filter((x) => typeof x === "string" && x.trim()).map(normTitle);
 const propByName = (page, name) => {
   const want = normTitle(name);
-  return want && Array.isArray(page?.props) ? page.props.find((p) => isObj(p) && isTokenId(p.id) && normTitle(p.name) === want) ?? null : null;
+  if (!want || !Array.isArray(page?.props)) return null;
+  const ok = page.props.filter((p) => isObj(p) && isTokenId(p.id));
+  return ok.find((p) => normTitle(p.name) === want) ?? ok.find((p) => propKeys(p).includes(want)) ?? null;
 };
 /**
  * `@#page.<Page>.<property>` at s[i]: { end, pageId, propId } for the longest text that names a known page and property;
@@ -198,8 +202,9 @@ function matchPageRef(s, i, resolveTitle, opts) {
       const prop = page && propByName(page, seg.slice(d + 1));
       if (!prop || !isTokenId(page.id)) continue;
       if (opts.typing && s[from + e] === " ") {
-        const w = `${normTitle(prop.name)} `;
-        if (page.props.some((p) => isObj(p) && typeof p.name === "string" && normTitle(p.name).startsWith(w))) return { defer: true };
+        const typed = normTitle(seg.slice(d + 1));
+        const w = `${typed} `;
+        if (page.props.some((p) => isObj(p) && propKeys(p).some((k) => k.startsWith(w)))) return { defer: true };
       }
       return { end: from + e, pageId: page.id, propId: prop.id };
     }

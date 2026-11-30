@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8091;
 if (PORT === 8080) throw new Error("port 8080 is the owner's data");
 const SHOT = process.argv[2] || "";
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const URL = `http://127.0.0.1:${PORT}/source/app/index.html`;
 const errs = [];
 const check = (ok, msg) => { if (!ok) errs.push(msg); };
@@ -130,6 +130,7 @@ const pageB = { id: "pgB", type: "doc", title: "Beta page", parentId: "repo1", c
     // ---- terms panel: level sort, domain, definition @Name (items 3, 4, 5)
     await page.evaluate(() => document.querySelector(".act-more").click());
     await page.locator(".menu-item", { hasText: /^Repository/ }).click();
+    await page.locator(".menu-item", { hasText: "Other:" }).click();
     const terms = page.locator(".menu-item", { hasText: "Terms" });
     if (await terms.count()) await terms.first().click();
     else {

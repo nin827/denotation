@@ -43,7 +43,7 @@ export function customSelect({ value, options, ariaLabel, onChange, max = 80 }) 
     openModal({
       title: "Custom value",
       content: h("label", {}, "Value", input),
-      actions: [{ label: "Cancel" }, { label: "Use it", class: "primary", run: () => {
+      actions: [{ label: "Cancel" }, { label: "Use It", class: "primary", run: () => {
         const v = input.value.trim();
         if (!v) throw new Error("Type a value, or cancel.");
         done(v);

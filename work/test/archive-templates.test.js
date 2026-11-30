@@ -133,7 +133,7 @@ test("row pages: new databases default off, existing ones on; turning off archiv
   assert.ok(alpha && archived.some((p) => p.title === "Gamma"));
   assert.equal(alpha.parentId, repo.id);
   assert.deepEqual(alpha.archivedFrom, { dbId: db.id, rowId: a.id, dbTitle: "Notes db" });
-  assert.deepEqual(alpha.props.map((p) => [p.name, p.value]), [["Status", "Open"]]);
+  assert.deepEqual(alpha.props.map((p) => [p.name, p.label, p.value]), [["status", "Status", "Open"]]); // property names are identifiers; the column's text is the label
   assert.equal(alpha.blocks[0].text, "Alpha notes");
   // restoring while row pages are off -> a normal page; with row pages on and an empty row body -> back into the row
   await ws.setRowPages(db.id, true);
@@ -180,5 +180,5 @@ test("vault: JSON keeps props, templates, archive flags, presets and rules; Mark
   const back = createWorkspace(createMemoryAdapter());
   await importFiles(back, md, { name: "Imported" });
   const imported = (await back.listPages()).find((x) => x.title === "Spec");
-  assert.deepEqual(imported.props.map((x) => [x.name, x.value]), [["Status", "Draft"], ["Tags", ["x"]]]);
+  assert.deepEqual(imported.props.map((x) => [x.name, x.label, x.value]), [["status", "Status", "Draft"], ["tags", "Tags", ["x"]]]); // front-matter keys become names, the key the label
 });

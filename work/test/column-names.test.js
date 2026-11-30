@@ -56,16 +56,20 @@ test("toColumnName: snake_case, ASCII only, no leading digit, empty -> col_<n>",
 
 test("planColumnNames: valid names kept, others converted, clashes get _2, _3 in column order", () => {
   const cols = (...names) => names.map((name, i) => ({ id: `c${i}`, name, type: "text" }));
-  assert.deepEqual([...planColumnNames(cols("Name", "Unit price", "Qty"))], [[1, "unit_price"]]);
+  // names with capital letters are lowercased first (as they are), then free text is converted
+  assert.deepEqual([...planColumnNames(cols("Name", "Unit price", "Qty"))], [[0, "name"], [2, "qty"], [1, "unit_price"]]);
+  assert.deepEqual([...planColumnNames(cols("name", "Unit price", "qty"))], [[1, "unit_price"]]);
   // a converted name never takes a valid name that comes later
   assert.deepEqual([...planColumnNames(cols("Unit price", "unit_price"))], [[0, "unit_price_2"]]);
   assert.deepEqual([...planColumnNames(cols("Unit price", "Unit-price", "unit price"))], [[0, "unit_price"], [1, "unit_price_2"], [2, "unit_price_3"]]);
-  // repeated valid names (ignoring case): the later one is converted
-  assert.deepEqual([...planColumnNames(cols("Name", "name", "NAME"))], [[1, "name_2"], [2, "name_3"]]);
+  // repeated names (ignoring case): a valid lowercase name is kept, the others get _2, _3 in column order
+  assert.deepEqual([...planColumnNames(cols("Name", "name", "NAME"))], [[0, "name_2"], [2, "name_3"]]);
+  assert.deepEqual([...planColumnNames(cols("name", "name"))], [[1, "name_2"]]);
   assert.deepEqual([...planColumnNames(cols("", "🔥", "价格"))], [[0, "col_1"], [1, "col_2"], [2, "col_3"]]);
   assert.deepEqual([...planColumnNames(cols("col_2", "", "🔥"))], [[1, "col_2_2"], [2, "col_3"]]);
   assert.deepEqual([...planColumnNames([{ id: "a", type: "text" }, { id: "b", name: 5, type: "text" }])], [[0, "col_1"], [1, "c_5"]]);
-  assert.equal(planColumnNames(cols("a", "b", "C_d")).size, 0);
+  assert.equal(planColumnNames(cols("a", "b", "c_d")).size, 0);
+  assert.deepEqual([...planColumnNames(cols("a", "b", "C_d", "_Foo", "A__B"))], [[2, "c_d"], [3, "_foo"], [4, "a__b"]]);
   const long = "x".repeat(NAME_MAX);
   assert.deepEqual([...planColumnNames(cols(long, `${long} y`))], [[1, `${"x".repeat(NAME_MAX - 2)}_2`]]);
   assert.equal(uniqueName("a", new Set(["a", "a_2"])), "a_3");
@@ -197,14 +201,16 @@ test("migration: names converted, formulas / rollups / LOOKUP / templates / rule
   // the referring template first, the renamed databases last
   assert.deepEqual(changed.map((p) => p.id), ["tpl", "items", "orders"]);
   const by = Object.fromEntries(changed.map((p) => [p.id, p]));
-  assert.deepEqual(by.items.columns.map((c) => c.name), ["Name", "unit_price_2", "qty_n", "unit_price", "line_total", "cafe"]);
-  assert.deepEqual(by.orders.columns.map((c) => c.name), ["order_name", "line_items", "sum_of_prices", "Doubled", "discount", "Prices", "cafe_list", "Total"]);
-  assert.ok(by.items.columns.every((c) => !("label" in c)), "labels left empty");
+  assert.deepEqual(by.items.columns.map((c) => c.name), ["name", "unit_price_2", "qty_n", "unit_price", "line_total", "cafe"]);
+  assert.deepEqual(by.orders.columns.map((c) => c.name), ["order_name", "line_items", "sum_of_prices", "doubled", "discount", "prices", "cafe_list", "total"]);
+  // free text converted: label left empty; capital letters lowercased: the old name becomes the label (the display is unchanged)
+  assert.deepEqual(by.items.columns.map((c) => c.label ?? null), ["Name", null, null, null, null, null]);
+  assert.deepEqual(by.orders.columns.map((c) => c.label ?? null), [null, null, null, "Doubled", null, "Prices", null, "Total"]);
   assert.equal(by.items.columns[4].config.expr, '[unit_price_2] * #self.[qty_n] + PROP("unit_price") * 0 + LEN("[Unit price]")');
   assert.equal(by.orders.columns[3].config.expr, "#self * [discount]");
   assert.equal(by.orders.columns[5].config.expr, 'SUM(LOOKUP([line_items], "unit_price_2")) + SUM(LOOKUP([line_items], "unit_price")) + SUM(LOOKUP([line_items], "i-qty"))');
   assert.equal(by.orders.columns[6].config.expr, 'LOOKUP([line_items], "cafe")');
-  assert.equal(by.orders.columns[7].config.expr, "[sum_of_prices] + [Doubled] + [prices]");
+  assert.equal(by.orders.columns[7].config.expr, "[sum_of_prices] + [doubled] + [prices]");
   assert.deepEqual(by.tpl.props.map((p) => p.name), ["unit_price_2", "qty_n", "Note"]);
   assert.equal(by.tpl.autoCallouts[0].when.prop, "qty_n");
   assert.equal(by.items.autoCallouts[0].when.prop, "unit_price_2");
@@ -235,17 +241,17 @@ test("workspace: the first page list converts and saves once through the normal 
   let notified = 0;
   ws.onDataChange(() => notified++);
   const list = await ws.listPages();
-  assert.equal(sets, 3);
+  assert.equal(sets, 4, "three databases, plus the doc whose free-text property names become identifiers (ticket 035)");
   assert.ok(notified >= 1);
   const items = list.find((p) => p.id === "items");
-  assert.deepEqual(items.columns.map((c) => c.name), ["Name", "unit_price_2", "qty_n", "unit_price", "line_total", "cafe"]);
+  assert.deepEqual(items.columns.map((c) => c.name), ["name", "unit_price_2", "qty_n", "unit_price", "line_total", "cafe"]);
   assert.equal(items.updatedAt, T, "converted with its updatedAt unchanged: the same conversion on every device, and never newer than another device's edit");
-  assert.equal((await adapter.get("pages", "doc")).updatedAt, T, "unchanged pages are not saved");
+  assert.equal((await adapter.get("pages", "doc")).updatedAt, T, "the property-name conversion keeps updatedAt");
   assert.equal((await adapter.get("pages", "orders")).columns[5].config.expr.includes('"unit_price_2"'), true);
   // a second list saves nothing
   await ws.listPages();
   await ws.getPage("items");
-  assert.equal(sets, 3);
+  assert.equal(sets, 4);
   // rows are untouched (values are stored by column id)
   assert.deepEqual((await adapter.get("rows", "o1")).values, oldRows()[2].values);
   // a new row from the converted template gets its values
@@ -277,7 +283,7 @@ test("workspace: new databases, CSV import and tables get proper names and label
   const sheet = await ws.createPage({ type: "database", title: "S", viewType: "sheet" });
   assert.deepEqual(sheet.columns.map((c) => [c.name, colLabel(c)]), [["name", "Name"], ["column_2", "Column 2"], ["column_3", "Column 3"]]);
   const { db: imp } = await ws.importCsv({ text: "Unit price,Qty,qty,2024,Café\n1,2,3,4,x\n" });
-  assert.deepEqual(imp.columns.map((c) => [c.name, c.label ?? null]), [["unit_price", "Unit price"], ["Qty", null], ["qty_2", "qty 2"], ["c_2024", "2024"], ["cafe", "Café"]]);
+  assert.deepEqual(imp.columns.map((c) => [c.name, c.label ?? null]), [["unit_price", "Unit price"], ["qty", "Qty"], ["qty_2", "qty 2"], ["c_2024", "2024"], ["cafe", "Café"]]);
   const fb = await ws.fileFeedback({ title: "Hello" });
   assert.deepEqual(fb.db.columns.map((c) => [c.name, c.label]), [["title", "Title"], ["type", "Type"], ["status", "Status"], ["details", "Details"]]);
   for (const p of await ws.listPages()) if (p.columns) for (const c of p.columns) assert.equal(validateColumn(c), null, c.name);
@@ -360,9 +366,11 @@ test("columns JSON: label shown and kept; bad names refused with the rule", () =
   assert.equal(r.columns[0].label, "Unit price");
   assert.equal("label" in r.columns[1], false);
   const bad = (columns) => parseColumnsJson(JSON.stringify({ columns }));
-  assert.match(bad([{ name: "Unit price", type: "text" }]).error, /columns\[0\] \("Unit price"\): Column name "Unit price" is not valid: Letters/);
+  assert.match(bad([{ name: "Unit price", type: "text" }]).error, /columns\[0\] \("Unit price"\): Column name "Unit price" is not valid: Lowercase letters/);
   assert.match(bad([{ name: "1st", type: "text" }]).error, /digit/);
-  assert.match(bad([{ name: "a", type: "text" }, { name: "A", type: "text" }]).error, /already called/);
+  assert.match(bad([{ name: "a", type: "text" }, { name: "a", type: "text" }]).error, /already called/);
+  assert.match(bad([{ name: "a", type: "text" }, { name: "A", type: "text" }]).error, /already called/, "capitals are lowered, then the clash shows");
+  assert.equal(bad([{ name: "Unit_Price", type: "text" }]).columns[0].name, "unit_price", "pasted capitals are lowered (ticket 035)");
   assert.match(bad([{ name: "a", label: 3, type: "text" }]).error, /"label" must be text/);
   assert.match(bad([{ name: "a", label: "x".repeat(81), type: "text" }]).error, /too long/);
   assert.equal(bad([{ name: "a", label: "  ", type: "text" }]).columns[0].label, undefined);
@@ -375,7 +383,7 @@ test("templates, rules and record properties match names, labels and old names",
   // a property named exactly like a column name wins over a label match
   assert.deepEqual(valuesFromProps(columns, [{ name: "unit_price", type: "number", value: 1 }, { name: "Price (€)", type: "number", value: 9 }]).p, 1);
   // archived row bodies show labels
-  assert.deepEqual(propsFromRow(columns, { values: { t: "x", p: 1, q: 2 } }).map((p) => p.name), ["Price (€)", "qty_n"]);
+  assert.deepEqual(propsFromRow(columns, { values: { t: "x", p: 1, q: 2 } }).map((p) => [p.name, p.label]), [["unit_price", "Price (€)"], ["qty_n", undefined]], "names are identifiers, labels shown");
   const m = rowPropMap(columns, { values: { t: "Row", p: 12, q: null } });
   assert.equal(ruleMatches({ when: { prop: "unit_price", op: "after", value: "10" } }, m), true);
   assert.equal(ruleMatches({ when: { prop: "Price (€)", op: "after", value: "10" } }, m), true);
@@ -387,7 +395,7 @@ test("templates, rules and record properties match names, labels and old names",
 });
 
 test("columnsFromHeaders and colLabel", () => {
-  assert.deepEqual(columnsFromHeaders(["Name", "name", "Unit price", "", "x y"]), [{ name: "Name" }, { name: "name_2", label: "name" }, { name: "unit_price", label: "Unit price" }, { name: "col_4" }, { name: "x_y", label: "x y" }]);
+  assert.deepEqual(columnsFromHeaders(["Name", "name", "Unit price", "", "x y"]), [{ name: "name", label: "Name" }, { name: "name_2", label: "name" }, { name: "unit_price", label: "Unit price" }, { name: "col_4" }, { name: "x_y", label: "x y" }]);
   assert.equal(colLabel({ name: "a", label: "A" }), "A");
   assert.equal(colLabel({ name: "a", label: "  " }), "a");
   assert.equal(colLabel({ name: "a" }), "a");
@@ -425,8 +433,8 @@ test("MCP: old names read converted (name + label), writes by name or label, raw
     return JSON.parse(r.content[0].text);
   };
   const db = await call("read_page", { id: "items" });
-  assert.deepEqual(db.columns.map((c) => [c.name, c.label]), [["Name", "Item"], ["unit_price_2", "unit_price_2"], ["qty_n", "qty_n"], ["unit_price", "unit_price"], ["line_total", "line_total"], ["cafe", "cafe"]]);
-  assert.deepEqual(Object.keys(db.rows[0].values), ["Name", "unit_price_2", "qty_n", "unit_price", "line_total", "cafe"]);
+  assert.deepEqual(db.columns.map((c) => [c.name, c.label]), [["name", "Item"], ["unit_price_2", "unit_price_2"], ["qty_n", "qty_n"], ["unit_price", "unit_price"], ["line_total", "line_total"], ["cafe", "cafe"]]);
+  assert.deepEqual(Object.keys(db.rows[0].values), ["name", "unit_price_2", "qty_n", "unit_price", "line_total", "cafe"]);
   // write by name, by label (name first), and formulas recompute with the converted names
   await call("add_row", { databaseId: "items", values: { Item: "Fig", unit_price_2: 3, QTY_N: 2 } });
   const fig = store.state.rows.at(-1);
@@ -434,7 +442,7 @@ test("MCP: old names read converted (name + label), writes by name or label, raw
   assert.equal(fig.values["i-total"], 6 + LEN("[Unit price]"));
   const err = await callTool(store, "add_row", { databaseId: "items", values: { "Unit price": 1 } });
   assert.equal(err.isError, true);
-  assert.match(err.content[0].text, /Columns: Name \(Item\), unit_price_2/);
+  assert.match(err.content[0].text, /Columns: name \(Item\), unit_price_2/);
   // an update of a database page writes the stored record (the app converts and saves the names)
   await call("update_page", { id: "items", title: "Items 2" });
   const saved = store.state.pages.find((p) => p.id === "items");

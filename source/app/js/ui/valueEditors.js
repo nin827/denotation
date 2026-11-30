@@ -55,7 +55,7 @@ function openArrayEditor(col, value, onSave) {
     fixed ? null : h("button", { onClick: () => {
       items.push(defaultScalar(itemType));
       draw();
-    } }, ico("plus"), " Add item")
+    } }, ico("plus"), " Add Item")
   );
   openModal({
     title: colLabel(col),
@@ -82,7 +82,7 @@ function openStrictDictionary(col, cfg, value, onSave) {
     content: h(
       "div",
       {},
-      h("p", { class: "hint" }, "Strict: these keys are fixed and each value is typed."),
+      h("p", { class: "hint" }, "Keys are fixed. Each value has a type."),
       h("div", { class: "ve-list" }, rows)
     ),
     actions: [{ label: "Cancel" }, saveAction(col, () => draft, onSave)]
@@ -124,8 +124,8 @@ function openLooseDictionary(col, value, onSave) {
   const build = () => {
     const out = {};
     for (const e of entries) {
-      if (e.key.trim() === "") throw new Error("Keys cannot be empty");
-      if (e.key in out) throw new Error(`Duplicate key "${e.key}"`);
+      if (e.key.trim() === "") throw new Error("Keys cannot be empty. Type a key or remove the row.");
+      if (e.key in out) throw new Error(`“${e.key}” is used twice. Give each key a different name.`);
       try {
         out[e.key] = coerceScalar(e.type, e.value);
       } catch (err) {
@@ -139,12 +139,12 @@ function openLooseDictionary(col, value, onSave) {
     content: h(
       "div",
       {},
-      h("p", { class: "hint" }, "Loose: add any keys; values can be text, number or checkbox."),
+      h("p", { class: "hint" }, "Add any keys. Values can be text, numbers or checkboxes."),
       list,
       h("button", { onClick: () => {
         entries.push({ key: "", type: "text", value: "" });
         draw();
-      } }, ico("plus"), " Add key")
+      } }, ico("plus"), " Add Key")
     ),
     actions: [{ label: "Cancel" }, saveAction(col, build, onSave)]
   });
@@ -288,7 +288,7 @@ export function jsonEditor({ spec: specIn, view = null, value, onChange = () => 
         return h("div", { class: "je-leaf" }, sel, !known && v != null ? flag("not one of the choices") : null);
       }
       case "enumlist": {
-        if (!Array.isArray(v) && v != null) return h("div", { class: "je-leaf" }, flag("not a list"), replaceBtn("Start an empty list", s, path));
+        if (!Array.isArray(v) && v != null) return h("div", { class: "je-leaf" }, flag("not a list"), replaceBtn("Start an Empty List", s, path));
         const list = v ?? [];
         return h("div", { class: "je-chips", role: "group", "aria-label": aria }, s.choices.map((c) => h("label", { class: "je-chip" }, h("input", { type: "checkbox", checked: list.includes(c), onChange: (e) => {
           const cur = Array.isArray(getIn(draft, path)) ? getIn(draft, path) : [];
@@ -298,7 +298,7 @@ export function jsonEditor({ spec: specIn, view = null, value, onChange = () => 
         } }), h("span", {}, c))), list.filter((x) => !s.choices.includes(x)).map((x) => flag(`${JSON.stringify(x)} is not a choice`)));
       }
       case "array": {
-        if (!Array.isArray(v)) return h("div", { class: "je-leaf" }, v != null ? flag("not a list") : null, replaceBtn(v == null ? "Start a list" : "Replace with an empty list", s, path));
+        if (!Array.isArray(v)) return h("div", { class: "je-leaf" }, v != null ? flag("not a list") : null, replaceBtn(v == null ? "Start a List" : "Replace with an Empty List", s, path));
         const move = (i, d) => () => {
           const j = i + d;
           if (j < 0 || j >= v.length) return;
@@ -330,11 +330,11 @@ export function jsonEditor({ spec: specIn, view = null, value, onChange = () => 
             v.push(defaultFor(s.of));
             redraw(`${pathText(path)}.${v.length - 1}`);
             changed();
-          } }, ico("plus"), " Add item")
+          } }, ico("plus"), " Add Item")
         );
       }
       case "struct": {
-        if (!isPlain(v)) return h("div", { class: "je-leaf" }, v != null ? flag("not an object") : null, replaceBtn(v == null ? "Fill in the fields" : "Replace with the fields", s, path));
+        if (!isPlain(v)) return h("div", { class: "je-leaf" }, v != null ? flag("not an object") : null, replaceBtn(v == null ? "Fill in the Fields" : "Replace with the Fields", s, path));
         const extra = Object.keys(v).filter((k) => !s.keys.some((x) => x.key === k));
         return h(
           "div",
@@ -362,7 +362,7 @@ export function jsonEditor({ spec: specIn, view = null, value, onChange = () => 
         );
       }
       case "map": {
-        if (!isPlain(v)) return h("div", { class: "je-leaf" }, v != null ? flag("not an object") : null, replaceBtn("Start an empty object", s, path));
+        if (!isPlain(v)) return h("div", { class: "je-leaf" }, v != null ? flag("not an object") : null, replaceBtn("Start an Empty Object", s, path));
         const keys = Object.keys(v);
         return h(
           "div",
@@ -395,7 +395,7 @@ export function jsonEditor({ spec: specIn, view = null, value, onChange = () => 
             v[`key${n}`] = defaultFor(s.of);
             redraw();
             changed();
-          } }, ico("plus"), " Add entry")
+          } }, ico("plus"), " Add Entry")
         );
       }
       case "union": {
@@ -416,7 +416,7 @@ export function jsonEditor({ spec: specIn, view = null, value, onChange = () => 
               changed();
             }
           }, named[i]))),
-          at < 0 ? h("div", { class: "je-leaf" }, v == null ? h("span", { class: "hint" }, "Pick a shape") : flag("does not match any shape")) : field(s.alts[at], path, name)
+          at < 0 ? h("div", { class: "je-leaf" }, v == null ? h("span", { class: "hint" }, "Choose a shape") : flag("Does not match any shape")) : field(s.alts[at], path, name)
         );
       }
       default: {
@@ -468,7 +468,7 @@ export function jsonEditor({ spec: specIn, view = null, value, onChange = () => 
     if (!t.trim()) {
       rawErr = "";
       draft = null;
-      rawNote.replaceChildren(h("span", { class: "hint" }, "Empty: the cell will be cleared."));
+      rawNote.replaceChildren(h("span", { class: "hint" }, "Empty. Saving clears the cell."));
       changed();
       return;
     }

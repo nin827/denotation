@@ -29,7 +29,7 @@ async function copyText(text, done) {
     await navigator.clipboard.writeText(text);
     toast(done);
   } catch {
-    toast(`Could not copy automatically. The reference is: ${text}`, "error");
+    toast(`Could not copy it. Copy it from here: ${text}`, "error");
   }
 }
 function aliasDialog(b, inst, a) {
@@ -55,7 +55,7 @@ function aliasDialog(b, inst, a) {
       h("p", { class: "hint" }, "A short name for this block. Other blocks can point at it with @pageId.alias, and the reference keeps working if the block moves."),
       h("label", {}, "Alias", input)
     ),
-    actions: [{ label: "Cancel" }, ...(b.alias ? [{ label: "Remove alias", run: () => save("") }] : []), { label: "Save", class: "primary", run: () => save(input.value) }]
+    actions: [{ label: "Cancel" }, ...(b.alias ? [{ label: "Remove Alias", run: () => save("") }] : []), { label: "Save", class: "primary", run: () => save(input.value) }]
   });
   input.focus();
 }

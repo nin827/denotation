@@ -42,7 +42,7 @@ test("choiceBlock: maximum and pair rules (listed options only)", () => {
   assert.match(choiceBlock(allow, ["a"], "c"), /Only allowed/);
 });
 test("validateColumn checks Choice settings", () => {
-  const col = (config) => ({ name: "C", type: "multiSelect", config });
+  const col = (config) => ({ name: "c", type: "multiSelect", config });
   assert.match(validateColumn(col({ options: ["a"], max: -1 })), /Maximum/);
   assert.match(validateColumn(col({ options: ["a"], pairMode: "x" })), /Pair rule/);
   assert.match(validateColumn(col({ options: ["a", "b"], pairs: [["a", "c"]] })), /pair/i);

@@ -13,7 +13,7 @@ const SHOTS = process.env.SHOTS || "/tmp/claude-0/-home-user/56cd73f1-f7cb-5b2e-
 fs.mkdirSync(SHOTS, { recursive: true });
 const app = (f) => path.join(root, "source/app", f);
 
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
 
 async function run(browser, { phone = false } = {}) {
@@ -66,7 +66,7 @@ async function run(browser, { phone = false } = {}) {
   await check("editor: add function, live preview, inline errors with icon and text", async () => {
     await page.locator(".plot-hit").first().click();
     await page.waitForSelector(".plot-edit");
-    await page.locator("button.pe-add", { hasText: "Add function" }).click();
+    await page.locator("button.pe-add", { hasText: "Add Function" }).click();
     await rowInput(2).fill("nosuch(x)");
     await page.waitForSelector(".pe-row .pe-err svg");
     const err = await page.locator(".pe-row .pe-err").nth(2).innerText();
@@ -77,7 +77,7 @@ async function run(browser, { phone = false } = {}) {
     await page.locator('select[aria-label="Colour of function 2"]').selectOption("90");
     await page.locator('input[aria-label="y min"]').fill("-4");
     await page.locator('input[aria-label="y max"]').fill("4");
-    await page.locator("button.pe-add", { hasText: "Add point" }).click();
+    await page.locator("button.pe-add", { hasText: "Add Point" }).click();
     await page.locator('input[aria-label="Point 1 x"]').fill("1.5");
     await page.locator('input[aria-label="Point 1 y"]').fill("1");
     await page.locator('input[aria-label="Point 1 label"]').fill("<b>peak</b>");
@@ -130,7 +130,7 @@ async function run(browser, { phone = false } = {}) {
     await page.keyboard.press("Enter");
     await page.waitForSelector(".plot-edit");
     await rowInput(0).fill("cos(x)");
-    await page.locator("button.pe-add", { hasText: "Add function" }).click();
+    await page.locator("button.pe-add", { hasText: "Add Function" }).click();
     await page.locator(".modal-actions button", { hasText: "Cancel" }).click();
     await page.waitForSelector(".plot-edit", { state: "detached" });
     const t = await legendText();

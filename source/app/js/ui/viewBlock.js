@@ -172,15 +172,19 @@ export function viewBlockBody(b, inst, a) {
   function menuItems() {
     const res = state?.res;
     const items = [];
-    if (!locked) items.push({ label: "Change source…", icon: ico("replace"), onSelect: chooseSource });
     if (res?.state === "ok") {
-      items.push({ label: res.host.virtual ? "Open the page with the table" : "Open source", icon: ico("arrow-up-right"), viewOnly: true, onSelect: () => ctx.openPage(res.host.virtual ? res.host.pageId : res.host.id) });
-    }
-    if (!locked && res?.state === "ok" && !res.host.virtual && state?.mode === "custom" && b.view) {
-      items.push({ label: "Convert custom view to a source view…", icon: ico("copy"), onSelect: () => convertToSourceView(state.link) });
+      items.push({ label: res.host.virtual ? "Open table page" : "Open source", icon: ico("arrow-up-right"), viewOnly: true, onSelect: () => ctx.openPage(res.host.virtual ? res.host.pageId : res.host.id) });
     }
     if (!locked && res?.state === "ok" && !res.host.virtual && state?.mode === "follow" && !b.view) {
       items.push({ label: "Customise for this page", icon: ico("sliders-horizontal"), onSelect: () => goCustom(state.views.find((v) => v.id === state.viewId)) });
+    }
+    if (!locked && res?.state === "ok" && !res.host.virtual && state?.mode === "custom" && b.view) {
+      items.push({ label: "Convert to source view…", icon: ico("copy"), onSelect: () => convertToSourceView(state.link) });
+    }
+    // rarely changed: last, after a separator
+    if (!locked) {
+      if (items.length) items.push({ separator: true });
+      items.push({ label: "Change source…", icon: ico("replace"), onSelect: chooseSource });
     }
     return items;
   }
@@ -226,7 +230,7 @@ export function viewBlockBody(b, inst, a) {
     "div",
     { class: "vb-empty" },
     h("p", { class: "hint" }, ico("info"), " ", text),
-    choose && !locked ? h("button", { type: "button", onClick: chooseSource }, ico("replace"), " Choose another source") : null
+    choose && !locked ? h("button", { type: "button", onClick: chooseSource }, ico("replace"), " Choose Another Source") : null
   );
   async function renderAll() {
     const mine = ++gen;

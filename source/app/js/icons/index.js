@@ -20,8 +20,12 @@ export function customNode(name) {
     e.style.setProperty("-webkit-mask-image", v);
     e.style.setProperty("mask-image", v);
   } else {
+    // renamed or deleted: a magenta/black checkerboard (css/icons.css), announced instead of hidden
     e.classList.add("icon-missing");
     e.title = `Missing icon: ${name}`;
+    e.setAttribute("role", "img");
+    e.setAttribute("aria-label", `Missing icon: ${name}`);
+    e.removeAttribute("aria-hidden");
   }
   return e;
 }
@@ -43,45 +47,10 @@ export function svgFor(name) {
   return proto.cloneNode(true);
 }
 export const ico = svgFor;
-const LEGACY = Object.fromEntries(Object.entries({
-  "\u{1F4C4}": "file-text",
-  "\u{1F4DD}": "pencil",
-  "\u{1F4CC}": "pin",
-  "\u{1F4CE}": "paperclip",
-  "\u{1F4DA}": "library",
-  "\u{1F4D3}": "notebook",
-  "\u{1F4C5}": "calendar",
-  "\u{1F4CA}": "chart-column",
-  "\u{1F4C8}": "chart-line",
-  "\u{1F5C2}\uFE0F": "folder-open",
-  "\u{1F5C3}\uFE0F": "database",
-  "\u{1F9E0}": "brain",
-  "\u{1F4A1}": "lightbulb",
-  "\u{1F525}": "flame",
-  "\u2B50": "star",
-  "\u2705": "circle-check",
-  "\u26A0\uFE0F": "info",
-  "\u2757": "info",
-  "\u2753": "info",
-  "\u{1F3AF}": "target",
-  "\u{1F680}": "rocket",
-  "\u{1F6E0}\uFE0F": "wrench",
-  "\u{1F9EA}": "flask-conical",
-  "\u{1F3A8}": "palette",
-  "\u{1F3E0}": "house",
-  "\u{1F331}": "sprout",
-  "\u{1F34E}": "apple",
-  "\u2615": "coffee",
-  "\u{1F3B5}": "music",
-  "\u2708\uFE0F": "plane",
-  "\u{1F4AC}": "message-square",
-  "\u{1F512}": "lock",
-  "\u{1F44B}": "hand",
-  "\u{1F5D1}": "trash"
-}).filter(([, name]) => Object.hasOwn(ICONS, name)));
-const nameOf = (v) => isIcon(v) ? v.slice(PREFIX.length) : customNameOf(v) ? `custom/${customNameOf(v)}` : LEGACY[v] ?? null;
+// Emoji are shown as emoji (ticket 035: the picker has an Emoji tab), no longer swapped for similar Lucide icons.
+const nameOf = (v) => isIcon(v) ? v.slice(PREFIX.length) : customNameOf(v) ? `custom/${customNameOf(v)}` : null;
 export function iconNode(value, fallback = "") {
-  const name = nameOf(value) ?? nameOf(fallback);
+  const name = nameOf(value) ?? (value && typeof value === "string" && !isIcon(value) && !customNameOf(value) ? null : nameOf(fallback)); // an emoji value shows itself, not the fallback
   if (name) return svgFor(name);
   return document.createTextNode(value || "");
 }

@@ -6,6 +6,8 @@
 // EXACT([Status], "Done")), automatic-callout rules (database, its row templates, its rows), graph style rules of the
 // database's repository, custom views stored in view blocks (filters), and inline {{= value("db", "key", "col")}} text.
 import { remapFilterValues } from "./dbviews.js";
+import { followNamePaths } from "./formula.js";
+import { findDbByRef } from "./dbNames.js";
 
 const lower = (s) => String(s ?? "").trim().toLowerCase();
 const quote = (s) => `"${String(s).replace(/"/g, '""')}"`;
@@ -436,4 +438,49 @@ export function followTextRenames({ db, pages = [], rows = [], oldColumns = [], 
   for (const p of [db, ...pages]) fixBlocks(p, changedPages);
   for (const r of rows) fixBlocks(r, changedRows);
   return { pages: [...changedPages], rows: [...changedRows] };
+}
+
+/**
+ * Load-time name migration (lowercase names, see columnNames.planNames): the #column / #row parts and the VALUE("db", key,
+ * "col") strings of every formula and rollup formula that name a renamed database or column. Parts are resolved against
+ * the OLD names in `list` (exact name first, then ignoring case; a bracketed part is a database title first), so when
+ * Foo becomes foo_2 beside an existing foo, #column.foo keeps naming foo. `colRenames` = Map(dbId -> Map(colId -> { to })),
+ * `dbRenames` = Map(dbId -> new name), `current(id)` = the copy of a page already changed by an earlier step (its own
+ * [x] references may be rewritten already), or undefined. Pure. Returns Map(id -> changed copy).
+ */
+export function followNameRenames(list, colRenames = new Map(), dbRenames = new Map(), current = () => undefined) {
+  if (!colRenames.size && !dbRenames.size) return new Map();
+  const dbs = (Array.isArray(list) ? list : []).filter((p) => p && p.type === "database" && !p.sourceId && Array.isArray(p.columns));
+  const cache = new Map();
+  const resolveDb = (seg) => {
+    const k = (seg.br ? "[" : "") + seg.v;
+    if (!cache.has(k)) cache.set(k, findDbByRef(dbs, seg.v, { bracket: seg.br }).db ?? null);
+    return cache.get(k);
+  };
+  const dbTo = (db, seg) => {
+    const to = dbRenames.get(db.id);
+    if (to == null || typeof db.name !== "string") return null;
+    if (seg.br && lower(db.title) === lower(seg.v)) return null; // a title, not the name
+    return lower(seg.v) === lower(db.name) ? to : null;
+  };
+  const colTo = (db, text) => {
+    const m = colRenames.get(db.id);
+    if (!m) return null;
+    const t = String(text ?? "").trim();
+    const c = db.columns.find((x) => x?.name === t) ?? db.columns.find((x) => typeof x?.name === "string" && lower(x.name) === lower(t));
+    return c ? m.get(c.id)?.to ?? null : null;
+  };
+  const out = new Map();
+  for (const p of dbs) {
+    const base = current(p.id) ?? p;
+    (base.columns ?? []).forEach((c, i) => {
+      const expr = c?.config?.expr;
+      if (typeof expr !== "string" || !(c.type === "formula" || c.type === "rollup")) return;
+      const next = followNamePaths(expr, { own: p, resolveDb, dbTo, colTo });
+      if (next === expr) return;
+      if (!out.has(p.id)) out.set(p.id, JSON.parse(JSON.stringify(base)));
+      out.get(p.id).columns[i].config.expr = next;
+    });
+  }
+  return out;
 }

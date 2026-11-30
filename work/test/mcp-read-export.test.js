@@ -124,7 +124,7 @@ test("read_page renders chips as text, raw keeps tokens, metadata included", asy
   assert.equal(r.data.hidden, true);
   assert.equal(r.data.favorite, true);
   assert.equal(r.data.icon, "📘");
-  assert.deepEqual(r.data.props.map((x) => [x.name, x.text, x.value]), [["Owner", "Team", "Team"], ["See", "(no access)", null]]);
+  assert.deepEqual(r.data.props.map((x) => [x.name, x.text, x.value]), [["owner", "Team", "Team"], ["see", "(no access)", null]]);
   const raw = await call("read_page", { id: "doc-shared", raw: true });
   for (const tok of ["{{const:c1}}", "{{status:s1}}", "{{term:t1}}", "{{link:doc-secret}}", "{{= rate * 2}}", "{{bref:doc-child|blk-a}}"]) assert.ok(raw.data.markdown.includes(tok), tok);
   const row = await call("read_page", { id: "row-milk" });
@@ -136,20 +136,20 @@ test("read_page on a database: column config, views with details, values as text
   const { call } = await setup(t);
   const plain = await call("read_page", { id: "db-groc" });
   const cols = Object.fromEntries(plain.data.columns.map((c) => [c.name, c]));
-  assert.equal(cols.Name.description, "What to buy");
-  assert.equal(cols.Cost.expr, "FORMATNUMBER([Qty]*rate, 2, \"$\")");
-  assert.deepEqual(cols.Qty.number, { min: 0, format: { decimals: 1, suffix: " pcs" } });
+  assert.equal(cols.name.description, "What to buy");
+  assert.equal(cols.cost.expr, "FORMATNUMBER([qty]*rate, 2, \"$\")");
+  assert.deepEqual(cols.qty.number, { min: 0, format: { decimals: 1, suffix: " pcs" } });
   assert.equal(plain.data.views, undefined);
   assert.deepEqual(plain.data.rows.map((r) => r.id), ["row-milk", "row-bread"], "row-level deny");
   const bread = plain.data.rows[1].values;
-  assert.deepEqual(bread.Plan, []);
-  assert.equal(bread.Plans, "(no access)");
+  assert.deepEqual(bread.plan, []);
+  assert.equal(bread.plans, "(no access)");
   const det = await call("read_page", { id: "db-groc", details: true, valuesAs: "text" });
   assert.equal(det.data.views[0].name, "Big ones");
-  assert.deepEqual(det.data.columns.find((c) => c.name === "Kind").config.options, ["Dairy", "Bakery"]);
+  assert.deepEqual(det.data.columns.find((c) => c.name === "kind").config.options, ["Dairy", "Bakery"]);
   const milk = det.data.rows[0].values;
-  assert.equal(milk.Qty, "3.0 pcs");
-  assert.equal(milk.Cost, "$3703.50");
+  assert.equal(milk.qty, "3.0 pcs");
+  assert.equal(milk.cost, "$3703.50");
   assert.equal((await call("read_page", { id: "db-groc", valuesAs: "words" })).error, true);
 });
 

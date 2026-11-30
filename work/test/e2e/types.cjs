@@ -5,7 +5,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 (async () => {
   await new Promise((r) => setTimeout(r, 700));
   const browser = await chromium.launch();
@@ -101,6 +101,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   const openTypes = async () => {
     await page.locator(".act-more").click();
     await page.locator(".menu-item", { hasText: "Repository:" }).click();
+    await page.locator(".menu-item", { hasText: "Other:" }).click();
     const entry = page.locator(".menu-item", { hasText: "Types" });
     if (!(await entry.count())) return false;
     await entry.first().click();

@@ -153,7 +153,7 @@ test("graph rules are kept while another database or page property of the reposi
   assert.ok(u.has("n") && u.has("L") && u.get("n").open);
 });
 
-test("migration: a graph rule on an old spaced name is converted unless a page property uses that name", async () => {
+test("migration: a graph rule on an old spaced name is converted (a page property of that name converts to the same name, ticket 035)", async () => {
   const run = async (withProp) => {
     const adapter = createMemoryAdapter();
     await adapter.set("pages", "repo", { id: "repo", type: "repo", title: "R", createdAt: 1, updatedAt: 1, graphRules: [{ when: [{ prop: "Unit price", op: "gt", value: "3" }], color: 1 }] });
@@ -164,7 +164,7 @@ test("migration: a graph rule on an old spaced name is converted unless a page p
     return (await adapter.get("pages", "repo")).graphRules[0].when[0].prop;
   };
   assert.equal(await run(false), "unit_price");
-  assert.equal(await run(true), "Unit price");
+  assert.equal(await run(true), "unit_price");
 });
 
 test("inline value() by title: only when the title resolves to the renamed database", async () => {

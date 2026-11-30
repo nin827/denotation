@@ -25,3 +25,17 @@ export function duplicatePatch(row) {
 }
 /** Link to a row that works on GitHub Pages sub-paths. */
 export const rowLink = (row, loc = globalThis.location) => `${loc.origin}${loc.pathname}${loc.search}#row-${row.id}`;
+/**
+ * Tidies a menu item list: drops falsy entries, empty submenus, leading/trailing separators and doubled separators.
+ * Headers count as content. Items with `items: []` are removed (no empty groups).
+ */
+export function tidyMenu(items) {
+  const out = [];
+  for (const it of (items || []).filter(Boolean)) {
+    if (Array.isArray(it.items) && !it.items.length && !it.keepEmpty) continue;
+    if (it.separator && (!out.length || out[out.length - 1].separator)) continue;
+    out.push(it);
+  }
+  while (out.length && out[out.length - 1].separator) out.pop();
+  return out;
+}

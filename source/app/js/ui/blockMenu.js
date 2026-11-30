@@ -4,7 +4,7 @@ import { ico, pageIcon } from "../icons/index.js";
 import { openMenu, CLOSE_EVENT } from "./popover.js";
 import { CATALOG } from "../blocks/catalog.js";
 import { openModal } from "./modal.js";
-import { confirmDialog, toast } from "./dialogs.js";
+import { confirmDialog, toast, errorToast } from "./dialogs.js";
 import { isTableSource, tableData, NAME_MAX } from "../sources.js";
 import { newBlock } from "../blocks/model.js";
 import { calloutLook, hasOverride, applyPreset, resetToPreset } from "../blocks/callout.js";
@@ -36,13 +36,13 @@ function openColorPicker(anchor, b, a) {
     }, sel ? ico("check") : h("span", { class: "cp-a" }, glyph ?? ""));
   };
   const hueLabel = ([deg, name]) => `${name} ${deg}\u00b0`;
-  const el = h("div", { class: "color-pop", role: "dialog", "aria-label": "Block color" },
-    h("div", { class: "cp-title" }, "Text color"),
-    h("div", { class: "cp-grid", role: "group", "aria-label": "Text color" },
+  const el = h("div", { class: "color-pop", role: "dialog", "aria-label": "Block colour" },
+    h("div", { class: "cp-title" }, "Text colour"),
+    h("div", { class: "cp-grid", role: "group", "aria-label": "Text colour" },
       sw("color", null, curColor, { label: "Default text", glyph: "A" }),
       ...HUES.map((hu) => sw("color", hu[0], curColor, { label: hueLabel(hu), cls: "hue fg", glyph: "A" }))),
     h("div", { class: "cp-title" }, "Background"),
-    h("div", { class: "cp-grid", role: "group", "aria-label": "Background color" },
+    h("div", { class: "cp-grid", role: "group", "aria-label": "Background colour" },
       sw("bg", null, curBg, { label: "Default background" }),
       ...HUES.map((hu) => sw("bg", hu[0], curBg, { label: hueLabel(hu), cls: "hue" })),
       sw("bg", "grey", curBg, { label: "Grey", cls: "grey" })));
@@ -99,7 +99,7 @@ function openTableSourceDialog(b, a) {
       h("label", {}, "Name", name),
       h("label", {}, "Key column", key)
     ),
-    actions: [{ label: "Cancel" }, { label: "Use as data source", class: "primary", run: () => {
+    actions: [{ label: "Cancel" }, { label: "Set as Data Source", class: "primary", run: () => {
       const n = name.value.trim();
       if (!n) throw new Error("Give the data source a name.");
       b.dataSource = true;
@@ -132,7 +132,7 @@ async function convertTable(b, inst, a) {
     a.redraw();
     toast(`Created the database "${db.title}" with ${rows} row${rows === 1 ? "" : "s"}.`);
   } catch (e) {
-    toast(e.message, "error");
+    errorToast("Could not create the database.", e, "Check the table and try again.");
   }
 }
 /**
@@ -155,7 +155,7 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
     });
   }
   if (texty) {
-    items.push({ label: "Color", icon: ico("palette"), hint: "Text, background", onSelect: () => openColorPicker(anchor, b, a) });
+    items.push({ label: "Colour…", icon: ico("palette"), hint: "Text, background", onSelect: () => openColorPicker(anchor, b, a) });
   }
   if (b.type === "callout") {
     const look = calloutLook(b);
@@ -192,23 +192,23 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
   items.push(...blockMenuExtras(b, { target }));
   if (b.type === "table") {
     const on = isTableSource(b);
-    items.push({ label: "Use as data source", icon: ico(on ? "square-check" : "database-zap"), hint: on ? "on" : null, onSelect: () => {
-      if (!on) return openTableSourceDialog(b, a);
-      delete b.dataSource;
-      a.save();
-      a.redraw();
-      toast("Table is no longer a data source.");
-    } });
-    if (on) items.push({ label: "Data source settings\u2026", icon: ico("settings-2"), onSelect: () => openTableSourceDialog(b, a) });
-    items.push({ label: "Convert to database\u2026", icon: ico("database"), onSelect: () => convertTable(b, inst, a) });
+    items.push({ label: "Data source:", icon: ico("database-zap"), hint: on ? "on" : null, items: [
+      { label: on ? "Unset data source" : "Set as data source", icon: ico("database-zap"), onSelect: () => {
+        if (!on) return openTableSourceDialog(b, a);
+        delete b.dataSource;
+        a.save();
+        a.redraw();
+        toast("Table is no longer a data source.");
+      } },
+      on ? { label: "Data source settings\u2026", icon: ico("settings-2"), onSelect: () => openTableSourceDialog(b, a) } : null,
+      { label: "Convert to database\u2026", icon: ico("database"), onSelect: () => convertTable(b, inst, a) }
+    ].filter(Boolean) });
   }
   if (b.type === "page" && b.ref) items.push({ label: "Open", icon: ico("arrow-up-right"), onSelect: () => ctx.openPage(b.ref) });
-  if (b.type === "synced") items.push({ label: "Unsync (make independent copy)", icon: ico("unlink"), onSelect: () => a.unsync(b) });
-  items.push({ header: true, label: "Actions" });
+  if (b.type === "synced") items.push({ label: "Make independent copy", icon: ico("unlink"), onSelect: () => a.unsync(b) });
+  // most used first (Duplicate, Move); clipboard and rarer commands in their own groups; the destructive one last
+  if (items.length) items.push({ separator: true });
   items.push({ label: "Duplicate", icon: ico("copy"), hint: "Ctrl+D", onSelect: () => a.duplicate(b) });
-  items.push({ label: "Copy", icon: ico("clipboard"), onSelect: () => a.copy(b) });
-  items.push({ label: "Cut", icon: ico("scissors"), onSelect: () => a.copy(b, true) });
-  items.push({ label: "Paste below", icon: ico("clipboard-paste"), onSelect: () => a.paste(b) });
   items.push({ label: "Move up", icon: ico("arrow-up"), hint: "Ctrl+Shift+Up", onSelect: () => a.move(b, -1) });
   items.push({ label: "Move down", icon: ico("arrow-down"), hint: "Ctrl+Shift+Down", onSelect: () => a.move(b, 1) });
   const targets = ctx.livePages().filter((p) => p.type === "doc" && p.id !== inst.container.id).slice(0, 40);
@@ -219,9 +219,25 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
       items: targets.map((p) => ({ label: p.title || "Untitled", icon: pageIcon(p), onSelect: () => a.moveToPage(b, p.id) }))
     });
   }
-  items.push({ label: "Copy link", icon: ico("link"), onSelect: () => a.copyLink(b) });
-  items.push(...blockRefItems(b, inst, a));
-  if (b.type !== "synced") items.push({ label: "Turn into synced block", icon: ico("refresh-cw"), onSelect: () => a.makeSynced(b) });
+  items.push({
+    label: "Clipboard:",
+    icon: ico("clipboard"),
+    items: [
+      { label: "Copy", icon: ico("clipboard"), onSelect: () => a.copy(b) },
+      { label: "Cut", icon: ico("scissors"), onSelect: () => a.copy(b, true) },
+      { label: "Paste below", icon: ico("clipboard-paste"), onSelect: () => a.paste(b) }
+    ]
+  });
+  items.push({
+    label: "Other:",
+    icon: ico("ellipsis"),
+    items: [
+      { label: "Copy link", icon: ico("link"), onSelect: () => a.copyLink(b) },
+      ...blockRefItems(b, inst, a),
+      b.type !== "synced" ? { label: "Turn into synced block", icon: ico("refresh-cw"), onSelect: () => a.makeSynced(b) } : null
+    ].filter(Boolean)
+  });
+  items.push({ separator: true });
   items.push({ label: "Delete", icon: ico("trash"), danger: true, onSelect: () => a.remove(b) });
   return openMenu(anchor, items, { width: 250 });
 }

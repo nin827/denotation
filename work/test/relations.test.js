@@ -13,9 +13,9 @@ import { createWorkspace } from "../../source/app/js/workspace.js";
 import { createStore } from "../../source/app/js/store.js";
 import { callTool } from "../../source/mcp/tools.mjs";
 
-const MS = { id: "ms", name: "Tags", type: "multiSelect", config: { options: ["red", "green", "blue", "a, b"], custom: "none" } };
-const REL = { id: "rel", name: "Items", type: "relation", config: { target: "db-items" } };
-const REL1 = { id: "rel1", name: "Owner", type: "relation", config: { target: "db-items", limit: 1 } };
+const MS = { id: "ms", name: "tags", type: "multiSelect", config: { options: ["red", "green", "blue", "a, b"], custom: "none" } };
+const REL = { id: "rel", name: "items", type: "relation", config: { target: "db-items" } };
+const REL1 = { id: "rel1", name: "owner", type: "relation", config: { target: "db-items", limit: 1 } };
 
 // ---------- a small fixture: Orders relate to Items ----------
 const items = {
@@ -34,7 +34,7 @@ const itemRows = () => [
   { id: "i3", dbId: "db-items", createdAt: 3, values: { "i-name": "", "i-price": null, "i-date": null, "i-ok": true, "i-tags": [] } }
 ];
 const related = (rows = itemRows(), db = items) => new Map([["db-items", { db, rows, byId: new Map(rows.map((r) => [r.id, r])) }]]);
-const rollup = (fn, target, id = `r-${fn}`) => ({ id, name: `R_${fn}_${target}`.replace(/-/g, "_"), type: "rollup", config: { relation: "rel", target, fn } });
+const rollup = (fn, target, id = `r-${fn}`) => ({ id, name: `r_${fn}_${target}`.replace(/-/g, "_"), type: "rollup", config: { relation: "rel", target, fn } });
 
 test("choice: validate keeps option order, rejects unknowns; reconcile drops them", () => {
   assert.deepEqual(validate(MS, ["blue", "red", "blue"]), { ok: true, value: ["red", "blue"] });
@@ -95,9 +95,9 @@ test("validateColumn: shapes always, cross references with ctx", () => {
   assert.match(validateColumn(r, { columns: [r], getDb }), /relation column/);
   assert.match(validateColumn({ ...r, config: { ...r.config, target: "nope" } }, { columns: [REL, r], getDb }), /rolled-up/);
   // a self-relation rollup cannot roll up itself
-  const self = { id: "s", type: "relation", name: "S", config: { target: "me" } };
+  const self = { id: "s", type: "relation", name: "s", config: { target: "me" } };
   const me = { id: "me", type: "database", columns: [] };
-  const loop = { id: "loop", name: "L", type: "rollup", config: { relation: "s", target: "loop", fn: "count" } };
+  const loop = { id: "loop", name: "l", type: "rollup", config: { relation: "s", target: "loop", fn: "count" } };
   me.columns = [self, loop];
   assert.match(validateColumn(loop, { columns: me.columns, getDb: (id) => (id === "me" ? me : null) }), /itself/);
 });
@@ -463,18 +463,18 @@ test("MCP: relation titles shown only for readable rows, rollups withheld from u
   const leak = await call("read_page", { id: "db-leak" });
   assert.ok(!JSON.stringify(leak).includes("Launch codes"));
   assert.ok(!JSON.stringify(leak).includes("Pear"));
-  assert.equal(leak.rows[0].values.SF, "(no access)");
-  assert.equal(leak.rows[1].values.Shown, "(no access)");
-  assert.deepEqual(leak.rows[1].values.Items, [{ id: "i1", title: "Apple" }]);
+  assert.equal(leak.rows[0].values.sf, "(no access)");
+  assert.equal(leak.rows[1].values.shown, "(no access)");
+  assert.deepEqual(leak.rows[1].values.items, [{ id: "i1", title: "Apple" }]);
   assert.equal((await call("search", { query: "launch" })).results.length, 0);
   assert.equal((await call("search", { query: "pear" })).results.some((h) => h.id === "lk2"), false);
   const db = await call("read_page", { id: "db-orders" });
   const v = db.rows[0].values;
-  assert.deepEqual(v.Items, [{ id: "i1", title: "Apple" }]);
-  assert.deepEqual(v.Secrets, []);
+  assert.deepEqual(v.items, [{ id: "i1", title: "Apple" }]);
+  assert.deepEqual(v.secrets, []);
   assert.equal(v.secret_count, "(no access)"); // "Secret count" is read converted (ticket 032)
-  assert.equal(v.Total, 2);
-  assert.deepEqual(db.columns.find((c) => c.name === "Total"), { id: "sum", name: "Total", label: "Total", type: "rollup", relation: "rel", target: "i-price", fn: "sum" });
+  assert.equal(v.total, 2);
+  assert.deepEqual(db.columns.find((c) => c.name === "total"), { id: "sum", name: "total", label: "Total", type: "rollup", relation: "rel", target: "i-price", fn: "sum" });
   assert.equal(db.columns.find((c) => c.id === "scount").name, "secret_count");
   assert.ok(!JSON.stringify(db).includes("Launch codes"));
   // write by title and id; rollups and formulas recomputed
@@ -522,7 +522,7 @@ test("LOOKUP([Relation], \"Column\") lists the related rows' values", () => {
 });
 
 test("Choice column: maximum and pair rules", () => {
-  const mk = (config) => ({ id: "c", name: "C", type: "multiSelect", config: { options: ["a", "b", "c"], custom: "none", ...config } });
+  const mk = (config) => ({ id: "c", name: "c", type: "multiSelect", config: { options: ["a", "b", "c"], custom: "none", ...config } });
   assert.equal(validate(mk({ max: 2 }), ["a", "b", "c"]).ok, false);
   assert.deepEqual(validate(mk({ max: 2 }), ["a", "c"]), { ok: true, value: ["a", "c"] });
   const restrict = mk({ pairMode: "restrict", pairs: [["a", "b"]] });
@@ -541,19 +541,19 @@ test("Choice column: maximum and pair rules", () => {
 
 import { columnsToJson, parseColumnsJson } from "../../source/app/js/columns.js";
 test("column description: validated, kept by the columns JSON, trimmed, optional", () => {
-  const col = { id: "c1", name: "Status", type: "text", config: {}, description: "Use **short** words, see [guide](https://example.com)" };
+  const col = { id: "c1", name: "status", type: "text", config: {}, description: "Use **short** words, see [guide](https://example.com)" };
   assert.equal(validateColumn(col), null);
   assert.match(validateColumn({ ...col, description: "x".repeat(501) }), /description/i);
   assert.match(validateColumn({ ...col, description: 5 }), /description/i);
-  const json = columnsToJson([col, { id: "c2", name: "Other", type: "text", config: {} }], []);
+  const json = columnsToJson([col, { id: "c2", name: "other", type: "text", config: {} }], []);
   assert.equal(JSON.parse(json).columns[0].description, col.description);
   assert.equal("description" in JSON.parse(json).columns[1], false);
   const back = parseColumnsJson(json);
   assert.equal(back.ok, true);
   assert.equal(back.columns[0].description, col.description);
   assert.equal("description" in back.columns[1], false);
-  assert.equal(parseColumnsJson(JSON.stringify({ columns: [{ name: "A", type: "text", description: 3 }] })).ok, false);
-  assert.equal("description" in parseColumnsJson(JSON.stringify({ columns: [{ name: "A", type: "text", description: "  " }] })).columns[0], false);
+  assert.equal(parseColumnsJson(JSON.stringify({ columns: [{ name: "a", type: "text", description: 3 }] })).ok, false);
+  assert.equal("description" in parseColumnsJson(JSON.stringify({ columns: [{ name: "a", type: "text", description: "  " }] })).columns[0], false);
 });
 
 import { setRefProvider, itemFromText, choiceLabel, choiceLabels, refId } from "../../source/app/js/choice.js";
@@ -564,7 +564,7 @@ test("Choice: custom text / numbers and @ page references", () => {
     find: (q) => Object.entries(pagesById).filter(([, p]) => p.title.toLowerCase().includes(String(q).toLowerCase())).map(([id, p]) => ({ id, title: p.title })),
     exact: (t) => Object.entries(pagesById).find(([, p]) => p.title.toLowerCase() === String(t).toLowerCase())?.[0] ?? null
   });
-  const mk = (config) => ({ id: "c", name: "C", type: "multiSelect", config: { options: ["a", "b"], custom: "none", ...config } });
+  const mk = (config) => ({ id: "c", name: "c", type: "multiSelect", config: { options: ["a", "b"], custom: "none", ...config } });
   // closed by default
   assert.equal(validate(mk({}), ["a", "zzz"]).ok, false);
   assert.equal(validate(mk({}), ["@11111111-aaaa"]).ok, false);
@@ -608,26 +608,26 @@ test("Choice: custom text / numbers and @ page references", () => {
 });
 
 test("column icon: validated, kept by the columns JSON, optional", () => {
-  const col = { id: "c1", name: "Owner", type: "text", config: {}, icon: "icon:user" };
+  const col = { id: "c1", name: "owner", type: "text", config: {}, icon: "icon:user" };
   assert.equal(validateColumn(col), null);
   assert.equal(validateColumn({ ...col, icon: "\u{1F600}" }), null);
   assert.match(validateColumn({ ...col, icon: "<img onerror=x>" }), /icon/i);
   assert.match(validateColumn({ ...col, icon: 5 }), /icon/i);
-  const json = columnsToJson([col, { id: "c2", name: "B", type: "text", config: {} }], []);
+  const json = columnsToJson([col, { id: "c2", name: "b", type: "text", config: {} }], []);
   assert.equal(JSON.parse(json).columns[0].icon, "icon:user");
   assert.equal("icon" in JSON.parse(json).columns[1], false);
   assert.equal(parseColumnsJson(json).columns[0].icon, "icon:user");
-  assert.equal(parseColumnsJson(JSON.stringify({ columns: [{ name: "A", type: "text", icon: "bad icon" }] })).ok, false);
+  assert.equal(parseColumnsJson(JSON.stringify({ columns: [{ name: "a", type: "text", icon: "bad icon" }] })).ok, false);
 });
 
 test("every dropdown takes a custom value unless the column says none", () => {
-  const sel = { id: "s", name: "S", type: "select", config: { options: ["a", "b"] } };
+  const sel = { id: "s", name: "s", type: "select", config: { options: ["a", "b"] } };
   assert.deepEqual(validate(sel, "a"), { ok: true, value: "a" });
   assert.deepEqual(validate(sel, " mine "), { ok: true, value: "mine" });
   assert.equal(validate(sel, "x".repeat(81)).ok, false);
   assert.equal(validate(sel, 5).ok, false);
   assert.equal(validate(sel, "").value, null);
-  const multi = { id: "m", name: "M", type: "multiSelect", config: { options: ["a"] } };
+  const multi = { id: "m", name: "m", type: "multiSelect", config: { options: ["a"] } };
   assert.deepEqual(validate(multi, ["a", "mine", 3]).value, ["a", "mine", 3]); // unset = any
   assert.equal(validate({ ...multi, config: { options: ["a"], custom: "none" } }, ["mine"]).ok, false);
 });
@@ -645,7 +645,7 @@ test("select option colours and icons: cleaned, formatted or plain, validated", 
   assert.equal(hueAttr({ color: 150 }), "--h:150");
   assert.equal(hueAttr({ color: "grey" }), "--grey:1");
   assert.equal(hueAttr({ icon: "icon:x" }), "");
-  const sel = (config) => ({ id: "s", name: "S", type: "select", config: { options: ["Open"], ...config } });
+  const sel = (config) => ({ id: "s", name: "s", type: "select", config: { options: ["Open"], ...config } });
   assert.equal(validateColumn(sel({ styles: { Open: { color: 150 } }, render: "formatted" })), null);
   assert.match(validateColumn(sel({ render: "fancy" })) ?? "", /Render/);
   assert.match(validateColumn(sel({ styles: { Open: { color: 77 } } })) ?? "", /colour/);

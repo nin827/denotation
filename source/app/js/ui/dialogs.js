@@ -54,3 +54,10 @@ export function toast(message, kind = "info", { action = null, sticky = !!action
   if (!sticky) setTimeout(() => el.remove(), kind === "error" ? 8e3 : 3500);
   return el;
 }
+
+/** Error toast: a plain lead-in, the raw message, then a next step. Adds the full stops it needs. */
+export function errorToast(lead, error, next = "Try again.") {
+  const raw = String(error?.message ?? error ?? "").trim();
+  const stop = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
+  return toast([lead, raw && stop(raw), next].filter(Boolean).join(" "), "error");
+}

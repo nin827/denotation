@@ -56,14 +56,14 @@ export const computedCell = (col, value, rowId) => col.type === "backlink" ? bac
 /** Plain text of a cell as the table shows it (for marquee, obfuscate and card properties). */
 export function cellText(col, v) {
   if (v == null) return "";
-  if (col.type === "formula") return formulaShown(col.config?.expr, v);
+  if (col.type === "formula") return Array.isArray(v) ? v.map((x) => formulaShown(col.config?.expr, x)).join(", ") : formulaShown(col.config?.expr, v);
   if (col.type === "checkbox") return v ? "Yes" : "";
   if (col.type === "multiSelect") return Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
   if (col.type === "relation" || col.type === "backlink") return relationTitles(col, v).join(", ");
   if (col.type === "rollup") return rollupShown(col, v);
   if (isComposite(col) || col.type === "structured") return summarize(col, v);
   if (col.type === "number" && typeof v === "number" && hasNumberLook(col)) return numberText(col, v);
-  return toText(col, v);
+  return Array.isArray(v) ? v.map((x) => (x == null ? "" : String(x))).join(", ") : toText(col, v); // a list in a single-value column (e.g. after a type change) reads "a, b"
 }
 /** Issues of a Custom (JSON) value against its column type ([] for other columns or empty values). */
 export const jsonIssues = (col, v) => col.type === "json" ? jsonView(col).issues(v) : [];

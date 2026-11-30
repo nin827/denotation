@@ -510,7 +510,7 @@ export class Layout {
   dataTable({ columns, rows, align = [], x = this.left, w = this.right - x, size = 9 }) {
     let s = size;
     while (s > 6 && Layout.tableWants(columns, rows, s).min > w) s -= 0.5;
-    if (s < size) this.notes.add(`Small print: a wide table was set at ${s} pt to fit the page`);
+    if (s < size) this.notes.add(`Small print: a wide table was set at ${s} pt to fit the page.`);
     this.table({
       x,
       w,
@@ -552,7 +552,7 @@ export class Layout {
     const caption = String(b.caption ?? "").trim();
     if (!im) {
       const kind = /^data:image\/([a-z+]+)/i.exec(String(b.src ?? ""))?.[1]?.toUpperCase() ?? (b.src ? "linked" : "empty");
-      this.notes.add("Some images are shown as placeholders (only embedded JPEG and plain PNG images without transparency are drawn)");
+      this.notes.add("Some images are shown as placeholders (only embedded JPEG and plain PNG images without transparency are drawn).");
       this.placeholder(`Image (${kind === "SVG+XML" ? "SVG" : kind})${caption ? `: ${caption}` : ""}`, x, w);
       return;
     }
@@ -590,7 +590,7 @@ export class Layout {
       try {
         this.block(b, ctx, depth, indent, nums, list);
       } catch (e) {
-        this.notes.add("A block could not be laid out and was skipped");
+        this.notes.add("A block could not be laid out and was skipped.");
       }
     }
   }
@@ -792,7 +792,7 @@ export class Layout {
       case "pivot": {
         const name = { chart: "Chart", plot: "Plot", flow: "Flow diagram", graph: "Graph", pivot: "Pivot table" }[b.type];
         const desc = [b.title, b.t, b.caption, b.name].find((v) => typeof v === "string" && v.trim());
-        this.notes.add("Charts, plots, flow diagrams, graphs and pivot tables are shown as labelled placeholders");
+        this.notes.add("Charts, plots, flow diagrams, graphs and pivot tables are shown as labelled placeholders.");
         this.placeholder(`${name}${desc ? `: ${desc.trim().slice(0, 200)}` : ""} (not drawn in this export)`, x, w);
         this.gap(6);
         break;
@@ -819,7 +819,7 @@ export class Layout {
         p.ops.push({ t: "text", x: this.left, y: this.H - Math.max(this.marginTopPt / 2 + 3, 14), font: "regular", size, color: this.c.muted, text: t });
       }
     });
-    if (this.replaced) this.notes.add(`${this.replaced} character${this.replaced === 1 ? "" : "s"} outside the PDF standard fonts (WinAnsi) shown as "?"`);
+    if (this.replaced) this.notes.add(`${this.replaced} character${this.replaced === 1 ? "" : "s"} this PDF can't show ${this.replaced === 1 ? "was" : "were"} replaced with “?”.`);
     return {
       doc: { pages: this.pages.map((p) => ({ width: p.width, height: p.height, ops: [...p.bg, ...p.ops], links: p.links })), images: this.images, title: this.o.fileTitle },
       notes: [...this.notes]

@@ -176,9 +176,9 @@ export function mathBody(b, inst, a) {
     b.text.trim() ? { label: "Copy LaTeX", icon: ico("copy"), viewOnly: true, onSelect: async () => {
       try {
         await navigator.clipboard.writeText(b.text);
-        toast("LaTeX copied");
+        toast("LaTeX copied.");
       } catch {
-        toast("Copy is not available here", "error");
+        toast("Could not copy. Select the LaTeX and copy it yourself.", "error");
       }
     } } : null
   ].filter(Boolean));

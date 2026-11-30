@@ -74,7 +74,7 @@ test("#self: tokenizer keeps working and #self is rejected outside rollups", () 
   applyFormulas(plain, rows);
   assert.equal(rows[0].values.f, "Untitled"); // a formula column: #self is the row
   assert.equal(previewFormula("#self * 2", plain, rows, 0, { self: 4 }).value, 8);
-  assert.equal(validateColumn({ name: "F", type: "formula", config: { expr: "#self.id" } }), null);
+  assert.equal(validateColumn({ name: "f", type: "formula", config: { expr: "#self.id" } }), null);
 });
 
 // ---------- rollups ----------
@@ -127,7 +127,7 @@ test("rename: [Name] refs inside rollup formulas are rewritten, strings are not"
 });
 
 test("validation: function or formula required, formula checked", () => {
-  const col = (config) => ({ name: "R", type: "rollup", config: { relation: "rel", target: "t-n", ...config } });
+  const col = (config) => ({ name: "r", type: "rollup", config: { relation: "rel", target: "t-n", ...config } });
   assert.equal(validateColumn(col({ fn: "sum" })), null);
   assert.equal(validateColumn(col({ expr: "SUM(#self)" })), null);
   assert.equal(validateColumn(col({ fn: null, expr: "SUM(#self)" })), null);
@@ -208,7 +208,7 @@ test("#self.title / #self.id: a real column of that name wins; bare #self stays 
 test("#self.Col in rollup formulas is an error with a clear message; plain #self is unchanged", () => {
   assert.match(check("#self.Qty * 2", { allowSelf: true }).error, /use \[Column\]/);
   assert.equal(run([ro({ expr: "#self.Qty" })]).ro, "#ERROR!");
-  assert.match(validateColumn({ name: "R", type: "rollup", config: { relation: "rel", target: "t-n", expr: "#self.Qty" } }), /^Formula: .*use \[Column\]/);
+  assert.match(validateColumn({ name: "r", type: "rollup", config: { relation: "rel", target: "t-n", expr: "#self.Qty" } }), /^Formula: .*use \[Column\]/);
   assert.equal(run([ro({ fn: "sum", expr: "#self * [Qty]" })]).ro, 24000);
 });
 test("rename rewrites #self.Old and #self.[Old]; strings and other columns stay", () => {

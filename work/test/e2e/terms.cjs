@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8095;
 if (PORT === 8080) throw new Error("port 8080 is the owner's data");
 const SHOTS = process.argv[2] || "";
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const URL = `http://127.0.0.1:${PORT}/source/app/index.html`;
 const errs = [];
 let livePage = null;
@@ -22,6 +22,7 @@ async function openTerms(page) {
   // the repository's actions live in the workspace menu: ⋯ › Repository › Terms…
   await page.evaluate(() => document.querySelector(".act-more").click());
   await page.locator(".menu-item", { hasText: /^Repository/ }).click();
+  await page.locator(".menu-item", { hasText: "Other:" }).click();
   const terms = page.locator(".menu-item", { hasText: "Terms" });
   if (await terms.count()) await terms.first().click();
   else {
@@ -167,10 +168,10 @@ async function patchOwned(context) {
   await openTerms(page);
   await page.locator('.tm-row[data-term="Branch"] .tm-more').click();
   await page.locator(".menu-item", { hasText: "Delete" }).click();
-  await page.waitForSelector(".modal-actions button:has-text(\"Keep branches\")");
-  check(/Keep branches/.test(await page.locator(".modal").last().innerText()), "delete asks about branches");
+  await page.waitForSelector(".modal-actions button:has-text(\"Keep Branches\")");
+  check(/Keep Branches/.test(await page.locator(".modal").last().innerText()), "delete asks about branches");
   await shot(page, "delete-branches");
-  await page.locator(".modal-actions button", { hasText: "Keep branches" }).click();
+  await page.locator(".modal-actions button", { hasText: "Keep Branches" }).click();
   await page.waitForTimeout(300);
   check(await page.locator(".tm-row.is-branch").count() === 0, "branches became plain terms");
   check(await page.locator(".tm-row", { hasText: "Lengthy Branch" }).count() === 1, "kept branch still listed");
@@ -235,6 +236,7 @@ async function patchOwned(context) {
   check(!overflow, "no horizontal scroll on phone");
   await mp.evaluate(() => document.querySelector(".act-more").click());
   await mp.locator(".menu-item", { hasText: /^Repository/ }).click();
+  await mp.locator(".menu-item", { hasText: "Other:" }).click();
   await mp.locator(".menu-item", { hasText: /Constants/ }).first().click();
   await mp.locator(".rs-tab", { hasText: "Term" }).click();
   await mp.waitForSelector(".tm");

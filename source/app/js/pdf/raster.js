@@ -99,7 +99,7 @@ function drawPage(g, page, k, bitmaps = new Map()) {
 
 /** One image Blob per page of a layout document. Rejects where no canvas exists. */
 export async function renderPages(doc, opts = {}) {
-  if (!rasterAvailable()) throw new Error("Image export is not available here (no canvas).");
+  if (!rasterAvailable()) throw new Error("Image export isn't available in this browser.");
   const k = (96 / 72) * scaleOf(opts.scale);
   const jpeg = opts.jpeg === true;
   const type = jpeg ? "image/jpeg" : "image/png";

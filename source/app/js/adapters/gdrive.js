@@ -156,7 +156,7 @@ export function takePendingGdrivePick() {
   return p;
 }
 onRedirectPurpose("pick-gdrive", async (rec, purpose, { handles, fetch: fetchFn }) => {
-  if (!validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:google:")) throw new Error("The sign-in request was damaged.");
+  if (!validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:google:")) throw new Error("The sign-in request was damaged. Try signing in again.");
   rec.account = await aboutAccount(rec.accessToken, fetchFn);
   await tokenStore(handles).put(purpose.tokenKey, rec);
   const locId = LOC_ID_RE.test(purpose.locId ?? "") ? purpose.locId : null;
@@ -167,7 +167,7 @@ onRedirectPurpose("pick-gdrive", async (rec, purpose, { handles, fetch: fetchFn 
 // A full-page sign-in (popup blocked) finishes at the next boot, before the storage code starts.
 onRedirectPurpose("add-gdrive", async (rec, purpose, { handles, fetch: fetchFn }) => {
   const folder = cleanFolderName(purpose.folder);
-  if (!folder || !validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:google:")) throw new Error("The sign-in request was damaged.");
+  if (!folder || !validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:google:")) throw new Error("The sign-in request was damaged. Try signing in again.");
   rec.account = await aboutAccount(rec.accessToken, fetchFn);
   const handle = { cloud: "gdrive", v: 1, tokenKey: purpose.tokenKey, folder, space: gdriveSpace(purpose.space), account: rec.account };
   await registerLocationFromRedirect({ handles, descriptor: handle, rec, tokenKey: purpose.tokenKey, role: purpose.role, name: gdriveName(handle), type: "gdrive" });
@@ -175,7 +175,7 @@ onRedirectPurpose("add-gdrive", async (rec, purpose, { handles, fetch: fetchFn }
 });
 
 onRedirectPurpose("reauth-gdrive", async (rec, purpose, { handles, fetch: fetchFn }) => {
-  if (!validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:google:")) throw new Error("The sign-in request was damaged.");
+  if (!validTokenKey(purpose.tokenKey) || !purpose.tokenKey.startsWith("tok:google:")) throw new Error("The sign-in request was damaged. Try signing in again.");
   const store = tokenStore(handles);
   const old = await store.get(purpose.tokenKey);
   const acct = await aboutAccount(rec.accessToken, fetchFn);

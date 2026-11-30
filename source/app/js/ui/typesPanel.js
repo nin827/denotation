@@ -111,7 +111,7 @@ export function createTypesPanel({ getTypes, getColumns = () => [], save }) {
       await refreshColumns();
       return true;
     } catch (e) {
-      toast(e?.message || "Could not save the types.", "error");
+      toast(e?.message || "Could not save the types. Check them and try again.", "error");
       return false;
     } finally {
       busy = false;
@@ -207,15 +207,15 @@ export function createTypesPanel({ getTypes, getColumns = () => [], save }) {
           return;
         }
         const ok = await persist({ types: r.types, oldTypes: types, columns: [], purge: purgeOf(t.id, r), renames: r.renames, typeId: t.id });
-        if (ok) toast(ids.length ? `Saved ${t.name}; ${ids.length} removed entr${ids.length === 1 ? "y" : "ies"} dropped from the values.` : `Saved ${t.name}`, "success");
+        if (ok) toast(ids.length ? `Saved ${t.name}. Removed ${ids.length} entr${ids.length === 1 ? "y" : "ies"} from the values.` : `Saved ${t.name}.`, "success");
         return;
       }
-    } }, ico("check"), " Save type");
+    } }, ico("check"), " Save Type");
     const resetBtn = h("button", { type: "button", onClick: () => {
       area.value = typeText(types, t.id);
       note.textContent = "";
     } }, "Revert");
-    const delBtn = h("button", { type: "button", class: "danger", disabled: !columnsOk, title: columnsOk ? "" : "Waiting for the columns to load", onClick: async () => {
+    const delBtn = h("button", { type: "button", class: "danger", disabled: !columnsOk, title: columnsOk ? "" : "Columns are still loading", onClick: async () => {
       if (!(await refreshColumns())) {
         toast(NEED_COLUMNS, "error");
         draw();
@@ -227,7 +227,7 @@ export function createTypesPanel({ getTypes, getColumns = () => [], save }) {
         copies || usage.types.length
           ? `“${t.name}” is used by ${[copies ? `${copies} column${copies === 1 ? "" : "s"}` : "", usage.types.length ? `${usage.types.length} other type${usage.types.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ")}. They keep working: each gets its own copy of the type and no value changes.`
           : `Delete the type “${t.name}”?`,
-        { title: "Delete type", confirmLabel: copies || usage.types.length ? "Copy into them and delete" : "Delete" }
+        { title: "Delete type", confirmLabel: copies || usage.types.length ? "Copy Into Them and Delete" : "Delete" }
       );
       if (!ok) return;
       const r = removeType(types, t.id, columns.map((c) => c.column));
@@ -245,7 +245,7 @@ export function createTypesPanel({ getTypes, getColumns = () => [], save }) {
     body.append(
       h("label", { class: "ip-field rs-field" }, h("span", {}, "Name"), name, nameNote),
       h("div", { class: "ip-field rs-field" }, h("span", {}, "Type text"), codeArea(area, { language: "type" })),
-      h("p", { class: "hint" }, "Words: String, bool, int(0..10), float, (\"a\", \"b\"), Array[…], Dictionary{key: type}, any, join alternatives with |. Another type: @Name. Renaming a key asks before any value is dropped."),
+      h("p", { class: "hint" }, "Write a type as text, for example String or Array[int]. Reference another type with @Name."),
       note,
       using,
       h("div", { class: "ty-actions", style: "display:flex;flex-wrap:wrap;gap:var(--sp-8,8px)" }, saveBtn, resetBtn, delBtn)
@@ -254,8 +254,8 @@ export function createTypesPanel({ getTypes, getColumns = () => [], save }) {
 
   function draw() {
     root.replaceChildren(
-      h("p", { class: "hint" }, "Types are shared by every Custom (JSON) column of this repository. Edit one here and all linked columns follow; values keep working through renames because they are stored by internal ids."),
-      h("div", { class: "ty-add", style: "display:flex;gap:var(--sp-8,8px);align-items:center;margin-bottom:var(--sp-8,8px)" }, addName, h("button", { type: "button", class: "primary", onClick: doAdd }, ico("plus"), " Add type")),
+      h("p", { class: "hint" }, "Every Custom (JSON) column in this repository can use these types. Editing a type updates all columns that use it."),
+      h("div", { class: "ty-add", style: "display:flex;gap:var(--sp-8,8px);align-items:center;margin-bottom:var(--sp-8,8px)" }, addName, h("button", { type: "button", class: "primary", onClick: doAdd }, ico("plus"), " Add Type")),
       addNote,
       ...(types.length ? types.map(typeCard) : [h("div", { class: "ip-empty" }, "No types yet.")])
     );

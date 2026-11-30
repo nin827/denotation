@@ -76,7 +76,7 @@ export function openSizeDialog({ title, fields, constants = [], range = SIZE_RAN
   const body = h(
     "div",
     { class: "size-dialog" },
-    h("p", { class: "hint" }, hint ?? "Use px, em or rem. A bare number means px. Leave empty for automatic."),
+    h("p", { class: "hint" }, hint ?? "Use px, em or rem. A plain number means px. Leave empty for automatic."),
     ...inputs.map(({ f, input, names }) => h("label", { class: "size-field" }, f.label, input, names)),
     extra
   );

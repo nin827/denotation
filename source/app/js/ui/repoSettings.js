@@ -78,7 +78,7 @@ export function openRepoSettings(env, repo, tab = "constants") {
       constantsChanged();
       termsChanged();
       if ("constants" in patch) refreshInBackground(env, repoId);
-    }).catch((e) => toast(e?.message || "Could not save.", "error"));
+    }).catch((e) => toast(e?.message || "Could not save. Check the values and try again.", "error"));
     return chain;
   };
 
@@ -177,14 +177,14 @@ export function openRepoSettings(env, repo, tab = "constants") {
       h("p", { class: "hint rs-help" }, "Name a value once, use it anywhere in this repository. Type ", h("code", {}, "@name"), " in text for a chip, or use it in formulas as ", h("code", {}, 'const("name")'), " or the bare name."),
       ...rows.length ? rows.map(constRow) : [h("div", { class: "ip-empty" }, "No constants yet.")],
       h("div", { class: "ip-btns" }, h("button", { type: "button", class: "rs-add", onClick: () => {
-        if (rows.length >= MAX_CONSTANTS) return toast("That is the most constants a repository can hold.", "error");
+        if (rows.length >= MAX_CONSTANTS) return toast(`A repository can hold up to ${MAX_CONSTANTS} constants. Delete one first.`, "error");
         let n = rows.length + 1;
         while (rows.some((o) => o.name.toLowerCase() === `constant${n}`)) n++;
         rows.push({ id: newId(), name: `constant${n}`, type: "text", value: "", format: {} });
         drawConstants();
         saveConstants();
         constPanel.querySelectorAll(".rs-item")[rows.length - 1]?.querySelector("input")?.select();
-      } }, ico("plus"), " Add constant"))
+      } }, ico("plus"), " Add Constant"))
     );
   }
 
@@ -236,14 +236,14 @@ export function openRepoSettings(env, repo, tab = "constants") {
       h("p", { class: "hint rs-help" }, "Tags for ", h("code", {}, "/Status tag"), ". Click a tag in text to switch it to another status."),
       ...sts.length ? sts.map(statusRow) : [h("div", { class: "ip-empty" }, "No statuses yet.")],
       h("div", { class: "ip-btns" }, h("button", { type: "button", class: "rs-add-status", onClick: () => {
-        if (sts.length >= MAX_STATUSES) return toast("That is the most statuses a repository can hold.", "error");
+        if (sts.length >= MAX_STATUSES) return toast(`A repository can hold up to ${MAX_STATUSES} statuses. Delete one first.`, "error");
         const st = newStatus("New status", HUES[sts.length % HUES.length][0]);
         if (!st) return;
         sts.push(st);
         drawStatuses();
         saveStatuses();
         stPanel.querySelectorAll(".rs-item")[sts.length - 1]?.querySelector("input")?.select();
-      } }, ico("plus"), " Add status"))
+      } }, ico("plus"), " Add Status"))
     );
   }
 

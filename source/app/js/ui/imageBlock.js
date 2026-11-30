@@ -2,7 +2,7 @@
 import { IMAGE_ALIGNS } from "../blocks/model.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
-import { toast } from "./dialogs.js";
+import { toast, errorToast } from "./dialogs.js";
 import { shrink, safeSrc, keepOriginal } from "./imageUtil.js";
 import { resolveSize, normSize, SIZE_RANGES } from "../sizes.js";
 import { constantsFor, onConstantsChange, openSizeDialog, dragHandle } from "./sizing.js";
@@ -23,7 +23,7 @@ async function downloadOriginal(ref) {
     if (!bytes) throw new Error("The original isn't available here (it is in the storage location, which is not connected).");
     await saveBinaryFile(meta.name, bytes, meta.type);
   } catch (e) {
-    toast(e.message, "error");
+    errorToast("Could not save the original image.", e, "Try again.");
   }
 }
 export const alignOf = (b) => IMAGE_ALIGNS.includes(b.align) ? b.align : "left";
@@ -81,12 +81,12 @@ export function imageBody(b, inst, a) {
         if (ref) b.file = ref;
         else {
           delete b.file;
-          toast("The original file could not be kept in this browser; the page keeps the shrunk picture.", "info");
+          toast("The original file could not be saved here, so the page keeps the smaller picture.", "info");
         }
         a.save();
         a.redraw();
       } catch (err) {
-        toast(err.message, "error");
+        errorToast("Could not add the image.", err, "Try another file.");
       }
     }
   });
@@ -145,7 +145,7 @@ export function imageBody(b, inst, a) {
     } });
     const setUrl = () => {
       const v = url.value.trim();
-      if (!safeSrc(v)) return toast("Enter an http(s) image URL.", "error");
+      if (!safeSrc(v)) return toast("That is not a valid image URL. Enter an address that starts with http:// or https://.", "error");
       b.src = v;
       delete b.file;
       a.save();
@@ -154,11 +154,11 @@ export function imageBody(b, inst, a) {
     box.append(h(
       "div",
       { class: "img-empty" },
-      h("button", { onClick: () => picker.click() }, "Upload image"),
+      h("button", { onClick: () => picker.click() }, "Upload Image"),
       h("span", { class: "hint" }, "or"),
       url,
-      h("button", { onClick: setUrl }, "Embed link"),
-      h("div", { class: "hint" }, "Uploads are shrunk to fit. In Claude artifacts only uploaded images display; pictures from other websites are blocked.")
+      h("button", { onClick: setUrl }, "Embed Link"),
+      h("div", { class: "hint" }, "Uploads are shrunk to fit.")
     ));
   } else box.append(h("div", { class: "img-fail" }, "Empty image"));
   const caption = h("input", {

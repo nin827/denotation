@@ -126,7 +126,8 @@ test("mass set: only where empty vs overwrite", () => {
   const st = (id) => r.items.find((i) => i.page.id === id);
   assert.equal(st("a").status, "has");
   assert.equal(st("b").next.props[0].value, "Done");
-  assert.equal(st("c").next.props[0].name, "Status");
+  assert.equal(st("c").next.props[0].name, "status", "a typed name becomes an identifier");
+  assert.equal(st("c").next.props[0].label, "Status", "the typed text is the label");
   assert.equal(st("c").next.props[0].value, "Done");
   assert.deepEqual(st("c").next.props[0].options, ["Todo", "Done"]);
   assert.equal(r.changes, 3);

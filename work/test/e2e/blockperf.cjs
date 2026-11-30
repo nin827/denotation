@@ -12,7 +12,7 @@ const PORT = Number(process.env.PORT) || 8099;
 const RUNS = Number(process.env.RUNS) || 5;
 const N = 600;
 const pub = path.resolve(__dirname, "../../../source/app");
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", pub], { stdio: "ignore" });
+const server = require("./serve.cjs")(pub, PORT);
 
 const blk = (i) => {
   const id = `b${String(i).padStart(4, "0")}`;

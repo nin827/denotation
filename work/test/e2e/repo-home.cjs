@@ -5,7 +5,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8093;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` }) : null;
 (async () => {
   await new Promise((r) => setTimeout(r, 700));
@@ -41,7 +41,7 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     await page.goto(`${base}#page-${repoId}`);
     await page.reload();
     await page.waitForSelector(".repo-contents .repo-card");
-    ok(await page.locator(".repo-contents .repo-actions .act-new-page").count() === 1, "no New page button in Contents");
+    ok(await page.locator(".repo-contents .repo-actions .act-new-page").count() === 1, "no New Page button in Contents");
     ok(await page.locator(".page-head .fav").count() === 0, "favourite star shown on a repository");
     const name0 = (await stored(repoId)).name;
     ok(name0 === "my_repository", `migrated name: ${name0}`);

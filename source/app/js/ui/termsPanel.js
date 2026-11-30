@@ -31,12 +31,12 @@ function askBranches(term, count, kids) {
       title: "Delete term",
       content: h("div", {},
         h("p", {}, `Delete the term “${term.text}”? It has ${kids.length} branch${kids.length === 1 ? "" : "es"} (${names}).`),
-        h("p", { class: "hint" }, count === 0 ? "No chips on pages use them." : `${count} chip${count === 1 ? "" : "s"} on pages use it and its branches and will show “Not found” once deleted.`),
+        h("p", { class: "hint" }, count === 0 ? "No chips on pages use them." : `${count} chip${count === 1 ? "" : "s"} use${count === 1 ? "s" : ""} it and its branches. They show “Not found” once deleted.`),
         h("p", { class: "hint" }, "Keep the branches as plain terms, or delete them as well?")),
       actions: [
         { label: "Cancel" },
-        { label: "Keep branches", run: () => resolve("keep") },
-        { label: "Delete branches too", class: "danger", run: () => resolve("delete") }
+        { label: "Keep Branches", run: () => resolve("keep") },
+        { label: "Delete Branches Too", class: "danger", run: () => resolve("delete") }
       ],
       onClose: () => resolve(null)
     });
@@ -96,7 +96,7 @@ export function createTermsPanel({ current, persist, countLists }) {
       if (!v) return onChange(null);
       const ok = cleanIcon(v);
       if (!ok || ok.startsWith("icon:")) {
-        toast("Use an emoji or pick a Lucide icon.", "error");
+        toast("Use an emoji or choose an icon.", "error");
         emoji.value = "";
         return;
       }
@@ -115,7 +115,7 @@ export function createTermsPanel({ current, persist, countLists }) {
         t.members = [];
         save();
         draw();
-      } }, ico("layers"), " Make this a group"), h("p", { class: "hint" }, "A group holds other terms and groups as members."));
+      } }, ico("layers"), " Make This a Group"), h("p", { class: "hint" }, "A group holds other terms and groups as members."));
       return box;
     }
     const mem = memberTerms(terms, t.id);
@@ -144,7 +144,7 @@ export function createTermsPanel({ current, persist, countLists }) {
             focusPick = true;
             save();
             draw();
-          } }, termChipNode(resOf(x) ?? { text: x.text }, { tag: "span" }), x.domain ? h("span", { class: "tm-domain", title: "Domain" }, x.domain) : null, ok ? null : h("span", { class: "hint" }, "would loop"));
+          } }, termChipNode(resOf(x) ?? { text: x.text }, { tag: "span" }), x.domain ? h("span", { class: "tm-domain", title: "Domain" }, x.domain) : null, ok ? null : h("span", { class: "hint" }, "Would create a loop"));
       }));
     };
     input.addEventListener("input", drawResults);
@@ -191,7 +191,7 @@ export function createTermsPanel({ current, persist, countLists }) {
       draw();
     });
     const dlDom = fid("tmd");
-    const domIn = h("input", { type: "text", maxlength: MAX_TERM_DOMAIN, value: t.domain ?? "", list: dlDom, autocomplete: "off", placeholder: "Optional, e.g. stat", style: "font-size:16px", "aria-label": "Domain" });
+    const domIn = h("input", { type: "text", maxlength: MAX_TERM_DOMAIN, value: t.domain ?? "", list: dlDom, autocomplete: "off", placeholder: "Optional, for example stat", style: "font-size:16px", "aria-label": "Domain" });
     domIn.addEventListener("change", () => {
       const raw = domIn.value.trim();
       const v = cleanDomain(raw);
@@ -203,7 +203,7 @@ export function createTermsPanel({ current, persist, countLists }) {
       save();
       draw();
     });
-    const abbrIn = h("input", { type: "text", maxlength: MAX_TERM_ABBR, value: t.abbr ?? "", autocomplete: "off", placeholder: "Optional, e.g. STN", style: "font-size:16px", "aria-label": "Abbreviation" });
+    const abbrIn = h("input", { type: "text", maxlength: MAX_TERM_ABBR, value: t.abbr ?? "", autocomplete: "off", placeholder: "Optional, for example STN", style: "font-size:16px", "aria-label": "Abbreviation" });
     abbrIn.addEventListener("input", () => {
       const v = abbrIn.value.replace(/\s+/g, " ").trim();
       if (v) t.abbr = v;
@@ -409,7 +409,7 @@ export function createTermsPanel({ current, persist, countLists }) {
     toast("Term deleted.");
   }
   function add(parentId = null) {
-    if (terms.length >= MAX_TERMS) return toast("That is the most terms a repository can hold.", "error");
+    if (terms.length >= MAX_TERMS) return toast(`A repository can hold up to ${MAX_TERMS} terms. Delete one first.`, "error");
     let name = parentId ? "New branch" : "New term";
     let n = 1;
     while (terms.some((x) => x.text.toLowerCase() === name.toLowerCase())) name = `${parentId ? "New branch" : "New term"} ${++n}`;
@@ -541,7 +541,7 @@ export function createTermsPanel({ current, persist, countLists }) {
     }
     panel.replaceChildren(...[
       h("p", { class: "hint rs-help" }, "Name a word once, use it anywhere in this repository. Type ", h("code", {}, "@name"), " or ", h("code", {}, "/Term"), " in text for a bold chip. Edit it here and every chip updates."),
-      h("div", { class: "tm-bar" }, search, kindSel, h("label", { class: "tm-showas" }, h("span", { class: "hint" }, "Show terms as "), showSel), h("button", { type: "button", class: "rs-add-term", onClick: () => add() }, ico("plus"), " Add term")),
+      h("div", { class: "tm-bar" }, search, kindSel, h("label", { class: "tm-showas" }, h("span", { class: "hint" }, "Show terms as "), showSel), h("button", { type: "button", class: "rs-add-term", onClick: () => add() }, ico("plus"), " Add Term")),
       defaults(names),
       h("div", { class: "tm-list", role: "list", "aria-label": "Terms" }, ...body.length ? body : [h("div", { class: "ip-empty" }, terms.length ? "No terms match." : "No terms yet.")])
     ].filter(Boolean));

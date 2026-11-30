@@ -10,8 +10,10 @@ import { diffOptions, optionEdit, isOptionEdit, remapOptionValue, takeColumnEdit
 import { choiceSlots, remapStructuredChoices } from "./structured.js";
 import { cleanRules } from "./autoCallouts.js";
 import * as grp from "./groups.js";
-import { massProp } from "./massProps.js";
-import { followTextRenames, followOwnFormulas, followGraphRules, graphUsage } from "./renameFollow.js";
+import { massProp, massModify } from "./massProps.js";
+import { findInPages, replaceInPages } from "./findReplace.js";
+import { propNamesPending, migratePropNames, followPropRenames } from "./propNames.js";
+import { followTextRenames, followOwnFormulas, followGraphRules, graphUsage, followNameRenames } from "./renameFollow.js";
 import { formulaShown } from "./formula.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
 import { termsOf, definitionText, termLabel, termDisplayOf } from "./terms.js";
@@ -21,7 +23,8 @@ import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
 import { columnNamesPending, migrateColumnNames, columnsFromHeaders, followColumnRenames } from "./columnNames.js";
 import { needsTreeMigration, migrateColumnToTree, jsonView, reidentifyValues, inlineColumnTypes, remapTypeIds } from "./typeLibrary.js";
 import { repoNamesPending, migrateRepoNames, newRepoName, repoNameProblem, repoLabelProblem } from "./repoNames.js";
-import { dbNamesPending, planDbNames, newDbName, dbNameProblem, primaryKeyProblem, cleanPrimaryKey } from "./dbNames.js";
+import { dbNamesPending, planDbNames, renamedDb, newDbName, dbNameProblem, primaryKeyProblem, cleanPrimaryKey, syncKey, withPrimaryKey, keySyncPending } from "./dbNames.js";
+import { lowerAscii } from "./columnNames.js";
 import { renameDatabaseRefs, renameDbColumnRefs } from "./formula.js";
 
 // id -> page index per pages array, so isTrashed / ancestors over a whole list stay O(n) instead of rebuilding the map per call.
@@ -77,6 +80,43 @@ export function pageAliasProblem(alias, pages = [], selfId = null) {
   }
   return null;
 }
+const ALIAS_MAX = 32;
+/** Pages that hold `page.alias` (plain pages and linked views; repositories and databases use `name`). */
+const aliasHolder = (p) => !!p && typeof p.alias === "string" && !!p.alias && p.type !== "repo" && !(p.type === "database" && !p.sourceId);
+/**
+ * Page aliases are lowercase (ticket 034): Map(pageId -> new alias) for every alias with capital letters or that repeats
+ * another (ignoring case). Like column names (columnNames.planNames): aliases already lowercase are kept first (live pages
+ * before trashed ones, then oldest first); the others are lowercased in the same order, with _2, _3 ... (within 32
+ * characters) when that alias, or a repository or database name, is taken. Deterministic and idempotent.
+ */
+export function planPageAliases(pages) {
+  const out = new Map();
+  if (!Array.isArray(pages)) return out;
+  const list = pages.filter(aliasHolder).sort((a, b) => ((a.trashedAt ? 1 : 0) - (b.trashedAt ? 1 : 0)) || ((a.createdAt ?? 0) - (b.createdAt ?? 0)) || String(a.id).localeCompare(String(b.id)));
+  const taken = new Set();
+  const rest = [];
+  for (const p of list) {
+    const k = p.alias.toLowerCase();
+    if (p.alias === lowerAscii(p.alias) && !taken.has(k)) taken.add(k);
+    else rest.push(p);
+  }
+  if (!rest.length) return out;
+  const names = new Set(pages.filter((p) => p && (p.type === "repo" || (p.type === "database" && !p.sourceId)) && typeof p.name === "string").map((p) => p.name.toLowerCase()));
+  const used = (s) => taken.has(s.toLowerCase()) || names.has(s.toLowerCase());
+  for (const p of rest) {
+    const base = lowerAscii(p.alias);
+    let next = base;
+    for (let n = 2; used(next); n++) {
+      const tail = `_${n}`;
+      next = `${base.slice(0, ALIAS_MAX - tail.length)}${tail}`;
+    }
+    taken.add(next.toLowerCase());
+    if (next !== p.alias) out.set(p.id, next);
+  }
+  return out;
+}
+/** Does any page alias need planPageAliases? */
+export const pageAliasesPending = (pages) => planPageAliases(pages).size > 0;
 export function columnEditFor(prev, next) {
   const given = takeColumnEdit(next);
   if (given !== undefined) return given;
@@ -182,22 +222,37 @@ export function createWorkspace(store) {
    * at once with their updatedAt unchanged (a converted copy must never beat another device's newer edit in last-write-wins
    * merging; the conversion is the same everywhere). The
    * conversion is deterministic and idempotent: devices that convert the same page get the same result.
+   * Names are lowercase only: column, database and repository names with capital letters are lowercased here too (deduped
+   * with _2, _3 ...; the old name becomes the label / title when there is none), with the references that follow them.
+   *
+   * Extending: add the pending check to `namesPending` and a step to `migrateNames`; a step changes pages only through
+   * `edit(id)` (or by putting its own copy into `changed`) and adds to `last` the pages whose own names it renames.
    */
+  const namesPending = [columnNamesPending, dbNamesPending, repoNamesPending, propNamesPending, keySyncPending, pageAliasesPending];
   let migrating = null;
   const migrateNames = async () => {
     const list = await store.list("pages");
-    // column names (referring pages first, renamed databases last), then repository names (repo.name, see repoNames.js)
-    const { changed: cols, renames } = migrateColumnNames(list);
-    const changed = [...cols, ...migrateRepoNames(list)];
-    // database names (dbNames.js, used by #column.<db>.<col> / #row.<db>.<row>): set on the page copy that already changed, else on a copy of the stored page
-    for (const [id, name] of planDbNames(list)) {
-      let t = changed.find((c) => c.id === id);
-      if (!t) changed.push((t = structuredClone(list.find((p) => p.id === id))));
-      t.name = name;
-    }
-    // graph style rules naming a column by its old (spaced) name follow the conversion (ticket 031): one map per repository (a name
-    // that two databases convert differently is left alone), and a rule is kept while another property of the repository still uses the old name
     const have = new Map(list.map((p) => [p.id, p]));
+    const changed = new Map(); // id -> the copy to save
+    const last = new Set(); // pages whose own names change: saved after the pages that refer to them
+    const edit = (id) => changed.get(id) ?? changed.set(id, structuredClone(have.get(id))).get(id);
+    // 1. column names, with the formulas (own [x], LOOKUP strings), row templates and rules that name them
+    const { changed: cols, renames } = migrateColumnNames(list);
+    for (const p of cols) changed.set(p.id, p);
+    for (const id of renames.keys()) last.add(id);
+    // 2. database names (dbNames.js, used by #column.<db>.<col> / #row.<db>.<row>)
+    const dbRenames = planDbNames(list);
+    for (const [id, name] of dbRenames) {
+      const t = edit(id);
+      Object.assign(t, renamedDb(t, name));
+      last.add(id);
+    }
+    // 3. #column / #row / VALUE references to renamed databases and columns, resolved against the old names
+    for (const [id, p] of followNameRenames(list, renames, dbRenames, (id) => changed.get(id))) changed.set(id, p);
+    // 4. repository names (repo.name, see repoNames.js)
+    for (const r of migrateRepoNames(list)) Object.assign(edit(r.id), { name: r.name, title: r.title });
+    // 5. graph style rules naming a column by its old name follow the conversion (ticket 031): one map per repository (a name
+    // that two databases convert differently is left alone), and a rule is kept while another property of the repository still uses the old name
     const perRepo = new Map(); // repoId -> Map(from -> to | null when ambiguous)
     for (const [dbId, m] of renames) {
       let repo = null;
@@ -209,25 +264,41 @@ export function createWorkspace(store) {
     for (const [repoId, mm] of perRepo) {
       const propRenames = new Map([...mm].filter(([, to]) => to != null));
       const usage = graphUsage(list, repoId, (dbId, c) => renames.get(dbId)?.has(c.id));
-      let target = changed.find((c) => c.id === repoId);
-      const fresh = !target;
-      const next = followGraphRules((target ?? have.get(repoId)).graphRules, { propRenames, usage });
-      if (!next) continue;
-      if (fresh) changed.unshift((target = structuredClone(have.get(repoId))));
-      target.graphRules = next;
+      const next = followGraphRules((changed.get(repoId) ?? have.get(repoId)).graphRules, { propRenames, usage });
+      if (next) edit(repoId).graphRules = next;
     }
-    if (!changed.length) return 0;
+    // 6. page property names (ticket 035, propNames.js): run on the pages as converted so far; the copies carry both conversions
+    for (const p of migratePropNames(list.map((p) => changed.get(p.id) ?? p))) changed.set(p.id, p);
+    // 7. key column = primary key (ticket 034, dbNames.syncKey): an explicit primary key marks its columns, else the first key
+    // column becomes the primary key; other key marks are cleared
+    for (const p of list) {
+      const cur = changed.get(p.id) ?? p;
+      if (cur?.type !== "database" || cur.sourceId) continue;
+      const s = syncKey(cur);
+      if (s === cur) continue;
+      const t = edit(p.id);
+      t.columns = s.columns;
+      if (s.primaryKey === undefined) delete t.primaryKey;
+      else t.primaryKey = s.primaryKey;
+    }
+    // 8. page aliases are lowercase and unique ignoring case (planPageAliases); links store page ids, so nothing else follows
+    for (const [id, alias] of planPageAliases(list.map((p) => changed.get(p.id) ?? p))) {
+      edit(id).alias = alias;
+      last.add(id);
+    }
+    if (!changed.size) return 0;
     // updatedAt is kept: the conversion is deterministic, so devices that convert the same page write the same content, and a
     // converted copy must never beat another device's newer edit in last-write-wins merging.
-    for (const p of changed) {
+    const order = [...changed.values()].sort((a, b) => (last.has(a.id) ? 1 : 0) - (last.has(b.id) ? 1 : 0));
+    for (const p of order) {
       await store.set("pages", p.id, p);
       track("pages", p);
     }
     notify();
-    return changed.length;
+    return order.length;
   };
   const ensureColumnNames = async (list) => {
-    if (!columnNamesPending(list) && !repoNamesPending(list) && !dbNamesPending(list)) return list;
+    if (!namesPending.some((pending) => pending(list))) return list;
     try {
       await (migrating ??= migrateNames().finally(() => {
         migrating = null;
@@ -406,9 +477,11 @@ export function createWorkspace(store) {
     if (!db || db.type !== "database" || db.sourceId) throw new Error("That database was not found.");
     const why = primaryKeyProblem(db, ids);
     if (why) throw new Error(why);
-    const key = cleanPrimaryKey(ids);
-    if (key === undefined) delete db.primaryKey;
-    else db.primaryKey = key;
+    // the primary key is the key column: its text / number columns are marked key: true, the others unmarked
+    const next = withPrimaryKey(db, ids);
+    db.columns = next.columns;
+    if (next.primaryKey === undefined) delete db.primaryKey;
+    else db.primaryKey = next.primaryKey;
     return savePage(db);
   };
   const CSV_MAX_ROWS = 5e3;
@@ -437,7 +510,7 @@ export function createWorkspace(store) {
     const db = await createPage({ type: "database", title: String(title).trim() || "Table", parentId });
     const named = columnsFromHeaders(t.columns.map((c) => c.name));
     db.columns = t.columns.map((c, i) => ({ id: newId(), ...named[i], type: "text", config: {} }));
-    if (t.keyIndex > 0) db.primaryKey = db.columns[t.keyIndex].id;
+    if (t.keyIndex > 0) Object.assign(db, withPrimaryKey(db, db.columns[t.keyIndex].id));
     await savePage(db);
     await createRows(db, t.rows.map((r) => Object.fromEntries(db.columns.map((c, i) => [c.id, r.values[t.columns[i].id]]))));
     return { db, rows: t.rows.length };
@@ -509,6 +582,11 @@ export function createWorkspace(store) {
       if (e) edits.set(c.id, e);
     }
     followOwnFormulas(columns, before, edits); // formula literals compared with a renamed option
+    // the key column is the primary key: a key switch turned on or off moves db.primaryKey with it (dbNames.syncKey)
+    const keyedDb = syncKey({ ...db, columns }, oldColumns);
+    columns = keyedDb.columns;
+    if (keyedDb.primaryKey === undefined) delete db.primaryKey;
+    else db.primaryKey = keyedDb.primaryKey;
     db.columns = columns;
     for (const [id, e] of edits) remapFilterValues(db.views, id, e);
     // renamed columns: LOOKUP strings in other databases, row templates and rules follow (the editor renames this database's formulas)
@@ -825,7 +903,7 @@ export function createWorkspace(store) {
   const setPageAlias = async (id, alias) => {
     const p = await getPage(id);
     if (!p) return null;
-    const v = String(alias ?? "").trim();
+    const v = lowerAscii(String(alias ?? "").trim()); // aliases are lowercase
     if (v) {
       const bad = pageAliasProblem(v, await listPages(), id);
       if (bad) throw new Error(`${bad}.`);
@@ -1079,6 +1157,73 @@ export function createWorkspace(store) {
     }
     return out;
   };
+  /** Groups the pages `ids` by repository: [{ repo, list }] (fresh records). */
+  const groupByRepo = (all, ids) => {
+    const want = new Set(ids);
+    const byRepo = new Map();
+    for (const p of all.filter((x) => want.has(x.id))) {
+      const repo = grp.repoOf(all, p);
+      const key = repo?.id ?? null;
+      if (!byRepo.has(key)) byRepo.set(key, { repo, list: [] });
+      byRepo.get(key).list.push(p);
+    }
+    return [...byRepo.values()];
+  };
+  /** Find and replace (findReplace.js) in the pages `ids`. dryRun: { found } only. Otherwise saves the changed pages once each and returns { matches, changed, locked, before } (before = the original records, for Undo). */
+  const findReplace = async (ids, query, replacement, opts = {}, { dryRun = false } = {}) => {
+    const all = await listPages();
+    const out = { found: [], matches: 0, changed: 0, locked: [], before: [] };
+    for (const { repo, list } of groupByRepo(all, ids)) {
+      const o = { ...opts, repo };
+      if (dryRun) {
+        const f = findInPages(list, query, o);
+        out.found.push(...f);
+        out.matches += f.filter((x) => !x.locked).reduce((n, x) => n + x.count, 0);
+        continue;
+      }
+      const r = replaceInPages(list, query, replacement, o);
+      out.locked.push(...r.skipped.locked);
+      out.matches += r.counts.matches;
+      for (const copy of r.changed) {
+        out.before.push(structuredClone(list.find((p) => p.id === copy.id)));
+        await savePage(copy);
+        out.changed++;
+      }
+    }
+    return out;
+  };
+  /** Modify properties (massProps.massModify) on the pages `ids`: rename / retype / icon (set / remove also work). Definition changes are saved on the repository once; renames are followed by propNames.followPropRenames (rules). Returns the plan summary plus { repoChanged, before } (before = originals of everything saved, for Undo). */
+  const massModifyProps = async (ids, spec, { dryRun = false } = {}) => {
+    const all = await listPages();
+    const out = { total: 0, changes: 0, repoChanged: 0, shared: false, problem: "", renames: [], before: [], skipped: { locked: 0, has: 0, type: 0, full: 0, notShared: 0, clash: 0, missing: 0 } };
+    for (const { repo, list } of groupByRepo(all, ids)) {
+      const r = massModify(list, repo, spec);
+      if (r.problem) {
+        out.problem = r.problem;
+        continue;
+      }
+      out.total += r.total;
+      out.changes += r.changes;
+      out.shared ||= r.shared;
+      if (r.repoNext) out.repoChanged++;
+      for (const k of Object.keys(out.skipped)) out.skipped[k] += r.skipped[k] ?? 0;
+      out.renames.push(...r.renames);
+      if (dryRun) continue;
+      const save = new Map(); // id -> record to save
+      for (const i of r.items) if (i.status === "change") save.set(i.next.id, i.next);
+      if (r.repoNext && repo) save.set(repo.id, r.repoNext);
+      if (r.renames.length && repo) {
+        const inRepo = all.filter((p) => p.id === repo.id || grp.repoOf(all, p)?.id === repo.id).map((p) => save.get(p.id) ?? p);
+        for (const c of followPropRenames(inRepo, r.renames) ?? []) save.set(c.id, c);
+      }
+      const order = [...save.values()].sort((a, b) => (a.id === repo?.id ? 1 : 0) - (b.id === repo?.id ? 1 : 0));
+      for (const rec of order) {
+        out.before.push(structuredClone(all.find((p) => p.id === rec.id)));
+        await savePage(rec);
+      }
+    }
+    return out;
+  };
   const createSync = async (blocks = [newBlock("p")]) => {
     const now = Date.now();
     const page = { id: newId(), type: "sync", title: "Synced block", parentId: null, createdAt: now, updatedAt: now, blocks };
@@ -1255,6 +1400,8 @@ export function createWorkspace(store) {
     removeGroup,
     setPageGroup,
     massSetProps,
+    findReplace,
+    massModifyProps,
     createSync,
     search,
     listRows,

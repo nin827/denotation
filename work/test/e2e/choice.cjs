@@ -5,7 +5,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 (async () => {
   await new Promise((r) => setTimeout(r, 700));
   const browser = await chromium.launch();
@@ -25,7 +25,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.getByLabel(/Allow @ page references/).check();
   await page.locator(".modal-actions .primary").click();
   await page.waitForSelector(".modal", { state: "detached" });
-  const idx = await page.evaluate(() => [...document.querySelectorAll(".db-table th.col-head")].findIndex((th) => th.textContent.includes("Picks")));
+  const idx = await page.evaluate(() => [...document.querySelectorAll(".db-table th.col-head")].findIndex((th) => th.textContent.toLowerCase().includes("picks")));
   const cell = () => page.locator(".db-table tbody tr").first().locator("td").nth(idx).locator(".chip-cell");
   await cell().click();
   await page.waitForSelector(".pick-search");

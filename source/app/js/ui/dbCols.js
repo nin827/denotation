@@ -23,7 +23,7 @@ export function keyState(a) {
   const keyCols = () => (a.db?.columns || []).filter(isKeyColumn);
   let maps = new Map();
   const compute = () => {
-    maps = new Map(keyCols().map((c) => [c.id, keyProblems(a.allRows || a.rows || [], c)]));
+    maps = new Map(keyCols().map((c) => [c.id, keyProblems(a.allRows || a.rows || [], c, a.db)]));
   };
   compute();
   const paintCell = (td, problem) => {
@@ -186,16 +186,17 @@ function layoutMenu(a) {
   const real = a.cols.filter((c) => !c.stub);
   const n = Math.min(Math.max(0, Number(v.freeze) || 0), a.realCols?.length ?? a.cols.length);
   return [
+    { label: "Freeze columns:", icon: ico("pin"), hint: n ? String(n) : "none", items: [0, 1, 2, 3].filter((k) => k <= (a.realCols?.length ?? a.cols.length)).map((k) => ({ label: k === 0 ? "None" : `First ${k} column${k > 1 ? "s" : ""}`, icon: mark(n === k), onSelect: async () => {
+      v.freeze = k;
+      await done();
+    } })) },
     { label: v.wrapAll ? "Wrap all cells: on" : "Wrap all cells: off", icon: ico("text-wrap"), onSelect: async () => {
       v.wrapAll = !v.wrapAll;
       v.wrap = {};
       await done();
     } },
+    { separator: true },
     { label: "Column display:", icon: ico("eye"), items: real.map((c) => ({ label: `${colLabel(c)} (${DISPLAY_LABEL[resolveDisplay(v, c)]}):`, items: displayItems(a, c) })) },
-    { label: "Freeze columns:", icon: ico("pin"), hint: n ? String(n) : "none", items: [0, 1, 2, 3].filter((k) => k <= (a.realCols?.length ?? a.cols.length)).map((k) => ({ label: k === 0 ? "None" : `First ${k} column${k > 1 ? "s" : ""}`, icon: mark(n === k), onSelect: async () => {
-      v.freeze = k;
-      await done();
-    } })) },
     { label: "Column width:", icon: ico("move-horizontal"), items: real.map((c) => ({
       label: `${colLabel(c)} (${colWidth(v, c)}px):`,
       items: WIDTH_PRESETS.map((p) => ({ label: `${p.label} (${p.px}px)`, icon: mark(colWidth(v, c) === p.px), onSelect: async () => {
@@ -203,7 +204,8 @@ function layoutMenu(a) {
         await done();
       } }))
     })) },
-    { label: "Reset widths", icon: ico("rotate-ccw"), onSelect: async () => {
+    { separator: true },
+    { label: "Reset column widths", icon: ico("rotate-ccw"), onSelect: async () => {
       v.widths = {};
       await done();
     } }

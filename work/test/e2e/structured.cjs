@@ -5,7 +5,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 (async () => {
   await new Promise((r) => setTimeout(r, 700));
   const browser = await chromium.launch();
@@ -23,13 +23,13 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.waitForSelector(".st-line");
   await page.locator(".st-line input[placeholder='Thing']").fill("Thing");
   await page.locator(".st-line label:has-text('Required') input").check();
-  await page.locator(".st-line").getByRole("button", { name: "Add a line" }).count();
-  await page.locator(".modal").getByRole("button", { name: "Add a line" }).click();
+  await page.locator(".st-line").getByRole("button", { name: "Add a Line" }).count();
+  await page.locator(".modal").getByRole("button", { name: "Add a Line" }).click();
   const second = page.locator(".st-line").nth(1);
   await second.locator("input[type=text]").first().fill("Size");
   await second.locator("select").nth(1).selectOption("int");
   await second.locator("select").first().selectOption(",");
-  await page.locator(".modal").getByRole("button", { name: "Add a line" }).click();
+  await page.locator(".modal").getByRole("button", { name: "Add a Line" }).click();
   const third = page.locator(".st-line").nth(2);
   await third.locator("input[type=text]").first().fill("Who");
   await third.locator("select").nth(1).selectOption("term");
@@ -90,7 +90,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.waitForSelector(".st-area");
   const asText = await page.inputValue(".st-area");
   if (!asText.includes("Thing**: Apple. | Bee. | Cow.") || !asText.includes("Quartz")) fails.push(`text form: ${asText}`);
-  await page.getByRole("button", { name: "Edit as a form" }).click();
+  await page.getByRole("button", { name: "Edit as a Form" }).click();
   await page.waitForSelector(".sl-line");
   await page.keyboard.press("Escape");
   await page.reload();
@@ -124,8 +124,8 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.locator(".modal select.col-type").first().selectOption("structured");
   await page.waitForSelector(".st-line");
   const modal = page.locator(".modal");
-  await modal.getByRole("button", { name: "Add a field" }).click();
-  await modal.getByRole("button", { name: "Add a field" }).click();
+  await modal.getByRole("button", { name: "Add a Field" }).click();
+  await modal.getByRole("button", { name: "Add a Field" }).click();
   await page.locator(".st-fieldbox").nth(0).locator("input[type=text]").fill("X");
   await page.locator(".st-fieldbox").nth(0).locator("label", { hasText: "Required" }).locator("input").check();
   await page.locator(".st-fieldbox").nth(1).locator("input[type=text]").fill("Y");

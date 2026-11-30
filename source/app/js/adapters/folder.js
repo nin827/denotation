@@ -468,7 +468,7 @@ export function createFolderAdapter(cache, {
           }
           if (!ok) {
             await serial(l, path, () => l.provider.writeBytes(path, bytes, "application/octet-stream"));
-            throw new Error(`Couldn't verify ${path} after writing it; the original was put back.`);
+            throw new Error(`Couldn't verify ${path} after writing it; the original was put back. Try Sync again.`);
           }
           result.changed++;
           continue;
@@ -512,7 +512,7 @@ export function createFolderAdapter(cache, {
         }
         if (!ok) {
           await writeFile(l, path, text);
-          throw new Error(`Couldn't verify ${path} after writing it; the original was put back.`);
+          throw new Error(`Couldn't verify ${path} after writing it; the original was put back. Try Sync again.`);
         }
         result.changed++;
       }
@@ -1013,7 +1013,7 @@ export function createFolderAdapter(cache, {
   function runSync(direction, { force = false, quiet = false } = {}) {
     return exclusive(async () => {
       const l = main();
-      if (!l) throw new Error("No main storage location.");
+      if (!l) throw new Error("No main storage location is set. Connect a folder first.");
       if (!ready(l)) throw Object.assign(new Error(`No access to "${l.name}" yet. Reconnect it first.`), { code: "needs-permission" });
       if (!quiet) setLoc(l, "syncing");
       const taken = takeDirty(); // the snapshot already holds every pending local edit
@@ -1537,7 +1537,7 @@ export function createFolderAdapter(cache, {
         await adapter.flush(); // the old main (replaced below) gets its pending edits first
         m = await addLoc(handle, "main", "syncing");
       }
-      if (!m) throw new Error("No folder chosen.");
+      if (!m) throw new Error("No folder was chosen. Pick a folder to continue.");
       if (m.state === "needs-permission" || m.state === "locked") setLoc(m, "syncing");
       ensurePoll();
       startPushTimer();
@@ -1636,7 +1636,7 @@ export function createFolderAdapter(cache, {
     /** Make a backup the main (the old main becomes a backup) and run a first sync in the current mode. */
     async makeMain(id) {
       const l = locs.find((x) => x.id === id);
-      if (!l) throw new Error("Unknown storage location.");
+      if (!l) throw new Error("That storage location no longer exists. Reload the page and try again.");
       if (l.role === "main") return { id };
       await adapter.flush();
       const old = main();
@@ -1676,7 +1676,7 @@ export function createFolderAdapter(cache, {
      */
     async checkLocationChange(id, handle) {
       const l = locs.find((x) => x.id === id);
-      if (!l) throw new Error("Unknown storage location.");
+      if (!l) throw new Error("That storage location no longer exists. Reload the page and try again.");
       const p = asProvider(handle);
       const next = p.handle ?? p;
       for (const o of locs) if (o !== l && (await sameHandle(o.provider.handle ?? o.provider, next))) throw new Error(`"${o.name}" already uses that folder.`);
@@ -1706,7 +1706,7 @@ export function createFolderAdapter(cache, {
         state = "needs-permission";
       }
       const swap = async () => {
-        if (!locs.includes(l)) throw new Error("Unknown storage location.");
+        if (!locs.includes(l)) throw new Error("That storage location no longer exists. Reload the page and try again.");
         await Promise.all([...l.chains.values()]);
         await (registry.replaceHandle ? registry.replaceHandle(l.id, provider.handle ?? handle) : registry.putHandle(l.id, provider.handle ?? handle));
         Object.assign(l, { provider, type: provider.type, name: provider.name, seen: null, lastSyncAt: 0, known: null, v2: null, layout: undefined, manifestOk: false, permsAt: 0, mode: null, keyFile: null, chains: new Map(), error: "", state: state === "synced" && l.role === "main" ? "syncing" : state });
@@ -1776,7 +1776,7 @@ export function createFolderAdapter(cache, {
      */
     async readBackup(id, { restamp = true } = {}) {
       const l = locs.find((x) => x.id === id);
-      if (!l) throw new Error("Unknown storage location.");
+      if (!l) throw new Error("That storage location no longer exists. Reload the page and try again.");
       await inspect(l, await readManifestFile(l.provider)).catch((e) => {
         failLoc(l, e);
         throw e;

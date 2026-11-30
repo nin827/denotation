@@ -11,7 +11,7 @@ import { openModal } from "./ui/modal.js";
 import { setPrintMode, setPrintSetup } from "./ui/printMode.js";
 import { setRowCreator } from "./ui/relationEditors.js";
 import { loadPrefs, applyPrefs, savePrefs, openSettings } from "./ui/appearance.js";
-import { toast } from "./ui/dialogs.js";
+import { toast, errorToast } from "./ui/dialogs.js";
 import { pickCsv } from "./ui/csvFile.js";
 import { createVaultUi } from "./ui/vaultUi.js";
 import { createFolderAdapter, folderSupported } from "./adapters/folder.js";
@@ -315,7 +315,7 @@ function showLogin() {
     h("p", {}, "Sign in to open your workspace."),
     ...store.auth.providers.map((p) => h("button", {
       class: "primary",
-      onClick: () => store.auth.signIn(p).catch((e) => toast(e.message, "error"))
+      onClick: () => store.auth.signIn(p).catch((e) => errorToast("Could not sign in.", e, "Check the connection and try again."))
     }, `Continue with ${p[0].toUpperCase()}${p.slice(1)}`))
   );
 }
@@ -391,7 +391,7 @@ async function start(u) {
       if (!pages.length) await seed();
       else await ws.ensureRepository();
     } catch (e) {
-      toast(e.message, "error");
+      errorToast("Could not set up the workspace.", e, "Reload the page and try again.");
     }
     pages = await ws.listPages();
     const skipped = ws.skippedJsonColumns?.() ?? [];
@@ -401,7 +401,7 @@ async function start(u) {
   }
   tabs.init();
   await route();
-  vaultUi.init().catch((e) => toast(`Folder sync: ${e.message}`, "error"));
+  vaultUi.init().catch((e) => toast(`Folder sync failed. ${e.message}`, "error"));
   runBrowserJob(keyring, { records: browserRecords() });
 }
 /** Raw records of the browser copy (local or IndexedDB adapter, also under the folder adapter) for the encryption job. */
@@ -499,7 +499,7 @@ function showBox(nodeId, pageId, tries = 0) {
   if (currentId !== pageId) return;
   if (focusFlowBox(mainEl, nodeId) || focusBlock(mainEl, nodeId)) return;
   if (tries < 10) setTimeout(() => showBox(nodeId, pageId, tries + 1), 80);
-  else toast("That box or block no longer exists");
+  else toast("That box or block no longer exists.");
 }
 async function refresh() {
   if (!ws) return;
@@ -561,7 +561,7 @@ function drawSidebar() {
     onHide: async (p) => {
       await ws.setHidden(p.id, !p.hidden);
       await refresh();
-      toast(p.hidden ? `"${p.title || "Untitled"}" is shown in the sidebar again` : `"${p.title || "Untitled"}" is hidden from the sidebar. It still opens by link and search; Show: Hidden Files lists it.`);
+      toast(p.hidden ? `"${p.title || "Untitled"}" is shown in the sidebar again.` : `"${p.title || "Untitled"}" is hidden from the sidebar. It still opens by link and search; Show: → Hidden files lists it.`);
     },
     onToggleLock: () => {
       setPrefs({ sidebarLocked: !prefs.sidebarLocked });
@@ -589,7 +589,7 @@ function drawSidebar() {
       setDataSource(fresh, !fresh.dataSource);
       await ws.savePage(fresh);
       await refresh();
-      toast(fresh.dataSource ? `"${fresh.title || "Untitled"}" is now a data source` : `"${fresh.title || "Untitled"}" is no longer a data source`);
+      toast(fresh.dataSource ? `"${fresh.title || "Untitled"}" is now a data source.` : `"${fresh.title || "Untitled"}" is no longer a data source.`);
       if (currentId === p.id) route();
     },
     onRepoSettings: (p, tab) => (tab === "types" ? openRepoTypes(env, p) : tab === "icons" ? openIconsPanel(env, p) : openRepoSettings(env, p, tab)),
@@ -614,7 +614,7 @@ function drawSidebar() {
       const c = await duplicateWithProps(ws, pages, p.id);
       if (!c) return;
       await refresh();
-      toast("Page duplicated");
+      toast("Page duplicated.");
       env.open(c.id);
     },
     onSearch: () => openQuickFind(env),
@@ -672,7 +672,7 @@ async function importCsv(parentId) {
     toast(`Imported ${rows} row${rows === 1 ? "" : "s"} into "${db.title}".`);
     env.open(db.id);
   } catch (e) {
-    toast(e.message, "error");
+    errorToast("Could not import the CSV file.", e, "Check the file and try again.");
   }
 }
 function renamePage(p) {
@@ -701,7 +701,7 @@ async function trashPage(p) {
   await persistence.flush();
   await ws.trashPage(p.id);
   await refresh();
-  toast(`"${p.title || "Untitled"}" moved to trash`);
+  toast(`"${p.title || "Untitled"}" moved to trash.`);
   if (view === "trash") return route();
   if (currentId && isTrashed(pages, pages.find((x) => x.id === currentId))) env.leave([p.id]);
 }
@@ -713,7 +713,7 @@ function buildFooter() {
     { class: "side-footer" },
     ...lines,
     store.note ? h("div", { class: "note" }, store.note) : null,
-    store.auth ? h("div", { class: "row" }, ...buttons, h("button", { onClick: () => store.auth.signOut() }, ico("log-out"), " Sign out")) : null,
+    store.auth ? h("div", { class: "row" }, ...buttons, h("button", { onClick: () => store.auth.signOut() }, ico("log-out"), " Sign Out")) : null,
     input
   );
 }
@@ -776,7 +776,7 @@ async function seed() {
   await ws.saveRow(row);
 }
 window.addEventListener("unhandledrejection", (e) => {
-  toast(e.reason?.message || "Something went wrong. Your last change may not be saved.", "error");
+  toast(e.reason?.message || "Something went wrong, so your last change may not be saved. Reload the page and check it.", "error");
 });
 window.addEventListener("hashchange", () => {
   if (ws) route();
@@ -791,7 +791,7 @@ window.addEventListener("keydown", (e) => {
 main();
 // Offline shell + install: relative sw.js. A waiting new version shows "Update available" and only swaps on the tap.
 registerServiceWorker({
-  onUpdate: (apply) => toast("Update available", "info", { action: { label: "Reload", run: apply } }),
+  onUpdate: (apply) => toast("Update available.", "info", { action: { label: "Reload", run: apply } }),
   beforeApply: async () => {
     await persistence?.flush(); // local save: must finish before the reload
     await withTimeout(Promise.resolve(store?.flush?.()).catch(() => {}), 10000, null); // sync push: bounded; it resumes after the reload

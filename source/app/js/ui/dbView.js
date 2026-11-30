@@ -24,7 +24,7 @@ import { openModal } from "./modal.js";
 import { renderCell, backlinkCell } from "./cellEditors.js";
 import { rowIconNode } from "./rowIcon.js";
 import { noteNumberStats } from "./numberVisual.js";
-import { toast, confirmDialog } from "./dialogs.js";
+import { toast, confirmDialog, errorToast } from "./dialogs.js";
 import { openColumnEditor } from "./columnEditor.js";
 import { openDbOptions } from "./dbOptions.js";
 import { rowHeightAttrs, rowHeightInfo } from "../sizes.js";
@@ -59,7 +59,7 @@ import { bindContextMenu } from "./contextMenu.js";
 import { bindRowMenu } from "./dbMenus.js";
 import { loadPrefs, savePrefs } from "./appearance.js";
 import { setRowCreator } from "./relationEditors.js";
-import { sortOnly, sortDir, clearSort, hideColumn } from "../dbMenuLogic.js";
+import { sortOnly, sortDir, clearSort, hideColumn, tidyMenu } from "../dbMenuLogic.js";
 import { windowedRows } from "./bigLists.js";
 
 const activeView = new Map();
@@ -309,7 +309,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         if (!r.ok) return r;
         row.values[col.id] = r.value;
         if (!defer) {
-          saveRow(row).catch((e) => toast(e.message, "error"));
+          saveRow(row).catch((e) => errorToast("Could not save the row.", e, "Check the storage settings and try again."));
           settle([row]);
         }
         return r;
@@ -317,8 +317,8 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       /** Saves each distinct row once and recomputes formulas once (after a batch of deferred setCell calls). */
       commitRows(list) {
         const uniq = [...new Set(list)];
-        if (uniq.length > 1 && ws.saveRows) saveRowsQueued(uniq).catch((e) => toast(e.message, "error"));
-        else for (const row of uniq) saveRow(row).catch((e) => toast(e.message, "error"));
+        if (uniq.length > 1 && ws.saveRows) saveRowsQueued(uniq).catch((e) => errorToast("Could not save the row.", e, "Check the storage settings and try again."));
+        else for (const row of uniq) saveRow(row).catch((e) => errorToast("Could not save the row.", e, "Check the storage settings and try again."));
         settle(uniq);
       }
     };
@@ -355,8 +355,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     input.focus();
   }
   function viewMenu(anchor, v, { layout = false } = {}) {
-    openMenu(anchor, [
-      ...layout && ["table", "sheet"].includes(v.type) ? [{ label: "Layout settings", icon: ico("move-horizontal"), onSelect: () => openLayoutMenu(anchor, api()) }, { label: "Row height", icon: ico("rows-3"), hint: rowHeightInfo(v).css ?? rowHeightInfo(v).mode, onSelect: () => openRowHeight() }] : [],
+    openMenu(anchor, tidyMenu([
       { label: "Rename", icon: ico("pencil"), onSelect: () => renameView(v) },
       { label: "Duplicate", icon: ico("copy"), onSelect: async () => {
         const c = { ...JSON.parse(JSON.stringify(v)), id: newView("table", db).id, name: `${v.name} copy` };
@@ -365,22 +364,24 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         await saveViews();
         draw();
       } },
-      ...VIEW_TYPES.filter((t) => t.id !== v.type).map((t) => ({ label: `Show as ${t.label.toLowerCase()}`, icon: ico(t.icon), onSelect: async () => {
+      ...layout && ["table", "sheet"].includes(v.type) ? [{ label: "Layout…", icon: ico("move-horizontal"), onSelect: () => openLayoutMenu(anchor, api()) }, { label: "Row height…", icon: ico("rows-3"), hint: rowHeightInfo(v).css ?? rowHeightInfo(v).mode, onSelect: () => openRowHeight() }] : [],
+      { separator: true },
+      { label: "Show as:", icon: ico("layout-grid"), items: VIEW_TYPES.filter((t) => t.id !== v.type).map((t) => ({ label: t.label, icon: ico(t.icon), onSelect: async () => {
         v.type = t.id;
         const fresh = newView(t.id, db);
         if (t.id === "board" && !v.groupBy) v.groupBy = fresh.groupBy;
         if (t.id === "calendar" && !v.dateCol) v.dateCol = fresh.dateCol;
         await saveViews();
         draw();
-      } })),
-      ...db.views.length > 1 ? [{ label: "Delete view", icon: ico("trash"), danger: true, onSelect: async () => {
+      } })) },
+      ...db.views.length > 1 ? [{ separator: true }, { label: "Delete view", icon: ico("trash"), danger: true, onSelect: async () => {
         if (!await confirmDialog(`Delete the view "${v.name}"? Your rows are not affected.`, { title: "Delete view" })) return;
         db.views = db.views.filter((x) => x.id !== v.id);
         activeView.set(db.id, db.views[0].id);
         await saveViews();
         draw();
       } }] : []
-    ], { width: 220 });
+    ]), { width: 220 });
   }
   function openRowHeight() {
     openDbOptions("rowheight", api(), { onDone: async () => {
@@ -400,20 +401,22 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       const g = db.columnGroups.find((x) => x.id === col.groupId);
       return g ? groupMenuItems(api(), g) : [];
     }
-    return [
+    return tidyMenu([
       readOnly ? null : { label: "Edit column\u2026", icon: ico("pencil"), onSelect: () => editColumn(col) },
-      { label: "Display in this view:", icon: ico("eye"), items: displayItems(api(), col) },
-      ["table", "sheet"].includes(view.type) ? { label: "Column width\u2026", icon: ico("move-horizontal"), onSelect: () => openWidthDialog(api(), col) } : null,
-      ...readOnly ? [] : columnGroupItems(api(), col),
-      { separator: true },
+      readOnly ? null : { separator: true },
       { label: "Sort ascending", icon: ico("arrow-up"), hint: dir === "asc" ? "on" : null, onSelect: change(() => sortOnly(view, col.id, "asc")) },
       { label: "Sort descending", icon: ico("arrow-down"), hint: dir === "desc" ? "on" : null, onSelect: change(() => sortOnly(view, col.id, "desc")) },
-      dir ? { label: "Clear sort", icon: ico("x"), onSelect: change(() => clearSort(view, col.id)) } : null,
+      dir ? { label: "Clear sorting", icon: ico("x"), onSelect: change(() => clearSort(view, col.id)) } : null,
       db.columns[0].id !== col.id ? { label: "Hide in this view", icon: ico("eye-off"), onSelect: change(() => hideColumn(view, db.columns, col.id)) } : null,
+      { separator: true },
+      { label: "Display in this view:", icon: ico("eye"), items: displayItems(api(), col) },
+      ["table", "sheet"].includes(view.type) ? { label: "Column width\u2026", icon: ico("move-horizontal"), onSelect: () => openWidthDialog(api(), col) } : null,
+      // one group action (usually "Group with…") stays a plain item; several share a "Column group:" submenu
+      ...readOnly ? [] : ((gi) => gi.length > 1 ? [{ label: "Column group:", icon: ico("group"), items: gi }] : gi)(columnGroupItems(api(), col)),
       readOnly ? null : { separator: true },
       readOnly ? null : { label: "Add column\u2026", icon: ico("plus"), onSelect: () => editColumn(null) },
       readOnly ? null : { label: "Edit columns as JSON\u2026", icon: ico("braces"), disabled: !!link.locked, onSelect: () => editColumnsJson() }
-    ].filter(Boolean);
+    ]);
   }
   function editColumnsJson() {
     openColumnsJson({
@@ -553,12 +556,13 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
           await saveViews();
           draw();
         }, redraw: drawBody }) }, ico("sliders-horizontal"), toolLabel("Properties"), badge(view.hidden.length)),
-        h("button", { class: "icon tool-more", title: "More: database, layout, row height, CSV", "aria-label": "More", "aria-haspopup": "menu", onClick: (e) => openMenu(e.currentTarget, [
-          pageEnv ? { label: "Database:", icon: ico("database"), items: databaseMenuItems(pageEnv, link, { locked: frozen }) } : null,
-          pageEnv ? { separator: true } : null,
+        h("button", { class: "icon tool-more", title: "More: layout, row height, CSV, database", "aria-label": "More", "aria-haspopup": "menu", onClick: (e) => openMenu(e.currentTarget, tidyMenu([
           ["table", "sheet"].includes(view.type) ? { label: "Layout\u2026", icon: ico("move-horizontal"), onSelect: () => openLayoutMenu(e.currentTarget, api()) } : null,
           ["table", "sheet"].includes(view.type) ? { label: "Row height\u2026", icon: ico("rows-3"), onSelect: () => openRowHeight() } : null,
           ["table", "sheet"].includes(view.type) ? { separator: true } : null,
+          { label: "CSV:", icon: ico("file-spreadsheet"), items: csvMenu() },
+          pageEnv ? { label: "Database:", icon: ico("database"), items: databaseMenuItems(pageEnv, link, { locked: frozen }) } : null,
+          { separator: true },
           { label: toolLabels ? "Hide toolbar labels" : "Show toolbar labels", icon: ico(toolLabels ? "check" : "tag"), onSelect: () => {
             toolLabels = !toolLabels;
             try {
@@ -567,9 +571,8 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
             }
             drawBar();
             window.dispatchEvent(new Event("denotation:toolbar-labels")); // other open views follow
-          } },
-          { label: "CSV:", icon: ico("file-spreadsheet"), items: csvMenu() }
-        ].filter(Boolean), { width: 210 }) }, ico("ellipsis")),
+          } }
+        ]), { width: 210 }) }, ico("ellipsis")),
         readOnly ? null : h("button", { class: "primary add-row-top", onClick: async () => {
           await api().addRow();
           draw();
@@ -592,14 +595,14 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
   }
   function csvMenu() {
     return [
-      { label: "Export this view as CSV", icon: ico("download"), onSelect: async () => {
+      { label: "Export view as CSV…", icon: ico("download"), onSelect: async () => {
         const a = api();
         const text = `\uFEFF${databaseToCsv(a.realCols, a.rows)}`;
         try {
           const how = await saveTextFile(`${(link.title || "database").replace(/[\\/:*?"<>|]+/g, "-")}.csv`, text, "text/csv;charset=utf-8");
           toast(how === "copied" ? "CSV copied to the clipboard." : `Exported ${a.rows.length} row${a.rows.length === 1 ? "" : "s"}.`);
         } catch (e) {
-          if (e.code !== "declined") toast(e.message, "error");
+          if (e.code !== "declined") errorToast("Could not export the CSV file.", e, "Try again.");
         }
       } },
       { label: "Import rows from CSV\u2026", icon: ico("upload"), disabled: link.locked || readOnly, onSelect: async () => {
@@ -612,7 +615,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
           draw();
           toast(`Imported ${made.length} row${made.length === 1 ? "" : "s"}.`);
         } catch (e) {
-          toast(e.message, "error");
+          errorToast("Could not import the CSV file.", e, "Check the file and try again.");
         }
       } }
     ];
@@ -667,7 +670,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         ...(col.stub ? [h("button", { class: "stub-cell", tabindex: -1, title: `${colLabel(col)}: click to expand`, "aria-label": `Expand ${colLabel(col)}`, onClick: () => a.toggleGroup(col.groupId) })] : withRowIcon(a, col, row, renderCell(col, row.values[col.id], (v) => {
           row.values[col.id] = v;
           settle([row]);
-          saveRow(row).catch((e) => toast(e.message, "error"));
+          saveRow(row).catch((e) => errorToast("Could not save the row.", e, "Check the storage settings and try again."));
           keys.refresh(table); // key columns: recompute over all rows and repaint
         }, { display: a.displayOf(col), rowId: row.id, readOnly, dbId: data.id })))
       ), col, row)),
@@ -742,7 +745,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       a.view.type === "table" && !readOnly ? h("button", { class: "add-row", onClick: async () => {
         await a.addRow();
         draw();
-      } }, ico("plus"), " New row") : null
+      } }, ico("plus"), " New Row") : null
     ].filter(Boolean));
   }
   function draw() {

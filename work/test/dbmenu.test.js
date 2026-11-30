@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sortOnly, sortDir, clearSort, hideColumn, duplicatePatch, rowLink } from "../../source/app/js/dbMenuLogic.js";
+import { sortOnly, sortDir, clearSort, hideColumn, duplicatePatch, rowLink, tidyMenu } from "../../source/app/js/dbMenuLogic.js";
 
 test("sort helpers", () => {
   const v = { sorts: [{ col: "a", dir: "asc" }, { col: "b", dir: "asc" }] };
@@ -28,4 +28,9 @@ test("duplicatePatch deep-copies", () => {
 });
 test("rowLink", () => {
   assert.equal(rowLink({ id: "r1" }, { origin: "https://x.io", pathname: "/app/", search: "" }), "https://x.io/app/#row-r1");
+});
+test("tidyMenu drops empty groups and stray separators", () => {
+  const a = { label: "a" };
+  const out = tidyMenu([{ separator: true }, null, a, { separator: true }, { label: "g:", items: [] }, { separator: true }, { label: "b" }, { separator: true }]);
+  assert.deepEqual(out, [a, { separator: true }, { label: "b" }]);
 });

@@ -7,7 +7,7 @@ const path = require("path");
 const { seedIdb, readRecord } = require("./seed-idb.cjs");
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
-const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const server = require("./serve.cjs")(root, PORT);
 (async () => {
   await new Promise((r) => setTimeout(r, 700));
   const browser = await chromium.launch();
@@ -37,6 +37,11 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   if (!(await page.locator(".modal").count())) fails.push("a bad name was saved");
   await page.locator(".modal input.col-name").fill("tags");
   if (!/already named/.test(await page.locator(".modal .col-name-note").textContent())) fails.push("duplicate name not flagged");
+  // names are lowercase: capital letters become lowercase as they are typed
+  await page.locator(".modal input.col-name").fill("");
+  await page.locator(".modal input.col-name").type("Unit_Price");
+  const typed = await page.locator(".modal input.col-name").inputValue();
+  if (typed !== "unit_price") fails.push(`typed name not lowercased: ${typed}`);
   await page.locator(".modal input.col-name").fill("unit_price");
   await page.locator(".modal-actions .primary").click();
   await page.waitForSelector(".modal", { state: "detached" });
