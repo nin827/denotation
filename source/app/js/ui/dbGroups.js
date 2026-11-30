@@ -53,7 +53,7 @@ export function columnGroupItems(a, col) {
   const others = (a.groups || []).filter((g) => g !== mine && g.id !== mine?.id);
   return [
     { label: "Group with…", icon: ico("group"), onSelect: () => openGroupDialog(a, { preselect: [col.id] }) },
-    others.length ? { label: "Move to group", icon: ico("folder"), items: others.map((g) => ({ label: g.parentId ? `${(a.groups.find((p) => p.id === g.parentId)?.label ?? "")} › ${g.label}` : g.label, onSelect: () => a.saveGroups(addToGroup(a.groups, g.id, [col.id])) })) } : null,
+    others.length ? { label: "Move to group:", icon: ico("folder"), items: others.map((g) => ({ label: g.parentId ? `${(a.groups.find((p) => p.id === g.parentId)?.label ?? "")} › ${g.label}` : g.label, onSelect: () => a.saveGroups(addToGroup(a.groups, g.id, [col.id])) })) } : null,
     mine ? { label: `Remove from “${mine.label}”`, icon: ico("folder-minus"), onSelect: () => a.saveGroups(removeFromGroup(a.groups, [col.id])) } : null
   ].filter(Boolean);
 }

@@ -143,13 +143,13 @@ function layoutMenu(a) {
       v.wrap = {};
       await done();
     } },
-    { label: "Column display", icon: ico("eye"), items: real.map((c) => ({ label: `${colLabel(c)} (${DISPLAY_LABEL[resolveDisplay(v, c)]})`, items: displayItems(a, c) })) },
-    { label: `Freeze columns: ${n || "none"}`, icon: ico("pin"), items: [0, 1, 2, 3].filter((k) => k <= (a.realCols?.length ?? a.cols.length)).map((k) => ({ label: k === 0 ? "None" : `First ${k} column${k > 1 ? "s" : ""}`, icon: mark(n === k), onSelect: async () => {
+    { label: "Column display:", icon: ico("eye"), items: real.map((c) => ({ label: `${colLabel(c)} (${DISPLAY_LABEL[resolveDisplay(v, c)]}):`, items: displayItems(a, c) })) },
+    { label: "Freeze columns:", icon: ico("pin"), hint: n ? String(n) : "none", items: [0, 1, 2, 3].filter((k) => k <= (a.realCols?.length ?? a.cols.length)).map((k) => ({ label: k === 0 ? "None" : `First ${k} column${k > 1 ? "s" : ""}`, icon: mark(n === k), onSelect: async () => {
       v.freeze = k;
       await done();
     } })) },
-    { label: "Column width", icon: ico("move-horizontal"), items: real.map((c) => ({
-      label: `${colLabel(c)} (${colWidth(v, c)}px)`,
+    { label: "Column width:", icon: ico("move-horizontal"), items: real.map((c) => ({
+      label: `${colLabel(c)} (${colWidth(v, c)}px):`,
       items: WIDTH_PRESETS.map((p) => ({ label: `${p.label} (${p.px}px)`, icon: mark(colWidth(v, c) === p.px), onSelect: async () => {
         v.widths = { ...v.widths || {}, [c.id]: p.px };
         await done();

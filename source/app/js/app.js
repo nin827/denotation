@@ -7,6 +7,7 @@ import { ico } from "./icons/index.js";
 import { renderSidebar, activeRepo } from "./ui/sidebar.js";
 import { createLayout } from "./ui/layout.js";
 import { openModal } from "./ui/modal.js";
+import { setPrintMode } from "./ui/printMode.js";
 import { loadPrefs, applyPrefs, savePrefs, openSettings } from "./ui/appearance.js";
 import { toast } from "./ui/dialogs.js";
 import { pickCsv } from "./ui/csvFile.js";
@@ -73,6 +74,15 @@ onUnlock(async (pin) => {
   }
 });
 applyPrefs(prefs);
+const setPrefs = (patch) => {
+  prefs = { ...prefs, ...patch };
+  savePrefs(prefs);
+};
+const togglePrint = (on = !prefs.printMode) => {
+  setPrefs({ printMode: on });
+  setPrintMode(on, () => togglePrint(false));
+};
+if (prefs.printMode) setPrintMode(true, () => togglePrint(false));
 const layout = createLayout({ appEl, getLocked: () => prefs.sidebarLocked, onChange: () => {
   if (ws) drawSidebar();
 }, onPin: () => {
@@ -435,6 +445,25 @@ function drawSidebar() {
     currentId,
     view,
     locked: prefs.sidebarLocked,
+    showHidden: prefs.showHidden,
+    printMode: prefs.printMode,
+    favOpen: prefs.favOpen,
+    onShowHidden: (on) => {
+      setPrefs({ showHidden: on });
+      drawSidebar();
+    },
+    onPrintMode: (on) => {
+      togglePrint(on);
+    },
+    onFavOpen: (on) => {
+      setPrefs({ favOpen: on });
+      drawSidebar();
+    },
+    onHide: async (p) => {
+      await ws.setHidden(p.id, !p.hidden);
+      await refresh();
+      toast(p.hidden ? `"${p.title || "Untitled"}" is shown in the sidebar again` : `"${p.title || "Untitled"}" is hidden from the sidebar. It still opens by link and search; Show: Hidden Files lists it.`);
+    },
     onToggleLock: () => {
       prefs = { ...prefs, sidebarLocked: !prefs.sidebarLocked };
       savePrefs(prefs);

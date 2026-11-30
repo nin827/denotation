@@ -1,4 +1,5 @@
 import { ancestors, isHidden, inTemplate } from "../workspace.js";
+import { treePages, hiddenIds, favouritePages } from "../sidebarTree.js";
 import { h } from "./dom.js";
 import { ico, pageIcon } from "../icons/index.js";
 import { iconFileKey } from "../iconFile.js";
@@ -34,14 +35,16 @@ export function activeRepo(pages, currentId) {
 let P = {};
 const call = (name) => (...args) => P[name](...args);
 let built = null; // { el, sig, list } of the last full build
-const sigOf = (live, locked, repoId) => {
-  let out = `${locked ? 1 : 0}|${repoId ?? ""}|${matchMedia("(max-width: 700px)").matches ? 1 : 0}|${[...collapsed].sort().join(",")}|${[...openTemplates].sort().join(",")}`;
-  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}${iconFileKey(p.iconFile)}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}`;
+const sigOf = (live, locked, repoId, showHidden, favOpen) => {
+  let out = `${locked ? 1 : 0}|${showHidden ? 1 : 0}|${favOpen ? 1 : 0}|${repoId ?? ""}|${matchMedia("(max-width: 700px)").matches ? 1 : 0}|${[...collapsed].sort().join(",")}|${[...openTemplates].sort().join(",")}`;
+  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}${iconFileKey(p.iconFile)}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}\u0001${p.hidden ? 1 : 0}`;
   return out;
 };
 export function renderSidebar(el, props) {
   P = props;
   const { pages, currentId, view, locked, footer, vaultItems } = props;
+  const showHidden = !!props.showHidden;
+  const favOpen = props.favOpen !== false;
   const onOpen = call("onOpen");
   const onRedraw = call("onRedraw");
   const onCreate = call("onCreate");
@@ -49,6 +52,7 @@ export function renderSidebar(el, props) {
   const onTrash = call("onTrash");
   const onRename = call("onRename");
   const onFavorite = call("onFavorite");
+  const onHide = call("onHide");
   const onDuplicate = call("onDuplicate");
   const onSearch = call("onSearch");
   const onOpenTrash = call("onOpenTrash");
@@ -68,7 +72,7 @@ export function renderSidebar(el, props) {
   props.live = live; // read at click time by the menus
   props.here = here;
   if (here && ancestors(pages, currentId).some((p) => p.id === here.id)) pickRepo(here.id); // remember it for views without a page (graph, trash)
-  const sig = sigOf(live, locked, here?.id);
+  const sig = sigOf(live, locked, here?.id, showHidden, favOpen);
   if (built && built.el === el && built.sig === sig && el.contains(built.list)) {
     // same tree as the last build: only the highlighted row and the footer change (before any tree maps are built)
     for (const row of el.querySelectorAll(".side-item.active")) row.classList.remove("active");
@@ -76,18 +80,20 @@ export function renderSidebar(el, props) {
     if (footer && el.lastElementChild !== footer) el.lastElementChild.replaceWith(footer);
     return;
   }
-  const templated = new Set(live.filter((p) => inTemplate(pages, p)).map((p) => p.id));
+  const shown = treePages(live, showHidden); // hidden pages (and their children) leave the tree unless "Show: Hidden files" is on
+  const dimmed = showHidden ? hiddenIds(live) : new Set();
+  const templated = new Set(shown.filter((p) => inTemplate(pages, p)).map((p) => p.id));
   const templatesOf = new Map();
-  for (const p of live) {
+  for (const p of shown) {
     if (!p.template) continue;
     const repo = ancestors(pages, p.id).find((x) => x.type === "repo");
     const key = repo?.id ?? null;
     if (!templatesOf.has(key)) templatesOf.set(key, []);
     templatesOf.get(key).push(p);
   }
-  const known = new Set(live.map((p) => p.id));
+  const known = new Set(shown.map((p) => p.id));
   const children = new Map();
-  for (const p of live) {
+  for (const p of shown) {
     if (p.type === "repo" || templated.has(p.id)) continue;
     const key = p.parentId && known.has(p.parentId) ? p.parentId : null;
     if (!children.has(key)) children.set(key, []);
@@ -95,7 +101,7 @@ export function renderSidebar(el, props) {
   }
   const narrowNow = matchMedia("(max-width: 700px)").matches;
   const iconBtn = (name, title, onClick, extra = "") => h("button", { class: `icon ${extra}`, title, "aria-label": title, onClick }, ico(name));
-  const item = (p, depth, { tree }) => {
+  const item = (p, depth, { tree, fav = false }) => {
     const kids = tree ? children.get(p.id) || [] : [];
     const fold = collapsed.has(p.id);
     const menuAt = (e, anchor) => {
@@ -106,7 +112,7 @@ export function renderSidebar(el, props) {
       const canHold = p.type === "doc" || p.type === "repo";
       openMenu(anchor ?? at, stepAside([
         { label: "Open", icon: ico("arrow-up-right"), onSelect: () => onOpen(p.id) },
-        canHold ? { label: p.type === "repo" ? "Add page or database" : "Add sub-page", icon: ico("plus"), items: newItems({ pages: P.live, parentId: p.id, onCreate, onImportCsv, repoLevel: p.type === "repo" }) } : null,
+        canHold ? { label: p.type === "repo" ? "Add page or database:" : "Add sub-page:", icon: ico("plus"), items: newItems({ pages: P.live, parentId: p.id, onCreate, onImportCsv, repoLevel: p.type === "repo" }) } : null,
         { label: "Rename", icon: ico("pencil"), onSelect: () => onRename(p) },
         p.type === "repo" ? { label: "Constants\u2026", icon: ico("variable"), onSelect: () => onRepoSettings(p, "constants") } : null,
         p.type === "repo" ? { label: "Statuses\u2026", icon: ico("circle-dot"), onSelect: () => onRepoSettings(p, "statuses") } : null,
@@ -114,6 +120,7 @@ export function renderSidebar(el, props) {
         p.type === "repo" ? { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(p.id) } : null,
         p.type === "database" && !p.sourceId ? { label: p.dataSource ? "Data source (on)" : "Data source", icon: ico("database-zap"), hint: p.dataSource ? "turn off" : null, onSelect: () => onDataSource(p) } : null,
         p.type !== "repo" ? { label: p.favorite ? "Remove from favorites" : "Add to favorites", icon: ico("star"), onSelect: () => onFavorite(p) } : null,
+        p.type !== "repo" ? { label: p.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(p.hidden ? "eye" : "eye-off"), onSelect: () => onHide(p) } : null,
         { label: "Duplicate", icon: ico("copy"), onSelect: () => onDuplicate(p) },
         { label: "AI access…", icon: ico("bot"), onSelect: () => {
           onClose();
@@ -133,7 +140,7 @@ export function renderSidebar(el, props) {
       h(
         "div",
         {
-          class: `side-item${p.id === currentId && !view ? " active" : ""}${p.type === "repo" ? " repo" : ""}`,
+          class: `side-item${p.id === currentId && !view ? " active" : ""}${p.type === "repo" ? " repo" : ""}${!fav && dimmed.has(p.id) ? " dim" : ""}`,
           "data-id": p.id,
           style: `padding-left:${6 + depth * 14}px`,
           role: "link",
@@ -185,7 +192,8 @@ export function renderSidebar(el, props) {
         }, ico("chevron-right")) : h("span", { class: "twist-gap" }),
         h("span", { class: "side-icon" }, pageIcon(p)),
         h("span", { class: "side-title" }, h("span", { class: "side-text" }, p.title || "Untitled")),
-        p.dataSource && p.type === "database" ? h("span", { class: "side-badge", title: "Data source", "aria-label": "Data source", role: "img" }, ico("database-zap")) : null
+        p.dataSource && p.type === "database" ? h("span", { class: "side-badge", title: "Data source", "aria-label": "Data source", role: "img" }, ico("database-zap")) : null,
+        !fav && dimmed.has(p.id) ? h("span", { class: "side-badge side-hidden", title: "Hidden from the sidebar", "aria-label": "Hidden", role: "img" }, ico("eye-off")) : null
       ),
       ...fold ? [] : kids.flatMap((c) => item(c, depth + 1, { tree })),
       ...!fold && tree && p.type === "repo" ? templateGroup(p.id, depth + 1) : []
@@ -212,10 +220,10 @@ export function renderSidebar(el, props) {
       ...open ? list.map((t) => item(t, depth + 1, { tree: false })[0]) : []
     ];
   };
-  const favorites = live.filter((p) => p.favorite && p.type !== "repo");
+  const favorites = favouritePages(live); // explicit shortcuts: hidden pages still show here
   const newMenu = (e) => openMenu(e.currentTarget, stepAside(newItems({ pages: P.live, parentId: P.here?.id, onCreate, onImportCsv })), { width: 230 });
   // An overlay sidebar (phones) would cover the dialog a menu entry opens, so it steps aside first.
-  const stepAside = (items) => items.map((it) => it.items ? { ...it, items: stepAside(it.items) } : it.onSelect ? { ...it, onSelect: () => {
+  const stepAside = (items) => items.map((it) => it.items ? { ...it, items: stepAside(it.items) } : it.onSelect && !it.keepOpen ? { ...it, onSelect: () => {
     onClose();
     return it.onSelect();
   } } : it);
@@ -232,7 +240,7 @@ export function renderSidebar(el, props) {
   };
   // Grouped: look (Settings), views of the workspace (Graph, Archive, Trash), data (vault items), tools, then app/session.
   const workspaceMenu = (e) => openMenu(e.currentTarget, stepAside([
-    { label: "Repository", icon: ico("library"), hint: here?.title || "", items: [
+    { label: "Repository:", icon: ico("library"), hint: here?.title || "", items: [
       ...repos.map((r) => ({ label: r.title || "Untitled", icon: ico(r.id === here?.id ? "check" : "library"), onSelect: () => {
         pickRepo(r.id);
         onOpen(r.id);
@@ -249,6 +257,10 @@ export function renderSidebar(el, props) {
       { label: "New repository\u2026", icon: ico("plus"), onSelect: () => onCreate("repo", null) }
     ].filter(Boolean) },
     { separator: true },
+    { label: "Show:", icon: ico("eye"), hover: true, items: [
+      { label: "Hidden Files", checked: showHidden, keepOpen: true, onSelect: (on) => call("onShowHidden")(on) },
+      { label: "Print Mode", checked: !!props.printMode, onSelect: (on) => call("onPrintMode")(on) }
+    ] },
     { label: "Settings", icon: ico("settings-2"), onSelect: onSettings },
     { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(null) },
     { label: "Archive", icon: ico("archive"), onSelect: onOpenArchive },
@@ -280,8 +292,10 @@ export function renderSidebar(el, props) {
     h(
       "div",
       { class: "side-list" },
-      favorites.length ? h("div", { class: "side-section" }, "Favorites") : null,
-      ...favorites.flatMap((p) => item(p, 0, { tree: false })),
+      favorites.length ? h("div", { class: "side-favs", role: "group", "aria-label": "Favourites" },
+        h("button", { type: "button", class: "side-section side-fold", "aria-expanded": String(favOpen), onClick: () => call("onFavOpen")(!favOpen) },
+          h("span", { class: `icon twist${favOpen ? " open" : ""}`, "aria-hidden": "true" }, ico("chevron-right")), h("span", {}, "Favourites"), h("span", { class: "side-count" }, String(favorites.length))),
+        ...favOpen ? favorites.flatMap((p) => item(p, 0, { tree: false, fav: true })) : []) : null,
       // the repository itself is not a row: its pages sit at the root (its settings are in \u22ef \u203a Repository)
       ...here ? [...(collapsed.has(here.id) ? [] : (children.get(here.id) || []).flatMap((c) => item(c, 0, { tree: true }))), ...templateGroup(here.id, 0)] : [h("p", { class: "hint side-empty" }, "No repository yet. Use \u22ef \u203a Repository \u203a New repository.")],
       ...(children.get(null) || []).flatMap((p) => item(p, 0, { tree: true }))

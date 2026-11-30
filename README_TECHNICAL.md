@@ -59,6 +59,7 @@ escaping doubles backslashes) and block `{type:"math", text}` (≤ 4000). `js/ma
   receivers run `followReset()`: `persistence.dispose({ drop: true })` discards pending saves, unload flushes are
   blocked, `RESET_FLAG` makes the next start wipe again, then reload after 400 ms (locked tabs too).
   Tests: `lock-sync.test.js`, `e2e/lock-tabs.cjs`.
+- Hidden pages: optional `page.hidden: true` (absent = shown; repositories refuse it, `workspace.setHidden`). Pure `js/sidebarTree.js` (`isMarkedHidden`, `hiddenIds`, `treePages`, `favouritePages`; cycle-safe). Markdown front matter carries `hidden: true`. Prefs `showHidden`, `printMode`, `favOpen`. Print Mode: `ui/printMode.js` sets `html[data-print]`; `css/print.css` holds the same rules under `@media print`. Popover items support `checked` (menuitemcheckbox), `keepOpen` and `hover`. Tests: `hidden-pages.test.js`, `e2e/hidden-pages.cjs`.
 - `prefs.remoteImages` (`auto` | `click`): `imageUtil.deferImage` decides, `ui/remoteImage.js` draws the placeholder;
   used by the image block, inline image chips and embed images. Tests: `remote-images.test.js`, `e2e/remote-images.cjs`.
 

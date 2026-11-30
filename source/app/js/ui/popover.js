@@ -17,6 +17,8 @@ export function openMenu(anchor, items, { onClose, empty = "No results", width: 
   let list = items;
   let active = 0;
   let closed = false;
+  let hoverTimer = 0;
+  const canHover = window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
   const rows = () => [...el.querySelectorAll(".menu-item:not(.disabled)")];
   const setActive = (i) => {
     const r = rows();
@@ -34,19 +36,27 @@ export function openMenu(anchor, items, { onClose, empty = "No results", width: 
   function rowFor(item) {
     if (item.separator) return h("div", { class: "menu-sep", role: "separator" });
     if (item.header) return h("div", { class: "menu-header" }, item.label);
+    const toggle = typeof item.checked === "boolean"; // a checkmark + label toggle (the check is an icon, never colour alone)
     const r = h(
       "div",
       {
         class: `menu-item${item.disabled ? " disabled" : ""}${item.danger ? " danger" : ""}`,
-        role: "menuitem",
+        role: toggle ? "menuitemcheckbox" : "menuitem",
+        "aria-checked": toggle ? String(item.checked) : null,
+        "aria-haspopup": item.items ? "menu" : null,
         onMousedown: (e) => e.preventDefault(),
         // keep focus where it is (the editor textarea)
         onMouseenter: () => {
           const i = rows().indexOf(r);
           if (i >= 0) setActive(i);
+          // desktop: an entry marked `hover` opens its submenu after a short pause (click, tap and Enter always work too)
+          clearTimeout(hoverTimer);
+          if (item.hover && item.items && canHover && !item.disabled) hoverTimer = setTimeout(() => !closed && r.isConnected && choose(item), 280);
         },
+        onMouseleave: () => clearTimeout(hoverTimer),
         onClick: () => choose(item)
       },
+      toggle ? h("span", { class: "menu-check", "aria-hidden": "true" }, ico(item.checked ? "square-check" : "square")) : null,
       item.swatch ? h("span", { class: "menu-swatch", style: `background:${item.swatch}` }) : null,
       item.icon ? h("span", { class: "menu-icon" }, item.icon) : null,
       h("span", { class: "menu-label" }, item.label),
@@ -64,11 +74,18 @@ export function openMenu(anchor, items, { onClose, empty = "No results", width: 
       draw();
       return;
     }
+    clearTimeout(hoverTimer);
     if (item.items) {
       stack.push({ title: item.label, items: list });
       list = item.items;
       active = 0;
       draw();
+      return;
+    }
+    if (item.keepOpen) { // a toggle that leaves the menu open so its new state shows
+      if (typeof item.checked === "boolean") item.checked = !item.checked;
+      draw();
+      await item.onSelect?.(item.checked);
       return;
     }
     close();
@@ -132,6 +149,7 @@ export function openMenu(anchor, items, { onClose, empty = "No results", width: 
   function close() {
     if (closed) return;
     closed = true;
+    clearTimeout(hoverTimer);
     if (current === api) current = null;
     document.removeEventListener("keydown", onKey, true);
     document.removeEventListener("mousedown", onDown, true);

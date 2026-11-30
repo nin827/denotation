@@ -159,7 +159,7 @@ export function imageBody(b, inst, a) {
       { header: true, label: "Image" },
       { label: "Image size\u2026", icon: ico("ruler"), hint: [b.width, b.height].filter((v) => typeof v === "string").join(" \u00d7 ") || null, onSelect: () => openImageSizeDialog(b, inst, a) },
       { label: "Replace image\u2026", icon: ico("replace"), onSelect: () => picker.click() },
-      { label: "Align", icon: ico(ALIGN_ICON[cur]), hint: ALIGN_LABEL[cur], items: IMAGE_ALIGNS.map((k) => ({
+      { label: "Align:", icon: ico(ALIGN_ICON[cur]), hint: ALIGN_LABEL[cur], items: IMAGE_ALIGNS.map((k) => ({
         label: ALIGN_LABEL[k],
         icon: ico(cur === k ? "check" : ALIGN_ICON[k]),
         onSelect: () => setImageAlign(b, k, a)

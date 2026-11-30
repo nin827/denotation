@@ -89,7 +89,7 @@ registerChipKind("chart", { render, text: exportText, pick, action: act });
 
 // ---------- block ----------
 const choice = (label, icon, cur, options, apply) => ({
-  label, icon: ico(icon), hint: options.find((o) => o.value === cur)?.label ?? null,
+  label: `${label}:`, icon: ico(icon), hint: options.find((o) => o.value === cur)?.label ?? null,
   items: options.map((o) => ({ label: o.label, hint: o.value === cur ? "✓ current" : null, onSelect: () => apply(o.value) }))
 });
 

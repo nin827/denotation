@@ -135,7 +135,17 @@ Press **Ctrl/Cmd + K** (or click **Search**) and start typing. It searches page 
 
 ### Favourites
 
-Star a page with the star at the top of the page, or choose **Add to favorites** from its menu. It then appears under **Favorites** at the top of the sidebar. Repositories cannot be favourited.
+Star a page with the star at the top of the page, or choose **Add to favorites** from its menu. It then appears under **Favourites**, its own section at the very top of the sidebar, above the page tree (collapsible, remembered, hidden when empty). Repositories cannot be favourited. A hidden page you starred still shows here.
+
+### Hidden pages
+
+**Hide from sidebar** (page ⋯ menu, or right-click, long-press or Shift+F10 on a sidebar row) takes a page and its sub-pages out of the sidebar tree. They still open by link, `[[` links, embeds, backlinks, Ctrl+K and the graph. A hidden page shows a **Hidden** badge under its title with an **Unhide** button; **Show in sidebar** in the menu does the same. Repositories can't be hidden.
+
+### Show: Hidden Files and Print Mode
+
+⋯ → **Show:** has two checkboxes, both remembered. **Hidden Files** lists hidden pages in the sidebar, dimmed with an eye-off icon. **Print Mode** is a clean reading view: no sidebar, toolbars or editing controls, dark text on white paper at a comfortable width. Leave it with **Exit print mode** or Esc. Printing from the browser gives the same clean output.
+
+Menu entries that open a further list end with ":" (for example **Show:**, **Manage:** (import and export), **Move to:**, **Turn into:**).
 
 ### Trash
 

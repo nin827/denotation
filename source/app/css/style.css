@@ -1301,3 +1301,17 @@ a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--bl
 span.row-icon-cell { display: inline-flex; max-width: 100%; }
 .row-icon-body { flex: 1 1 auto; min-width: 0; }
 .card-title .row-icon, .li-title .row-icon { margin-right: .35em; }
+
+/* hidden pages (page.hidden): dimmed with an eye-off icon when "Show: Hidden files" is on; the badge sits by the title of an open hidden page */
+.side-item.dim .side-icon, .side-item.dim .side-title { opacity: .55; }
+.side-badge { flex: none; color: var(--muted); display: inline-flex; align-items: center; padding-left: var(--sp-4); }
+.side-fold { display: flex; align-items: center; gap: var(--sp-4); width: 100%; border: 0; background: transparent; text-align: left; }
+.side-fold:hover { background: var(--bg-hover); }
+.side-fold .twist { display: inline-flex; transition: transform .1s; }
+.side-fold .twist.open { transform: rotate(90deg); }
+.side-fold .icon-svg { width: var(--ico-xs); height: var(--ico-xs); }
+.side-favs { border-bottom: 1px solid var(--border); padding-bottom: var(--sp-6); margin-bottom: var(--sp-6); }
+.hidden-badge { display: inline-flex; align-items: center; gap: var(--sp-4); margin: var(--sp-4) 0 0; padding: 2px 8px; border: 1px solid var(--border-ctl); border-radius: var(--r-pill); background: var(--bg-soft); color: var(--text); font-size: var(--fs-sm); }
+.hidden-badge .icon-svg { width: var(--ico-sm); height: var(--ico-sm); }
+.hidden-badge button { border: 0; background: transparent; padding: 0 2px; margin-left: var(--sp-4); color: var(--accent-ink); text-decoration: underline; font-size: inherit; }
+.menu-check { width: 1.3em; flex: none; display: inline-grid; place-items: center; color: var(--text); }

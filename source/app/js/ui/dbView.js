@@ -294,9 +294,9 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     const nums = db.columns.filter(isNumeric);
     const mark = (on) => ico(on ? "check" : "minus");
     return [
-      { label: "Chart type", icon: ico("chart-pie"), items: CHART_TYPES.map((t) => ({ label: t.label, icon: mark(c.type === t.id), onSelect: set({ type: t.id }) })) },
-      { label: "X axis (group by)", icon: ico("group"), items: db.columns.filter((col) => ["select", "multiSelect", "checkbox", "text", "date", "number"].includes(col.type)).map((col) => ({ label: colLabel(col), icon: mark(c.x === col.id), onSelect: set({ x: col.id }) })) },
-      { label: "Value", icon: ico("sigma"), items: [
+      { label: "Chart type:", icon: ico("chart-pie"), items: CHART_TYPES.map((t) => ({ label: t.label, icon: mark(c.type === t.id), onSelect: set({ type: t.id }) })) },
+      { label: "X axis (group by):", icon: ico("group"), items: db.columns.filter((col) => ["select", "multiSelect", "checkbox", "text", "date", "number"].includes(col.type)).map((col) => ({ label: colLabel(col), icon: mark(c.x === col.id), onSelect: set({ x: col.id }) })) },
+      { label: "Value:", icon: ico("sigma"), items: [
         { label: "Row count", icon: mark(c.agg === "count"), onSelect: set({ agg: "count", y: null }) },
         ...nums.flatMap((col) => CHART_AGGS.filter((g) => g.id !== "count").map((g) => ({ label: `${g.label} of ${colLabel(col)}`, icon: mark(c.agg === g.id && c.y === col.id), onSelect: set({ agg: g.id, y: col.id }) })))
       ] }
@@ -363,7 +363,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     }
     return [
       readOnly ? null : { label: "Edit column\u2026", icon: ico("pencil"), onSelect: () => editColumn(col) },
-      { label: "Display in this view", icon: ico("eye"), items: displayItems(api(), col) },
+      { label: "Display in this view:", icon: ico("eye"), items: displayItems(api(), col) },
       ["table", "sheet"].includes(view.type) ? { label: "Column width\u2026", icon: ico("move-horizontal"), onSelect: () => openWidthDialog(api(), col) } : null,
       ...readOnly ? [] : columnGroupItems(api(), col),
       { separator: true },
@@ -489,7 +489,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
           ["table", "sheet"].includes(view.type) ? { label: "Layout\u2026", icon: ico("move-horizontal"), onSelect: () => openLayoutMenu(e.currentTarget, api()) } : null,
           ["table", "sheet"].includes(view.type) ? { label: "Row height\u2026", icon: ico("rows-3"), onSelect: () => openRowHeight() } : null,
           ["table", "sheet"].includes(view.type) ? { separator: true } : null,
-          { label: "CSV", icon: ico("file-spreadsheet"), items: csvMenu() }
+          { label: "CSV:", icon: ico("file-spreadsheet"), items: csvMenu() }
         ].filter(Boolean), { width: 210 }) }, ico("ellipsis")),
         readOnly ? null : h("button", { class: "primary add-row-top", onClick: async () => {
           await api().addRow();

@@ -1,5 +1,5 @@
 export const MODES = Object.freeze(["neutral", "light", "dark", "adapt"]);
-export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2 });
+export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2, showHidden: false, printMode: false, favOpen: true });
 // Sidebar titles too long for one line: roll as a marquee, or wrap onto up to `titleLines` (1-4) lines and cut off after.
 export const LONG_TITLES = Object.freeze(["marquee", "wrap"]);
 export const TITLE_LINES = Object.freeze({ min: 1, max: 4 });
@@ -91,7 +91,10 @@ export function sanitizePrefs(raw) {
     sidebarLocked: r.sidebarLocked === void 0 ? DEFAULTS.sidebarLocked : !!r.sidebarLocked,
     remoteImages: sanitizeRemoteImages(r.remoteImages),
     longTitles: LONG_TITLES.includes(r.longTitles) ? r.longTitles : DEFAULTS.longTitles,
-    titleLines: clampInt(r.titleLines, TITLE_LINES, DEFAULTS.titleLines)
+    titleLines: clampInt(r.titleLines, TITLE_LINES, DEFAULTS.titleLines),
+    showHidden: r.showHidden === true,
+    printMode: r.printMode === true,
+    favOpen: r.favOpen !== false
   };
 }
 // Inline tokens set on <html>: only the accent hue/chroma; the CSS blocks keyed on data-mode derive everything else.

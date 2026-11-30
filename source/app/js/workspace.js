@@ -582,6 +582,14 @@ export function createWorkspace(store) {
     else delete p.favorite;
     return savePage(p);
   };
+  // Hidden pages are left out of the sidebar tree only (still linked, found, opened and graphed); absent = shown.
+  const setHidden = async (id, on) => {
+    const p = await getPage(id);
+    if (!p || p.type === "repo" || p.type === "sync") return null;
+    if (on) p.hidden = true;
+    else delete p.hidden;
+    return savePage(p);
+  };
   const movePage = async (id, parentId) => {
     const pages = await listPages();
     const p = pages.find((x) => x.id === id);
@@ -814,6 +822,7 @@ export function createWorkspace(store) {
     listTrash,
     emptyTrash,
     setFavorite,
+    setHidden,
     movePage,
     duplicatePage,
     createSync,

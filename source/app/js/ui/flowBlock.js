@@ -48,7 +48,7 @@ export function flowBody(b, inst, a) {
     render();
   };
   const choice = (label, icon, cur, options, apply) => ({
-    label, icon: ico(icon), hint: options.find((o) => o.value === cur)?.label ?? null,
+    label: `${label}:`, icon: ico(icon), hint: options.find((o) => o.value === cur)?.label ?? null,
     items: options.map((o) => ({ label: o.label, hint: o.value === cur ? "✓ current" : null, onSelect: () => apply(o.value) }))
   });
 
@@ -85,18 +85,18 @@ export function flowBody(b, inst, a) {
     return [
       { header: true, label: short(n.text || n.id) },
       { label: "Rename…", icon: ico("pencil"), onSelect: () => renameNode(id) },
-      { label: "Shape", icon: ico("shapes"), hint: SHAPE_LABELS[n.shape], items: SHAPES.map((s) => ({ label: SHAPE_LABELS[s], hint: s === n.shape ? "✓ current" : null, onSelect: () => mutate((g) => { g.nodes.find((x) => x.id === id).shape = s; }) })) },
-      { label: "Outline and text colour", icon: ico("palette"), hint: n.hue === undefined ? "None" : hueName(n.hue), items: colours.map((c) => ({ label: c.label, swatch: c.v === undefined ? null : swatch(c.v), hint: c.v === n.hue ? "✓ current" : null, onSelect: () => mutate((g) => {
+      { label: "Shape:", icon: ico("shapes"), hint: SHAPE_LABELS[n.shape], items: SHAPES.map((s) => ({ label: SHAPE_LABELS[s], hint: s === n.shape ? "✓ current" : null, onSelect: () => mutate((g) => { g.nodes.find((x) => x.id === id).shape = s; }) })) },
+      { label: "Outline and text colour:", icon: ico("palette"), hint: n.hue === undefined ? "None" : hueName(n.hue), items: colours.map((c) => ({ label: c.label, swatch: c.v === undefined ? null : swatch(c.v), hint: c.v === n.hue ? "✓ current" : null, onSelect: () => mutate((g) => {
         const t = g.nodes.find((x) => x.id === id);
         if (c.v === undefined) delete t.hue;
         else t.hue = c.v;
       }) })) },
-      { label: "Fill", icon: ico("paint-bucket"), hint: n.bg === undefined ? "None" : hueName(n.bg), items: colours.map((c) => ({ label: c.label, swatch: c.v === undefined ? null : swatch(c.v), hint: c.v === n.bg ? "✓ current" : null, onSelect: () => mutate((g) => {
+      { label: "Fill:", icon: ico("paint-bucket"), hint: n.bg === undefined ? "None" : hueName(n.bg), items: colours.map((c) => ({ label: c.label, swatch: c.v === undefined ? null : swatch(c.v), hint: c.v === n.bg ? "✓ current" : null, onSelect: () => mutate((g) => {
         const t = g.nodes.find((x) => x.id === id);
         if (c.v === undefined) delete t.bg;
         else t.bg = c.v;
       }) })) },
-      { label: "Connect to…", icon: ico("link"), items: f.nodes.map((t) => ({ label: short(t.text || t.id), hint: t.id === id ? "itself" : null, onSelect: () => mutate((g) => { g.edges.push({ from: id, to: t.id }); }) })) },
+      { label: "Connect to:", icon: ico("link"), items: f.nodes.map((t) => ({ label: short(t.text || t.id), hint: t.id === id ? "itself" : null, onSelect: () => mutate((g) => { g.edges.push({ from: id, to: t.id }); }) })) },
       { label: "Copy link to box", icon: ico("link"), onSelect: () => copyBoxLink(id) },
       { separator: true },
       { label: "Move earlier", icon: ico("arrow-up"), disabled: i === 0, onSelect: () => mutate((g) => { [g.nodes[i - 1], g.nodes[i]] = [g.nodes[i], g.nodes[i - 1]]; }) },

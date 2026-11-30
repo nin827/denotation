@@ -221,10 +221,11 @@ export function valuesFromProps(columns, props) {
 const yamlString = (s) => (/^[\w][\w .,/@()+-]*$/.test(s) && !/^(true|false|null|yes|no|~|-?\d[\d.e+-]*)$/i.test(s) && !/[:#]\s|\s$/.test(s) ? s : JSON.stringify(s));
 const yamlKey = (s) => (/^[A-Za-z_][\w -]*$/.test(s) && !/\s$/.test(s) ? s : JSON.stringify(s));
 /** YAML front-matter lines (without the --- fences) for a title and its properties. */
-export function frontMatter(title, props, titleOf = null) {
+export function frontMatter(title, props, titleOf = null, { hidden = false } = {}) {
   const lines = [`title: ${JSON.stringify(String(title ?? ""))}`];
+  if (hidden) lines.push("hidden: true"); // page hidden from the sidebar (round-trips through Markdown)
   for (const p of Array.isArray(props) ? props : []) {
-    if (p.name.toLowerCase() === "title") continue;
+    if (p.name.toLowerCase() === "title" || (hidden && p.name.toLowerCase() === "hidden")) continue;
     const v = p.value;
     let out;
     if (p.type === "multi") out = Array.isArray(v) && v.length ? `[${v.map((x) => JSON.stringify(x)).join(", ")}]` : "[]";

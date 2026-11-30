@@ -132,14 +132,14 @@ export function tableBody(b, inst, a) {
       { header: true, label: "Table" },
       { label: "Header row", icon: ico(headRow() ? "square-check" : "square"), hint: isSource ? "data source" : null, disabled: isSource, onSelect: () => toggle("headerRow") },
       { label: "Header column", icon: ico(b.headerCol ? "square-check" : "square"), onSelect: () => toggle("headerCol") },
-      { label: `Row ${r + 1}`, icon: ico("rows-3"), items: [
+      { label: `Row ${r + 1}:`, icon: ico("rows-3"), items: [
         { label: "Add row above", icon: ico("arrow-up"), disabled: rows >= TABLE_LIMITS.maxRows, onSelect: applyEdit(() => tableInsertRow(b, r), r, c) },
         { label: "Add row below", icon: ico("arrow-down"), disabled: rows >= TABLE_LIMITS.maxRows, onSelect: applyEdit(() => tableInsertRow(b, r + 1), r + 1, c) },
         { label: "Delete row", icon: ico("trash"), danger: true, disabled: rows <= 1, onSelect: applyEdit(() => tableDeleteRow(b, r), r, c) },
         { label: "Row height\u2026", icon: ico("move-vertical"), hint: b.rowHeights?.[r] ?? "auto", onSelect: () => askHeight(r) },
         { label: "Reset row height", icon: ico("rotate-ccw"), disabled: !b.rowHeights?.[r], onSelect: () => setRow(r, null) }
       ] },
-      { label: `Column ${c + 1}`, icon: ico("columns-3"), items: [
+      { label: `Column ${c + 1}:`, icon: ico("columns-3"), items: [
         { label: "Add column left", icon: ico("arrow-left"), disabled: cols >= TABLE_LIMITS.maxCols, onSelect: applyEdit(() => tableInsertCol(b, c), r, c) },
         { label: "Add column right", icon: ico("arrow-right"), disabled: cols >= TABLE_LIMITS.maxCols, onSelect: applyEdit(() => tableInsertCol(b, c + 1), r, c + 1) },
         { label: "Delete column", icon: ico("trash"), danger: true, disabled: cols <= 1, onSelect: applyEdit(() => tableDeleteCol(b, c), r, c) },

@@ -374,7 +374,7 @@ export function createBlockEditor(container, ctx) {
     };
     setBlockMenu(b, () => [
       { header: true, label: "Code" },
-      ctx.locked ? null : { label: "Language", icon: ico("code"), hint: b.lang || "plain", items: langs.map((l) => ({
+      ctx.locked ? null : { label: "Language:", icon: ico("code"), hint: b.lang || "plain", items: langs.map((l) => ({
         label: l,
         hint: (b.lang || "plain") === l ? "\u2713 current" : null,
         onSelect: () => {

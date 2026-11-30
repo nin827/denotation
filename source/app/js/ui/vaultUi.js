@@ -953,7 +953,7 @@ export function createVaultUi(ctx) {
     const ok = m && m.state !== "needs-permission" && m.state !== "locked";
     const s = live ? st() : {};
     return [
-      { label: "Import / Export", icon: ico("arrow-left-right"), items: [...exportItems(), { separator: true }, ...importItems()] },
+      { label: "Manage:", icon: ico("arrow-left-right"), items: [...exportItems(), { separator: true }, ...importItems()] },
       ok ? { label: coolLabel("Pull"), icon: ico("download"), hint: s.incoming ? "new" : "", disabled: !!coolLeft(), onSelect: () => transfer("pull") } : null,
       ok ? { label: coolLabel("Push"), icon: ico("upload"), hint: s.unpushed ? String(s.unpushed) : "", disabled: !!coolLeft(), onSelect: () => transfer("push") } : null,
       m && m.state === "needs-permission" ? { label: "Reconnect storage", icon: ico("refresh-cw"), onSelect: reconnectAll } : null,

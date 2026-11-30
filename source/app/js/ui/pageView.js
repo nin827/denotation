@@ -301,7 +301,25 @@ export function renderHeader(env, target, opts = {}) {
     banner,
     h("div", { class: "quick-row" }, !hasIcon && !locked ? addIcon : null, !target.cover && !locked && !isRow ? addCover : null),
     h("div", { class: "title-row" }, iconBtn, titleInput),
+    !isRow && target.hidden && target.type !== "repo" ? hiddenBadge(env, target) : null,
     panel
+  );
+}
+/** Hide a page from (or show it in) the sidebar tree; it stays reachable by link, search and the graph. */
+async function setHiddenFlag(env, target, on) {
+  await env.ws.setHidden(target.id, on);
+  await env.refresh();
+  toast(on ? "Hidden from the sidebar. It still opens by link and search." : "Shown in the sidebar again");
+  env.rerender();
+}
+/** The small "Hidden" badge (icon + text) next to the title of a page hidden from the sidebar, with a way to unhide. */
+function hiddenBadge(env, target) {
+  return h(
+    "div",
+    { class: "hidden-badge", role: "status" },
+    ico("eye-off"),
+    h("span", {}, "Hidden"),
+    h("button", { type: "button", title: "Show this page in the sidebar again", onClick: () => setHiddenFlag(env, target, false) }, "Unhide")
   );
 }
 /** Archived page: read-only notice with Restore / Move to trash, and a link back to the row it came from. */
@@ -494,7 +512,7 @@ function pageMenuItems(env, target, opts) {
       items.push({ label: on ? "Row pages (on)" : "Row pages (off)", icon: ico(on ? "square-check" : "square"), hint: on ? "rows open as pages" : "rows are data only", onSelect: () => toggleRowPages(env, target) });
       const rowTemplates = all.filter((p) => p.template && p.templateFor === target.id && !isHidden(all, p));
       items.push({ label: "New row template", icon: ico("layout-template"), onSelect: () => newRowTemplate(env, target) });
-      if (rowTemplates.length) items.push({ label: "New row from template", icon: ico("copy-plus"), items: rowTemplates.map((t) => ({ label: t.title || "Untitled", icon: pageIcon(t), onSelect: () => useTemplate(env, t) })) });
+      if (rowTemplates.length) items.push({ label: "New row from template:", icon: ico("copy-plus"), items: rowTemplates.map((t) => ({ label: t.title || "Untitled", icon: pageIcon(t), onSelect: () => useTemplate(env, t) })) });
     }
     if (target.type === "doc") {
       items.push({ label: target.template ? "Template (on)" : "Template", icon: ico("layout-template"), hint: target.template ? "listed under Templates" : null, onSelect: async () => {
@@ -506,7 +524,7 @@ function pageMenuItems(env, target, opts) {
       } });
       if (target.template) {
         const dbs = all.filter((p) => p.type === "database" && !p.sourceId && !isHidden(all, p)).slice(0, 40);
-        items.push({ label: "Template for", icon: ico("table-properties"), hint: target.templateFor ? "rows" : "pages", items: [
+        items.push({ label: "Template for:", icon: ico("table-properties"), hint: target.templateFor ? "rows" : "pages", items: [
           { label: "New pages", icon: ico(target.templateFor ? "minus" : "check"), onSelect: async () => {
             await ws.setTemplate(target.id, true, { templateFor: null });
             await env.refresh();
@@ -528,6 +546,7 @@ function pageMenuItems(env, target, opts) {
       { label: `${target.fullWidth ? "Full width (on)" : "Full width"}`, icon: ico("maximize-2"), onSelect: () => pick("fullWidth") },
       { label: `${target.smallText ? "Small text (on)" : "Small text"}`, icon: ico("a-large-small"), onSelect: () => pick("smallText") },
       { label: `${target.locked ? "Lock page (on)" : "Lock page"}`, icon: ico("lock"), onSelect: () => pick("locked") },
+      { label: target.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(target.hidden ? "eye" : "eye-off"), hint: target.hidden ? "now hidden" : null, onSelect: () => setHiddenFlag(env, target, !target.hidden) },
       { label: "Duplicate", icon: ico("copy"), onSelect: async () => {
         const c = await ws.duplicatePage(target.id);
         await env.refresh();
@@ -539,7 +558,7 @@ function pageMenuItems(env, target, opts) {
     const homes = all.filter((p) => ["doc", "repo"].includes(p.type) && !banned.has(p.id) && !isHidden(all, p) && !inTemplate(all, p) && p.id !== target.parentId).slice(0, 40);
     if (homes.length && target.type !== "repo") {
       items.push({
-        label: "Move to",
+        label: "Move to:",
         icon: ico("corner-up-right"),
         items: homes.map((p) => ({ label: p.title || "Untitled", icon: pageIcon(p), onSelect: async () => {
           await ws.movePage(target.id, p.id);

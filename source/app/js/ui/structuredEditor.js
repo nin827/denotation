@@ -49,7 +49,7 @@ const itemField = (label, ...kids) => h("label", { class: "st-field" }, label, .
 function termImportItems(terms, add) {
   const texts = (list) => list.map((t) => t.text);
   const groupMenu = (label, list) => ({
-    label: `${label} (${list.length})`,
+    label: `${label} (${list.length}):`,
     items: [
       { label: `Add "${label}" as one choice`, onSelect: () => add([label]) },
       { label: `Add its ${list.length} terms`, onSelect: () => add(texts(list)) },
@@ -67,14 +67,14 @@ function termImportItems(terms, add) {
       { label: `Add all ${deep.length} term${deep.length === 1 ? "" : "s"} inside`, onSelect: () => add(texts(deep)) },
       { separator: true },
       ...direct.map((m) => isGroup(m) && !path.has(m.id) && path.size < 8
-        ? { label: `${m.text} (${memberTerms(terms, m.id, { deep: true }).length})`, items: groupItems(m, new Set([...path, m.id])) }
+        ? { label: `${m.text} (${memberTerms(terms, m.id, { deep: true }).length}):`, items: groupItems(m, new Set([...path, m.id])) }
         : { label: m.text, onSelect: () => add([m.text]) })
     ];
   };
   const out = [{ label: `All terms (${terms.length})`, onSelect: () => add(texts(terms)) }, { separator: true }];
   const roots = terms.filter((t) => isGroup(t) && !groupsOf(terms, t.id).length);
   if (roots.length) {
-    for (const g of roots) out.push({ label: `${g.text} (${memberTerms(terms, g.id, { deep: true }).length})`, items: groupItems(g) });
+    for (const g of roots) out.push({ label: `${g.text} (${memberTerms(terms, g.id, { deep: true }).length}):`, items: groupItems(g) });
     out.push({ separator: true });
   }
   for (const g of groupTerms(terms)) {
@@ -85,7 +85,7 @@ function termImportItems(terms, add) {
       out.push(groupMenu(name, all));
       continue;
     }
-    out.push({ label: `${name} (${all.length})`, items: [
+    out.push({ label: `${name} (${all.length}):`, items: [
       { label: `Add "${name}" as one choice`, onSelect: () => add([name]) },
       { label: `Add all its ${all.length} terms`, onSelect: () => add(texts(all)) },
       { separator: true },

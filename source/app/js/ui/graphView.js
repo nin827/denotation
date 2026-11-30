@@ -357,7 +357,7 @@ export function graphBlockBody(b, inst, a) {
   const mark = (on) => (on ? "\u2713 current" : null);
   setBlockMenu(b, () => {
     const scopeName = scope() === "local" ? "This page" : scope() === "workspace" ? "Whole workspace" : repos().find((r) => r.id === scope())?.title || "Repository";
-    const view = { label: "View", icon: ico(mode === "list" ? "list" : "waypoints"), hint: mode === "list" ? "List" : "Graph", viewOnly: true, items: [["canvas", "Graph", "waypoints"], ["list", "List", "list"]].map(([m, label, icon]) => ({
+    const view = { label: "View:", icon: ico(mode === "list" ? "list" : "waypoints"), hint: mode === "list" ? "List" : "Graph", viewOnly: true, items: [["canvas", "Graph", "waypoints"], ["list", "List", "list"]].map(([m, label, icon]) => ({
       label,
       icon: ico(icon),
       hint: mark(mode === m),
@@ -368,7 +368,7 @@ export function graphBlockBody(b, inst, a) {
       }
     })) };
     if (ctx.locked) return [view];
-    const items = [{ header: true, label: "Graph" }, { label: "Graph of", icon: ico("waypoints"), hint: scopeName, items: [["local", "This page (local)"], ["workspace", "Whole workspace"], ...repos().map((r) => [r.id, r.title || "Untitled"])].map(([v, label]) => ({
+    const items = [{ header: true, label: "Graph" }, { label: "Graph of:", icon: ico("waypoints"), hint: scopeName, items: [["local", "This page (local)"], ["workspace", "Whole workspace"], ...repos().map((r) => [r.id, r.title || "Untitled"])].map(([v, label]) => ({
       label,
       hint: mark(scope() === v),
       onSelect: () => {
@@ -377,7 +377,7 @@ export function graphBlockBody(b, inst, a) {
         g.setFilter(filter());
       }
     })) }];
-    if (scope() === "local") items.push({ label: "Depth", icon: ico("git-fork"), hint: `${depth()} step${depth() === 1 ? "" : "s"}`, items: [1, 2, 3].map((d) => ({
+    if (scope() === "local") items.push({ label: "Depth:", icon: ico("git-fork"), hint: `${depth()} step${depth() === 1 ? "" : "s"}`, items: [1, 2, 3].map((d) => ({
       label: `${d} step${d === 1 ? "" : "s"}`,
       hint: mark(depth() === d),
       onSelect: () => {

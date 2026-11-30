@@ -9,3 +9,29 @@
   h1, h2, h3, h4 { break-after: avoid; }
   a { color: inherit; text-decoration: underline; }
 }
+
+/* Print mode (Workspace menu > Show: > Print mode): the same clean reading view on screen, as `html[data-print]`.
+   White paper and dark text whatever the theme, no app chrome, a comfortable reading width. Esc or the floating button leaves it. */
+:root[data-print], :root[data-print][data-mode] {
+  --bg: #ffffff; --bg-soft: #f6f6f6; --bg-hover: #ececec; --text: #1a1a1a; --muted: #4a4a4a; --border: #d4d4d4; --border-ctl: #6e6e6e;
+  --accent: #1a4fa0; --accent-soft: #e6eefb; --accent-ink: #12397a; --on-accent: #ffffff; color-scheme: light;
+}
+:root[data-print] body { background: #ffffff; color: #1a1a1a; }
+:root[data-print] #app { display: block; height: auto; }
+:root[data-print] #sidebar, :root[data-print] #side-open, :root[data-print] #side-edge, :root[data-print] #side-scrim,
+:root[data-print] .db-toolbar, :root[data-print] .gutter, :root[data-print] .handle-icon, :root[data-print] .add-row, :root[data-print] .add-row-top,
+:root[data-print] .row-actions, :root[data-print] .view-tabs, :root[data-print] .page-actions, :root[data-print] .quick-row, :root[data-print] .cover-btn,
+:root[data-print] .page-bar, :root[data-print] .hidden-badge, :root[data-print] .add-col, :root[data-print] .props-add { display: none !important; }
+:root[data-print] #main { overflow: visible; height: auto; padding: 32px max(var(--gutter), env(safe-area-inset-right, 0px)) 96px max(var(--gutter), env(safe-area-inset-left, 0px)); }
+:root[data-print] #main > * { max-width: 46rem; margin-inline: auto; }
+:root[data-print] .blk-ta::placeholder, :root[data-print] .page-title::placeholder { color: transparent; }
+:root[data-print] a { text-decoration: underline; }
+.print-exit { position: fixed; z-index: 60; right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); display: inline-flex; align-items: center; gap: var(--sp-6); padding: 8px 14px; background: #1a1a1a; color: #ffffff; border: 1px solid #1a1a1a; border-radius: var(--r-pill); box-shadow: var(--shadow-float); font-size: var(--fs-ui); }
+.print-exit:hover { background: #333333; }
+@media print {
+  .print-exit { display: none !important; }
+  :root, :root[data-mode] { --bg: #ffffff; --bg-soft: #f6f6f6; --bg-hover: #ececec; --text: #1a1a1a; --muted: #4a4a4a; --border: #d4d4d4; color-scheme: light; }
+  body { background: #ffffff !important; color: #1a1a1a !important; }
+  .page-bar, .quick-row, .cover-btn, .gutter, .hidden-badge, .add-col, .props-add { display: none !important; }
+  #main > * { max-width: 46rem; margin-inline: auto; }
+}

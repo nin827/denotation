@@ -149,7 +149,7 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
   const items = [];
   if (texty || b.type === "code") {
     items.push({
-      label: "Turn into",
+      label: "Turn into:",
       icon: ico("replace"),
       items: CATALOG.filter((e) => e.turn && (e.type || e.id) !== b.type || e.props?.fold && !b.fold && (e.type || e.id) === b.type).filter((e) => !(b.type === "code" && e.id === "code")).map((e) => ({ label: e.label, onSelect: () => a.turnInto(b, e) }))
     });
@@ -159,7 +159,7 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
   }
   if (b.type === "callout") {
     const look = calloutLook(b);
-    items.push({ label: "Callout style", icon: ico("swatch-book"), hint: look.preset?.label ?? null, items: CALLOUT_PRESETS.map((p) => ({
+    items.push({ label: "Callout style:", icon: ico("swatch-book"), hint: look.preset?.label ?? null, items: CALLOUT_PRESETS.map((p) => ({
       label: p.label,
       icon: iconNode(p.icon, "icon:lightbulb"),
       hint: look.preset?.id === p.id ? "\u2713" : null,
@@ -180,7 +180,7 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
   }
   if (b.type === "columns") {
     items.push({
-      label: "Column count",
+      label: "Column count:",
       icon: ico("columns-3"),
       items: Array.from({ length: COLUMN_LIMITS.max - COLUMN_LIMITS.min + 1 }, (_, i) => {
         const n = COLUMN_LIMITS.min + i;
@@ -214,7 +214,7 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
   const targets = ctx.livePages().filter((p) => p.type === "doc" && p.id !== inst.container.id).slice(0, 40);
   if (targets.length) {
     items.push({
-      label: "Move to page",
+      label: "Move to page:",
       icon: ico("corner-up-right"),
       items: targets.map((p) => ({ label: p.title || "Untitled", icon: pageIcon(p), onSelect: () => a.moveToPage(b, p.id) }))
     });

@@ -27,7 +27,7 @@ export function pivotBody(b, inst, a) {
   /** One setting as a submenu of choices; the current one is marked with a check and the word "current". */
   const choice = (label, icon, cur, options, onPick) => {
     const shown = options.find((o) => o.value === (cur ?? ""));
-    return { label, icon: ico(icon), hint: shown?.label ?? null, items: options.map((o) => ({
+    return { label: `${label}:`, icon: ico(icon), hint: shown?.label ?? null, items: options.map((o) => ({
       label: o.label,
       hint: o.value === (cur ?? "") ? "\u2713 current" : null,
       onSelect: () => onPick(o.value || null)
