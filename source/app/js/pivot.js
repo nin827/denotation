@@ -7,7 +7,7 @@ export const PIVOT_AGGS = [
   { id: "min", label: "Min", numeric: true },
   { id: "max", label: "Max", numeric: true }
 ];
-// multi-select, relation and rollup cells group by their whole text ("A, B"), like array columns
+// choice, relation and rollup cells group by their whole text ("A, B"), like array columns
 const PIVOT_FIELD_TYPES = ["select", "multiSelect", "relation", "rollup", "checkbox", "text", "date", "number", "array", "dictionary"];
 export const pivotFields = (columns) => columns.filter((c) => PIVOT_FIELD_TYPES.includes(c.type));
 export const pivotValueFields = (columns) => columns.filter(isNumeric);

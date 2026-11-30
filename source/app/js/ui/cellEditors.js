@@ -313,7 +313,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
 }
 
 /**
- * A multi-select or relation cell: its chips, opening the picker on click / Enter / Space. Relation chips are links,
+ * A choice or relation cell: its chips, opening the picker on click / Enter / Space. Relation chips are links,
  * so a relation cell is a box with a visible edit button (links cannot sit inside a button). Obfuscate, hide and
  * marquee show a face instead of chips. The picker validates, so commit gets a clean value.
  */

@@ -1,4 +1,4 @@
-// Choice (multi-select) columns beyond the listed options: custom text / number values and @ page references.
+// Choice (type id `multiSelect`) columns beyond the listed options: custom text / number values and @ page references.
 // Config (on the column): custom "any" (the default) | "text" | "number" | "none", refs (true: @ / @@ pick a page), refShow (the page property
 // shown for a reference; empty = the page's Title). A value is an array of items: option strings, custom strings, custom
 // numbers, and references written "@<pageId>" (stored by id, so renaming a page never breaks them). Pure: no DOM.

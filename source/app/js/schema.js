@@ -183,7 +183,7 @@ export function choiceBlock(cfg, list, id) {
   return null;
 }
 /**
- * Multi-select ("Choice"): an array of items, unique, the listed options first (in option order) then custom values and @ page
+ * Choice (type id `multiSelect`): an array of items, unique, the listed options first (in option order) then custom values and @ page
  * references in the order given, within the maximum and pair rules. Custom text / numbers and references only where the column
  * allows them (js/choice.js). `strict` throws on the first bad item; otherwise bad items are dropped (reconcile).
  */
@@ -307,7 +307,7 @@ export function reconcile(col, value) {
   const r = validate(col, value);
   if (r.ok) return r.value;
   const cfg = col.config || {};
-  // multi-select: unknown options dropped; relation: anything but row ids dropped, cut to the limit
+  // choice: unknown options dropped; relation: anything but row ids dropped, cut to the limit
   if (col.type === "multiSelect") return normalizeMulti(cfg, value, false);
   // structured: text that breaks the lines is kept as written (never dropped); the editor flags it
   if (col.type === "structured") return typeof value === "string" || Array.isArray(value) ? value : [];

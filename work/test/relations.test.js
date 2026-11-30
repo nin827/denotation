@@ -1,4 +1,4 @@
-// Multi-select, relation and rollup columns: schema, rollup computation, filters / sorts, CSV, formulas, refresh, MCP.
+// Choice, relation and rollup columns: schema, rollup computation, filters / sorts, CSV, formulas, refresh, MCP.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validate, reconcile, defaultValue, validateColumn, summarize, typeLabel, describe, isComputed, ROLLUP_FNS, rollupText, RELATION_MAX } from "../../source/app/js/schema.js";
@@ -36,7 +36,7 @@ const itemRows = () => [
 const related = (rows = itemRows(), db = items) => new Map([["db-items", { db, rows, byId: new Map(rows.map((r) => [r.id, r])) }]]);
 const rollup = (fn, target, id = `r-${fn}`) => ({ id, name: `R ${fn} ${target}`, type: "rollup", config: { relation: "rel", target, fn } });
 
-test("multi-select: validate keeps option order, rejects unknowns; reconcile drops them", () => {
+test("choice: validate keeps option order, rejects unknowns; reconcile drops them", () => {
   assert.deepEqual(validate(MS, ["blue", "red", "blue"]), { ok: true, value: ["red", "blue"] });
   assert.deepEqual(validate(MS, "green").value, ["green"]);
   assert.deepEqual(validate(MS, null).value, []);
@@ -257,7 +257,7 @@ test("splitOptions keeps options with commas; fromText maps titles to ids", () =
   assert.equal(fromText(rollup("sum", "i-price"), "5"), undefined);
 });
 
-test("CSV round trip: multi-select and relation by text, rollups exported and never imported", () => {
+test("CSV round trip: choice and relation by text, rollups exported and never imported", () => {
   clearTitles();
   indexRows(items, itemRows());
   const r = rollup("sum", "i-price", "sum");
@@ -277,7 +277,7 @@ test("CSV round trip: multi-select and relation by text, rollups exported and ne
   assert.deepEqual(back[1].ms, []);
 });
 
-test("formulas read multi-select as a list and relations as titles, and can read rollups", () => {
+test("formulas read choice as a list and relations as titles, and can read rollups", () => {
   clearTitles();
   indexRows(items, itemRows());
   const cnt = rollup("count", "i-name", "cnt");
@@ -389,7 +389,7 @@ test("duplicating databases together remaps relation targets and row ids", async
   assert.ok(o2.values.rel.every((id) => ids2.has(id)));
 });
 
-test("workspace CSV append matches relation titles and keeps known multi-select options", async () => {
+test("workspace CSV append matches relation titles and keeps known choice options", async () => {
   clearTitles();
   const { ws, a, b } = await makeWs();
   b.columns.push({ id: "ms", name: "Tags", type: "multiSelect", config: { options: ["x", "y"], custom: "none" } });
@@ -497,7 +497,7 @@ test("MCP: relation titles shown only for readable rows, rollups withheld from u
   assert.ok(hits.results.some((h) => h.id === "o1"));
   const secret = await call("search", { query: "launch" });
   assert.equal(secret.results.length, 0);
-  // create a database with a multi-select column
+  // create a database with a choice column
   const made = await call("create_page", { title: "New", parentId: "repo", type: "database", columns: [{ name: "Tags", type: "multiSelect", options: ["p", "q"] }] });
   const page = store.state.pages.find((p) => p.id === made.created.id);
   assert.deepEqual(page.columns[0].config.options, ["p", "q"]);

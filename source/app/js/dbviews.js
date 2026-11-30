@@ -101,7 +101,7 @@ export const ruleValue = (col, values, path) => {
 };
 const jsonText = (v) => v == null ? "" : typeof v === "string" ? v : JSON.stringify(v);
 export const isNumeric = (col) => col.type === "number" || col.type === "formula" || col.type === "rollup" && rollupKind(col) === "number";
-/** Text of a multi-select / relation cell for filters and sorts (relation: the related rows' titles). */
+/** Text of a choice / relation cell for filters and sorts (relation: the related rows' titles). */
 const listText = (col, v) => col.type === "relation" ? relationTitles(col, v).join(", ") : Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
 export function isEmpty(col, v) {
   if (col.type === "checkbox") return false;

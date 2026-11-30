@@ -1,4 +1,4 @@
-// Multi-select and relation cells: their chips and their pickers (a searchable checklist in a dialog).
+// Choice and relation cells: their chips and their pickers (a searchable checklist in a dialog).
 import { validate, choiceBlock } from "../schema.js";
 import { choiceLabel, refId, itemOk, itemFromText, findPages, makeRef, allowsText, allowsNumber, allowsRefs } from "../choice.js";
 import { titleEntry, relationItems } from "../relationIndex.js";
@@ -25,7 +25,7 @@ export function filterItems(items, query, max = PICK_MAX) {
 }
 
 /**
- * The chips of a multi-select or relation value. Relation chips are links to the related rows (`#row-<id>`); a click on
+ * The chips of a choice or relation value. Relation chips are links to the related rows (`#row-<id>`); a click on
  * one navigates without opening the cell's editor. A relation whose target is not loaded yet shows a count.
  */
 export function chipNodes(col, value) {
@@ -53,7 +53,7 @@ export function chipNodes(col, value) {
   }, it.title));
 }
 
-/** Opens the picker of a multi-select or relation cell; onSave(value) gets the validated new value. */
+/** Opens the picker of a choice or relation cell; onSave(value) gets the validated new value. */
 export function openPicker(col, value, onSave) {
   return col.type === "relation" ? openRelationPicker(col, value, onSave) : openMultiSelectEditor(col, value, onSave);
 }

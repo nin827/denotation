@@ -153,7 +153,7 @@ Trashing a page also hides the pages inside it. Deleting a database row from its
 
 ### Properties
 
-Any page or database can have properties under its title: text, number, date, select, multi-select, checkbox, URL or a link to another page. Add one with **Add a property** (page **⋯** menu, or the link under the list). Click a property's name (or right-click it, or press Shift+F10) to edit, move or delete it. Click **Properties** to fold the list. Database rows use their columns as properties.
+Any page or database can have properties under its title: text, number, date, select, choice, checkbox, URL or a link to another page. Add one with **Add a property** (page **⋯** menu, or the link under the list). Click a property's name (or right-click it, or press Shift+F10) to edit, move or delete it. Click **Properties** to fold the list. Database rows use their columns as properties.
 
 ### Templates
 

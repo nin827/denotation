@@ -80,7 +80,7 @@ export function createWorkspaceLinks() {
 
 // ---------- graph node records ----------
 const kindOf = (p) => (p.type === "database" ? "database" : p.type === "repo" ? "repo" : "page");
-/** page.props ([{ name, type, value }]) -> { name: value } for style rules; a multi-select named Tags also fills tags. */
+/** page.props ([{ name, type, value }]) -> { name: value } for style rules; a choice named Tags also fills tags. */
 export function propValues(props) {
   const out = {};
   const set = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }); // "__proto__" stays data

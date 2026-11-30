@@ -7,7 +7,7 @@ export const PROP_TYPES = [
   { id: "number", label: "Number", icon: "hash" },
   { id: "date", label: "Date", icon: "calendar" },
   { id: "select", label: "Select", icon: "circle-chevron-down" },
-  { id: "multi", label: "Multi-select", icon: "tags" },
+  { id: "multi", label: "Choice", icon: "tags" },
   { id: "checkbox", label: "Checkbox", icon: "square-check" },
   { id: "url", label: "URL", icon: "link" },
   { id: "page", label: "Page link", icon: "file-text" }

@@ -50,7 +50,7 @@ export function openPropDialog(prop, onSave, { taken = [] } = {}) {
   });
 }
 
-/** Multi-select chooser: a checkbox list plus a field for a new option. */
+/** Choice chooser: a checkbox list plus a field for a new option. */
 function openMultiDialog(prop, onSave) {
   const chosen = new Set(prop.value ?? []);
   const list = h("div", { class: "multi-list", role: "group", "aria-label": prop.name });

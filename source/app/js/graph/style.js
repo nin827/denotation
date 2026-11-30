@@ -3,7 +3,7 @@
 //
 // Rule: { when, icon?, color?, size? }
 //   when: one condition or an array of conditions (all must hold). A condition is
-//     { prop: "Status", op, value }                  a page property (props[name]; arrays = multi-select)
+//     { prop: "Status", op, value }                  a page property (props[name]; arrays = choice)
 //     { field: "type" | "repo" | "db" | "tag" | "links" | "title", op, value }
 //   op: is | isNot | contains | notContains | empty | notEmpty | gt | gte | lt | lte | in   (strings compare
 //       case-insensitively; for arrays "is"/"contains" mean "any element", "isNot"/"notContains" mean "no element")

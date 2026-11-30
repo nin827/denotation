@@ -160,7 +160,7 @@ export function createWorkspace(store) {
     return page;
   };
   const CSV_MAX_ROWS = 5e3;
-  // imported cells: valid values as they are, others reconciled (multi-select keeps its known options) or defaulted
+  // imported cells: valid values as they are, others reconciled (choice keeps its known options) or defaulted
   const checked = (col, v) => {
     const r = validate(col, v);
     return r.ok ? r.value : reconcile(col, v);
