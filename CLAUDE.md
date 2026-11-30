@@ -89,6 +89,11 @@ Full details in `README_TECHNICAL.md`. In short:
 - Keep each record under ~250 KB (also matters for sync). Rows cache formula results in `row.values[colId]`; `applyFormulas` recomputes them.
 - AI access: `source/mcp/` is a Node-only MCP server (built-ins only, no dependencies). `js/permissions.js` must stay
   pure because Node imports it. The server never writes `permissions.json`.
+- 0.3 data model (details in `README_TECHNICAL.md` §7): pages have a fractional `order` (sort key `order ?? createdAt`);
+  repositories carry `name` (identifier), `home` and `types` (linked JSON types, ids `f_…` / `c_…`); databases carry
+  `name` and `primaryKey`; a `backlink` column is computed from a relation and never stored. Folder locations use
+  storage layout 2 (`<Repo>/repo.json, pages/, rows/, tombstones/, files/`, `_workspace/`, manifest `layout: 2`).
+  Load-time migrations never change `updatedAt`.
 - Sidebar rows have no buttons: right-click, long-press or Shift+F10 opens the page menu. Long titles roll as a marquee.
 
 ## Theme (reference: studyblock `js/lib/theme.js`, `css/style.css`)

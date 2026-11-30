@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3 (2026-11-30)
 
 - **Two-way relations:** a relation column's **Two-way** switch adds a read-only back-reference column in the related database, listing the rows that link to it (computed, never stored; works in filters, sorts, rollups, LOOKUP, exports and the AI connector).
 - **Graph view** for databases: rows as nodes (colour and size from columns), edges from up to 2 one-way relations or 1 two-way relation, extra **Sources** to compare, and **Link mode** to link rows by dragging an arrow (tap-tap on touch, keyboard through the node list).

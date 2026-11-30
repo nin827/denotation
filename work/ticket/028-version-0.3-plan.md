@@ -1,6 +1,6 @@
 # 028: Version 0.3 plan
 
-Status: open (order confirmed 2026-11-30)
+Status: done (0.3)
 Raised: 2026-11-30
 
 Work for 0.3 is split into groups. Each group = one or a few tested commits, pushed together, with a CHANGELOG

@@ -5,15 +5,21 @@ tickets in `work/ticket/`.
 
 ## Where things are
 
-- Version **0.2** (`config.version`, `package.json`). `main` = the work branch, deployed to GitHub Pages from `main`
+- Version **0.3** (`config.version`, `package.json`). `main` = the work branch, deployed to GitHub Pages from `main`
   (the root `index.html` forwards to `source/app/`).
-- Tests: `npm test` (unit, built-in runner, ~690 tests incl. seeded fuzz; on Windows 4 fail that also failed before (symlink permissions, root redirect hash, path traversal)), browser e2e in `work/test/e2e/*.cjs`
+- Tests: `npm test` (unit, built-in runner, ~1100 tests incl. seeded fuzz; on Windows 4 fail that also failed before (symlink permissions, root redirect hash, path traversal)), browser e2e in `work/test/e2e/*.cjs`
   (Playwright, `PORT=809x`, never 8080). Run any e2e with the CSP watcher:
   `node -r ./work/test/e2e/csp-watch.cjs work/test/e2e/<test>.cjs`.
 - Docs: `README_INSTRUCTION.md` (user guide), `README_TECHNICAL.md` (architecture), `CHANGELOG.md`.
 
 ## Built recently (newest first)
 
+- **0.3** (see CHANGELOG, tickets 023–033): two-way relations (computed back columns), database graph view
+  (`graph/dbModel.js`, `ui/dbGraph.js`), formulas `#column` / `#row` with database names and primary keys
+  (`dbNames.js`), linked JSON types with stable ids (`typeTree.js`, `typeLibrary.js`, `ui/typesPanel.js`), term
+  domains and references, rename follow-ups (`renameFollow.js`), sidebar drag order (`page.order`), repository home
+  page and names, storage layout 2 (repository folders, `files/` with sidecars; `layout.js`, `adapters/layoutIo.js`,
+  `fileStore.js`) and the IndexedDB `dbidx` index. Storage and types were reviewed twice by Opus; repro scripts passed.
 - Browser copy in **IndexedDB** (`adapters/indexeddb.js`, one-time verified migration from localStorage; roadmap item 2 done). Known cost: `list("rows",{dbId})` reads every row; add a dbId index if big workspaces feel slow. E2e scripts that seed `denotion:pages:*` in localStorage (`smoke.cjs`, `embeds2.cjs`, `fuzz-xss.cjs`) need updating for IndexedDB.
 - **Change folder…** for local folder locations too.
 - **0.2** (see CHANGELOG): relation / rollup / LOOKUP, Choice column (limits, pair rules, custom values, `@` refs),
@@ -45,8 +51,10 @@ tickets in `work/ticket/`.
 
 ## Open / waiting on the owner
 
-- **025 linked JSON types / stable ids:** design only, waiting on the owner's answers.
-- **026 Term groups, `@#`, `!@@`:** built with defaults; questions and known gaps in the ticket.
+- **0.3 known gaps:** OneDrive `removeDir` lists then deletes (a file written in between goes to the recycle bin; an
+  If-Match would fix it). A hand-made duplicate repository folder that has its own `repo.json` is still read as data.
+  A json column whose schema is hand-replaced in Columns-as-JSON leaves old id values as unknown keys (kept, not lost).
+- **033 defaults taken:** databases got an identifier name; `#column` ignores view filters. Confirm with the owner.
 - **020 cloud:** Google client ID is in; sign-in and sync work against real Drive (drive.file). Still to try with the real service: full access, folder browser, Change folder. Azure app ID still missing. Follow-ups listed in the ticket.
 - The Notion import of the owner's game database was dropped at the owner's request (2026-11-30).
 - **005 APK:** waiting until the owner tries the installed web app on Android.

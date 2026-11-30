@@ -1,6 +1,6 @@
 # 033: Formula references to whole columns and specific rows
 
-Status: resolved (planned for 0.3)
+Status: done (0.3)
 Raised: 2026-11-30
 
 ## Proposal

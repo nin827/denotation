@@ -1,6 +1,6 @@
 # 032: Column name (identifier) and label (display) are separate
 
-Status: resolved (owner, 2026-11-30); building
+Status: done (0.3)
 Raised: 2026-11-30
 
 ## Decisions
