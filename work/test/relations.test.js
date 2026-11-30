@@ -34,7 +34,7 @@ const itemRows = () => [
   { id: "i3", dbId: "db-items", createdAt: 3, values: { "i-name": "", "i-price": null, "i-date": null, "i-ok": true, "i-tags": [] } }
 ];
 const related = (rows = itemRows(), db = items) => new Map([["db-items", { db, rows, byId: new Map(rows.map((r) => [r.id, r])) }]]);
-const rollup = (fn, target, id = `r-${fn}`) => ({ id, name: `R ${fn} ${target}`, type: "rollup", config: { relation: "rel", target, fn } });
+const rollup = (fn, target, id = `r-${fn}`) => ({ id, name: `R_${fn}_${target}`.replace(/-/g, "_"), type: "rollup", config: { relation: "rel", target, fn } });
 
 test("choice: validate keeps option order, rejects unknowns; reconcile drops them", () => {
   assert.deepEqual(validate(MS, ["blue", "red", "blue"]), { ok: true, value: ["red", "blue"] });
@@ -284,7 +284,7 @@ test("formulas read choice as a list and relations as titles, and can read rollu
   const columns = [MS, REL, cnt,
     { id: "f1", name: "F1", type: "formula", config: { expr: "[Tags]" } },
     { id: "f2", name: "F2", type: "formula", config: { expr: "[Items]" } },
-    { id: "f3", name: "F3", type: "formula", config: { expr: "[R count i-name] * 10" } }];
+    { id: "f3", name: "F3", type: "formula", config: { expr: "[R_count_i_name] * 10" } }];
   const rows = [{ id: "a", values: { ms: ["red", "blue"], rel: ["i1", "gone", "i2"] } }];
   applyRollups(columns, rows, related());
   applyFormulas(columns, rows);
@@ -472,9 +472,10 @@ test("MCP: relation titles shown only for readable rows, rollups withheld from u
   const v = db.rows[0].values;
   assert.deepEqual(v.Items, [{ id: "i1", title: "Apple" }]);
   assert.deepEqual(v.Secrets, []);
-  assert.equal(v["Secret count"], "(no access)");
+  assert.equal(v.secret_count, "(no access)"); // "Secret count" is read converted (ticket 032)
   assert.equal(v.Total, 2);
-  assert.deepEqual(db.columns.find((c) => c.name === "Total"), { id: "sum", name: "Total", type: "rollup", relation: "rel", target: "i-price", fn: "sum" });
+  assert.deepEqual(db.columns.find((c) => c.name === "Total"), { id: "sum", name: "Total", label: "Total", type: "rollup", relation: "rel", target: "i-price", fn: "sum" });
+  assert.equal(db.columns.find((c) => c.id === "scount").name, "secret_count");
   assert.ok(!JSON.stringify(db).includes("Launch codes"));
   // write by title and id; rollups and formulas recomputed
   perms.pages.i2 = { read: "yes" };

@@ -138,6 +138,8 @@ export function graphNodes(pages, rows = []) {
     const cols = db.page.columns || [];
     const props = {};
     for (const c of cols) if (c && typeof c.name === "string") props[c.name] = r.values?.[c.id];
+    // labels too, so graph rules can name a column as it is shown (a name wins over a label)
+    for (const c of cols) if (c && typeof c.label === "string" && c.label.trim() && !Object.hasOwn(props, c.label.trim())) props[c.label.trim()] = r.values?.[c.id];
     const title = rowText(r.values?.[cols[0]?.id]).trim() || "Untitled";
     const node = { id: r.id, title, kind: "row", repo: db.repo, db: r.dbId, props };
     if (r.icon) node.icon = r.icon;

@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import { applyFormulas, formulaShown, isErrorValue, renameColumnRefs } from "../formula.js";
 import { validate, describe, typeLabel, rollupShown, rollupErrorTitle, rollupTitle } from "../schema.js";
 import { applyRollups, loadRelated, hasRelations, rowTitle, titleColumn } from "../relations.js";
@@ -294,10 +295,10 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     const mark = (on) => ico(on ? "check" : "minus");
     return [
       { label: "Chart type", icon: ico("chart-pie"), items: CHART_TYPES.map((t) => ({ label: t.label, icon: mark(c.type === t.id), onSelect: set({ type: t.id }) })) },
-      { label: "X axis (group by)", icon: ico("group"), items: db.columns.filter((col) => ["select", "multiSelect", "checkbox", "text", "date", "number"].includes(col.type)).map((col) => ({ label: col.name, icon: mark(c.x === col.id), onSelect: set({ x: col.id }) })) },
+      { label: "X axis (group by)", icon: ico("group"), items: db.columns.filter((col) => ["select", "multiSelect", "checkbox", "text", "date", "number"].includes(col.type)).map((col) => ({ label: colLabel(col), icon: mark(c.x === col.id), onSelect: set({ x: col.id }) })) },
       { label: "Value", icon: ico("sigma"), items: [
         { label: "Row count", icon: mark(c.agg === "count"), onSelect: set({ agg: "count", y: null }) },
-        ...nums.flatMap((col) => CHART_AGGS.filter((g) => g.id !== "count").map((g) => ({ label: `${g.label} of ${col.name}`, icon: mark(c.agg === g.id && c.y === col.id), onSelect: set({ agg: g.id, y: col.id }) })))
+        ...nums.flatMap((col) => CHART_AGGS.filter((g) => g.id !== "count").map((g) => ({ label: `${g.label} of ${colLabel(col)}`, icon: mark(c.agg === g.id && c.y === col.id), onSelect: set({ agg: g.id, y: col.id }) })))
       ] }
     ];
   }
@@ -452,7 +453,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         }, redraw: drawBody }) }, ico("arrow-up-down"), badge(view.sorts.length)),
         !["calendar", "sheet", "chart", "dashboard"].includes(view.type) ? h("button", {
           class: "tool-group",
-          title: group ? `Grouped by ${group.name}` : "Group",
+          title: group ? `Grouped by ${colLabel(group)}` : "Group",
           "aria-label": "Group",
           onClick: (e) => openMenu(e.currentTarget, [
             { label: "No grouping", icon: ico(view.groupBy ? "x" : "check"), onSelect: async () => {
@@ -460,18 +461,18 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
               await saveViews();
               draw();
             } },
-            ...db.columns.map((c) => ({ label: c.name, icon: ico(view.groupBy === c.id ? "check" : "group"), onSelect: async () => {
+            ...db.columns.map((c) => ({ label: colLabel(c), icon: ico(view.groupBy === c.id ? "check" : "group"), onSelect: async () => {
               view.groupBy = c.id;
               await saveViews();
               draw();
             } }))
           ], { width: 200 })
-        }, ico("group"), group ? h("span", { class: "tool-val" }, group.name) : null) : null,
+        }, ico("group"), group ? h("span", { class: "tool-val" }, colLabel(group)) : null) : null,
         view.type === "chart" ? h("button", { class: "tool-chart", onClick: (e) => openMenu(e.currentTarget, chartMenu(view)) }, ico("chart-column"), h("span", { class: "tool-val" }, "Chart")) : null,
         view.type === "calendar" ? h("button", {
           class: "tool-datecol",
           onClick: (e) => openMenu(e.currentTarget, db.columns.filter((c) => c.type === "date").map((c) => ({
-            label: c.name,
+            label: colLabel(c),
             icon: ico(view.dateCol === c.id ? "check" : "calendar"),
             onSelect: async () => {
               view.dateCol = c.id;
@@ -479,7 +480,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
               draw();
             }
           })), { width: 200, empty: "Add a date column first" })
-        }, ico("calendar"), h("span", { class: "tool-val" }, db.columns.find((c) => c.id === view.dateCol)?.name ?? "none")) : null,
+        }, ico("calendar"), h("span", { class: "tool-val" }, (db.columns.find((c) => c.id === view.dateCol) ? colLabel(db.columns.find((c) => c.id === view.dateCol)) : "none"))) : null,
         h("button", { class: "tool-props", title: "Properties", "aria-label": "Properties", onClick: () => openDbOptions("props", api(), { onDone: async () => {
           await saveViews();
           draw();
@@ -556,15 +557,15 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       {},
       a.cols.map((col, i) => bindContextMenu(col.stub ? h(
         "th",
-        { class: `col-head stub-head${frozenClass(a, i)}`, style: cellStyle(a, col, i), title: `${col.name}: collapsed group, click to expand` },
-        h("button", { class: "stub-btn", "aria-expanded": "false", onClick: () => a.toggleGroup(col.groupId) }, ico("chevrons-left-right"), h("span", {}, col.name))
+        { class: `col-head stub-head${frozenClass(a, i)}`, style: cellStyle(a, col, i), title: `${colLabel(col)}: collapsed group, click to expand` },
+        h("button", { class: "stub-btn", "aria-expanded": "false", onClick: () => a.toggleGroup(col.groupId) }, ico("chevrons-left-right"), h("span", {}, colLabel(col)))
       ) : h(
         "th",
         { class: `col-head${frozenClass(a, i)}${displayClass(a, col)}`, style: cellStyle(a, col, i), title: describe(col), tabindex: 0, onClick: () => editColumn(col), onKeydown: (e) => {
           if (e.key === "Enter" && e.target === e.currentTarget) editColumn(col);
         } },
         colIcon(col),
-        h("span", { class: "th-name" }, col.name),
+        h("span", { class: "th-name" }, colLabel(col)),
         descButton(col),
         h("small", { class: "type-tag" }, typeLabel(col)),
         resizeHandle(a, col, { colEl: cg[i], tableEl: table, extra: ACTIONS })
@@ -583,7 +584,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       a.cols.map((col, i) => h(
         "td",
         { class: `${frozenClass(a, i)}${wrapClass(a, col)}${displayClass(a, col)}`.trim(), style: cellStyle(a, col, i) },
-        ...(col.stub ? [h("button", { class: "stub-cell", tabindex: -1, title: `${col.name}: click to expand`, "aria-label": `Expand ${col.name}`, onClick: () => a.toggleGroup(col.groupId) })] : withRowIcon(a, col, row, renderCell(col, row.values[col.id], (v) => {
+        ...(col.stub ? [h("button", { class: "stub-cell", tabindex: -1, title: `${colLabel(col)}: click to expand`, "aria-label": `Expand ${colLabel(col)}`, onClick: () => a.toggleGroup(col.groupId) })] : withRowIcon(a, col, row, renderCell(col, row.values[col.id], (v) => {
           row.values[col.id] = v;
           settle();
           saveRow(row).catch((e) => toast(e.message, "error"));

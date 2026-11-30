@@ -620,16 +620,17 @@ async function seed() {
   ];
   await ws.savePage(welcome);
   const demo = await ws.createPage({ type: "database", title: "Column type demo", parentId: repo.id });
-  const col = (name, type, cfg) => ({ id: crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`, name, type, config: cfg });
+  // name = the identifier formulas use ([scores]); label = what headers show
+  const col = (name, label, type, cfg) => ({ id: crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`, name, label, type, config: cfg });
   demo.rowPages = true; // the demo row shows its page body
   const [nameCol] = demo.columns;
-  const tags = col("Tags", "array", { itemType: "text", size: null });
-  const scores = col("Scores (3)", "array", { itemType: "number", size: 3 });
-  const contact = col("Contact", "dictionary", {
+  const tags = col("tags", "Tags", "array", { itemType: "text", size: null });
+  const scores = col("scores", "Scores (3)", "array", { itemType: "number", size: 3 });
+  const contact = col("contact", "Contact", "dictionary", {
     mode: "strict",
     fields: [{ key: "email", type: "text" }, { key: "age", type: "number" }]
   });
-  const extra = col("Extra", "dictionary", { mode: "loose" });
+  const extra = col("extra", "Extra", "dictionary", { mode: "loose" });
   await ws.updateColumns(demo, [nameCol, tags, scores, contact, extra]);
   const row = await ws.createRow(demo);
   Object.assign(row.values, {

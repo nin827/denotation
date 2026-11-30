@@ -1,8 +1,10 @@
 // Titles of the rows that relation columns point at, per target database: { col, titles: Map(rowId -> title) }.
 // Filled by relations.js (loadRelated / indexRows) when a database that relates to others is opened, and kept current by
-// the workspace as rows are saved or deleted. Pure and import-free so formula.js, schema.js and dbviews.js can read it
+// the workspace as rows are saved or deleted. Pure (imports only the pure columnNames.js) so formula.js, schema.js and dbviews.js can read it
 // (display, filters, sorts, CSV, formulas see relation cells as titles). A row id missing from a loaded index is dangling
 // (deleted row): it is skipped. A target that was never loaded shows nothing until it is.
+import { isColumnName, toColumnName } from "./columnNames.js";
+
 const index = new Map();
 
 /** Remember the titles of a target database's rows. `col` is its title column (or null: every title "Untitled"). */
@@ -62,7 +64,9 @@ export function relatedValues(col, ids, name) {
   const data = entry?.data;
   if (!data) return [];
   const cols = data.columns ?? [];
-  const tc = cols.find((c) => c.id === name) ?? cols.find((c) => c.name === name) ?? cols.find((c) => normName(c.name) === normName(name));
+  // a column string written before names were converted ("Unit price") still finds its column (unit_price); labels never do
+  const tc = cols.find((c) => c.id === name) ?? cols.find((c) => c.name === name) ?? cols.find((c) => normName(c.name) === normName(name)) ??
+    (isColumnName(String(name).trim()) ? undefined : cols.find((c) => String(c.name).toLowerCase() === toColumnName(name)));
   if (!tc) return null;
   const out = [];
   for (const id of Array.isArray(ids) ? ids : []) {

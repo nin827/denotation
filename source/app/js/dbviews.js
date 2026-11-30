@@ -1,3 +1,4 @@
+import { colLabel } from "./columnNames.js";
 import { textOf } from "./structured.js";
 import { choiceLabels, itemFromText } from "./choice.js";
 import { summarize, rollupKind, rollupText } from "./schema.js";
@@ -109,9 +110,9 @@ export const needsValue = (op) => !["empty", "not_empty", "checked", "unchecked"
 export const opsFor = (col, path) => col?.type === "json" && path ? OPS[pathCol(col, path).type] : col?.type === "rollup" ? OPS[rollupCol(col).type] : OPS[col?.type] ?? OPS.text;
 /** A stand-in column for a rollup, typed by what its function gives: number, date, or text (lists, min / max). */
 const ROLLUP_AS = { number: "number", date: "date", list: "array", any: "text" };
-export const rollupCol = (col) => ({ id: col.id, name: col.name, type: ROLLUP_AS[rollupKind(col)], config: {} });
+export const rollupCol = (col) => ({ id: col.id, name: col.name, ...(col.label ? { label: col.label } : {}), type: ROLLUP_AS[rollupKind(col)], config: {} });
 /** A stand-in column for a field of a Custom (JSON) column: { type: "number" | "checkbox" | "text" }. */
-export const pathCol = (col, path) => ({ id: `${col.id}.${path}`, name: `${col.name}.${path}`, type: scalarKind(specAt(specOf(col.typeText), path)), config: {} });
+export const pathCol = (col, path) => ({ id: `${col.id}.${path}`, name: `${col.name}.${path}`, ...(col.label ? { label: `${colLabel(col)}.${path}` } : {}), type: scalarKind(specAt(specOf(col.typeText), path)), config: {} });
 /** The value a filter / sort reads: the whole cell, or a field of a Custom (JSON) cell at a dotted path. */
 export const ruleValue = (col, values, path) => {
   const v = values?.[col.id];
@@ -481,9 +482,9 @@ export function dashboardData(db, rows) {
     if (isNumeric(c)) {
       for (const [id, label] of [["sum", "Sum"], ["avg", "Average"]]) {
         const v = calculate(c, rows, id);
-        if (v !== null) tiles.push({ label: `${label} of ${c.name}`, value: v });
+        if (v !== null) tiles.push({ label: `${label} of ${colLabel(c)}`, value: v });
       }
-    } else if (c.type === "checkbox") tiles.push({ label: `${c.name} (checked)`, value: calculate(c, rows, "filled") });
+    } else if (c.type === "checkbox") tiles.push({ label: `${colLabel(c)} (checked)`, value: calculate(c, rows, "filled") });
   }
   const charts = db.columns.filter((c) => c.type === "select" || c.type === "checkbox").slice(0, 4).map((c) => ({ col: c, data: chartData(db, { x: c.id, agg: "count" }, rows) }));
   return { tiles, charts };

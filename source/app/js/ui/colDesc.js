@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 // Column descriptions: a short note on a column ("what goes in here"), written in basic Markdown (bold, italic, code and
 // links). Shown as an info button in column headers (opens the full text) and under the name on row pages.
 import { h } from "./dom.js";
@@ -17,13 +18,13 @@ export function descButton(col) {
   const open = (e) => {
     e.stopPropagation();
     openModal({
-      title: col.name,
+      title: colLabel(col),
       content: h("div", { class: "col-desc-full" }, descNodes(col.description)),
       actions: [{ label: "Close", class: "primary" }]
     });
   };
   return h("button", {
-    type: "button", class: "icon col-desc-btn", title: descText(col.description).slice(0, 200), "aria-label": `About ${col.name}`,
+    type: "button", class: "icon col-desc-btn", title: descText(col.description).slice(0, 200), "aria-label": `About ${colLabel(col)}`,
     onClick: open, onKeydown: (e) => e.stopPropagation()
   }, ico("info"));
 }

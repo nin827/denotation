@@ -3,6 +3,7 @@
 import { COLUMN_TYPES, validateColumn } from "./schema.js";
 import { parseType } from "./typespec.js";
 import { newId } from "./ids.js";
+import { colLabel, columnNameProblem, labelProblem } from "./columnNames.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -244,12 +245,14 @@ export function sectionColumns(columns, groups) {
 
 // ---------- columns as JSON ----------
 
-const COLUMN_FIELDS = new Set(["id", "name", "type", "icon", "iconColor", "description", "config", "typeText", "display"]);
+const COLUMN_FIELDS = new Set(["id", "name", "label", "type", "icon", "iconColor", "description", "config", "typeText", "display"]);
 const GROUP_FIELDS = new Set(["id", "label", "parentId", "colIds"]);
 /** The text shown by "Edit columns as JSON". */
 export function columnsToJson(columns, groups) {
   const cols = columns.map((c) => {
-    const out = { id: c.id, name: c.name, type: c.type };
+    const out = { id: c.id, name: c.name };
+    if (typeof c.label === "string" && c.label.trim()) out.label = c.label;
+    out.type = c.type;
     if (c.icon) out.icon = c.icon;
     if (c.icon && c.iconColor != null) out.iconColor = c.iconColor;
     if (c.description) out.description = c.description;
@@ -298,14 +301,20 @@ export function parseColumnsJson(text) {
     ids.add(id);
     if (typeof c.name !== "string" || !c.name.trim()) return err(`${where}: "name" is required.`);
     const name = c.name.trim();
+    const badName = columnNameProblem(name);
+    if (badName) return err(`${where}: ${badName}.`);
     if (names.has(name.toLowerCase())) return err(`${where}: another column is already called "${name}".`);
+    if (c.label !== undefined && c.label !== null && typeof c.label !== "string") return err(`${where}: "label" must be text.`);
+    const label = typeof c.label === "string" ? c.label.trim() : "";
+    const badLabel = labelProblem(label);
+    if (badLabel) return err(`${where}: ${badLabel}.`);
     names.add(name.toLowerCase());
     if (!COLUMN_TYPES.includes(c.type)) return err(`${where}: unknown type ${JSON.stringify(c.type)}. Use one of ${COLUMN_TYPES.join(", ")}.`);
     if (c.config !== undefined && !isObj(c.config)) return err(`${where}: "config" must be an object.`);
     if (c.display !== undefined && !isDisplay(c.display)) return err(`${where}: "display" must be one of ${DISPLAY_MODES.join(", ")}.`);
     if (c.typeText !== undefined && c.type !== "json") return err(`${where}: "typeText" is only for type "json".`);
     if (c.type === "json" && c.typeText !== undefined && typeof c.typeText !== "string") return err(`${where}: "typeText" must be a string.`);
-    const col = { id, name, type: c.type, config: c.config ? JSON.parse(JSON.stringify(c.config)) : {} };
+    const col = { id, name, ...(label ? { label } : {}), type: c.type, config: c.config ? JSON.parse(JSON.stringify(c.config)) : {} };
     if (c.description !== undefined && typeof c.description !== "string") return err(`${where}: "description" must be text.`);
     if (typeof c.description === "string" && c.description.trim()) col.description = c.description.trim();
     if (c.icon !== undefined && c.icon !== null && c.icon !== "") col.icon = c.icon;
@@ -334,7 +343,7 @@ export function parseColumnsJson(text) {
       if (!Array.isArray(g.colIds)) return err(`${where}: "colIds" must be a list of column ids.`);
       for (const cid of g.colIds) {
         if (!ids.has(cid)) return err(`${where}: no column has the id ${JSON.stringify(cid)}.`);
-        if (owner.has(cid)) return err(`${where}: column "${columns.find((c) => c.id === cid).name}" is already in group "${owner.get(cid)}".`);
+        if (owner.has(cid)) return err(`${where}: column "${colLabel(columns.find((c) => c.id === cid))}" is already in group "${owner.get(cid)}".`);
         owner.set(cid, g.label);
       }
       groups.push({ id, label: g.label.trim(), colIds: g.colIds.slice(), ...(g.parentId != null ? { parentId: g.parentId } : {}) });

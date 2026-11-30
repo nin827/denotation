@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 // Column groups UI (ticket 011) and "Edit columns as JSON" (ticket 010). Logic lives in ../columns.js.
 import { codeArea } from "./jsonCode.js";
 import {
@@ -90,7 +91,7 @@ export function openGroupDialog(a, { group = null, preselect = [], parentId = nu
   };
   const boxes = pool.map((c) => {
     const box = h("input", { type: "checkbox", checked: inGroup.has(c.id), value: c.id });
-    return h("label", { class: "opt-check" }, box, ` ${c.name}`, h("span", { class: "hint" }, where(c)));
+    return h("label", { class: "opt-check" }, box, ` ${colLabel(c)}`, h("span", { class: "hint" }, where(c)));
   });
   openModal({
     title: group ? `Columns of “${group.label}”` : parent ? `New subgroup in “${parent.label}”` : "Group columns",
@@ -141,7 +142,7 @@ export function openColumnsJson({ columns, groups, onSave }) {
     content: h(
       "div",
       { class: "cols-json-box" },
-      h("p", { class: "hint" }, "Each column: id (keep it so values survive), name, type, and config, typeText (json columns) or display. Groups: id, label, colIds, parentId (two levels at most)."),
+      h("p", { class: "hint" }, "Each column: id (keep it so values survive), name (letters, digits and _, not starting with a digit, unique: formulas use it), label (optional, what headers show), type, and config, typeText (json columns) or display. Groups: id, label, colIds, parentId (two levels at most)."),
       codeBox,
       h("div", { class: "je-tools" }, h("button", { type: "button", title: "Pretty-print the JSON", onClick: () => {
         if (!codeBox.format()) status.replaceChildren(h("span", { class: "je-flag" }, ico("triangle-exclamation-point"), " Fix the JSON first, then format it."));
@@ -153,7 +154,7 @@ export function openColumnsJson({ columns, groups, onSave }) {
       if (!r.ok) throw new Error(r.error);
       const d = columnsDiff(columns, r.columns);
       if (d.removed.length) {
-        const ok = await confirmDialog(`This removes ${d.removed.map((c) => `“${c.name}”`).join(", ")} and the values in ${d.removed.length === 1 ? "it" : "them"}.`, { title: "Remove columns", confirmLabel: "Remove" });
+        const ok = await confirmDialog(`This removes ${d.removed.map((c) => `“${colLabel(c)}”`).join(", ")} and the values in ${d.removed.length === 1 ? "it" : "them"}.`, { title: "Remove columns", confirmLabel: "Remove" });
         if (!ok) return false;
       }
       await onSave({ columns: r.columns, columnGroups: r.columnGroups });

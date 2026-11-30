@@ -112,7 +112,7 @@ async function addMember(page, group, member) {
   // structured import menu
   await page.locator(".db-table .add-col").click();
   await page.waitForSelector(".modal");
-  await page.locator(".modal input[placeholder='Column name']").fill("Pick");
+  await page.locator(".modal input.col-name").fill("Pick");
   await page.locator(".modal label:has-text('Type') select").first().selectOption("structured");
   await page.waitForSelector(".st-line");
   await page.locator(".st-line").first().locator("select").nth(1).selectOption("choice");

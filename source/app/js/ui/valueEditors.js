@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import { validate, defaultScalar, coerceScalar } from "../schema.js";
 import { h } from "./dom.js";
 import { codeArea } from "./jsonCode.js";
@@ -56,7 +57,7 @@ function openArrayEditor(col, value, onSave) {
     } }, ico("plus"), " Add item")
   );
   openModal({
-    title: col.name,
+    title: colLabel(col),
     content,
     actions: [{ label: "Cancel" }, saveAction(col, () => items, onSave)]
   });
@@ -76,7 +77,7 @@ function openStrictDictionary(col, cfg, value, onSave) {
     })
   ));
   openModal({
-    title: col.name,
+    title: colLabel(col),
     content: h(
       "div",
       {},
@@ -133,7 +134,7 @@ function openLooseDictionary(col, value, onSave) {
     return out;
   };
   openModal({
-    title: col.name,
+    title: colLabel(col),
     content: h(
       "div",
       {},
@@ -487,9 +488,9 @@ export function jsonEditor({ spec, value, onChange = () => {}, label = "Value" }
 export function openJsonEditor(col, value, onSave) {
   const r = parseType(col.typeText ?? "");
   const spec = r.ok ? r.spec : { kind: "any" };
-  const ed = jsonEditor({ spec, value, label: col.name });
+  const ed = jsonEditor({ spec, value, label: colLabel(col) });
   openModal({
-    title: col.name,
+    title: colLabel(col),
     content: h(
       "div",
       { class: "je-modal" },

@@ -359,6 +359,10 @@ Create one from **New → Database**, or **New → Sheet** for a spreadsheet-sty
 
 ### Columns
 
+Each column has a **name** and an optional **label**. The name is what formulas use (`[unit_price]`, `#self.unit_price`, `LOOKUP([items], "unit_price")`): letters, digits and `_`, not starting with a digit, at most 64 characters, unique in the database. The label is free text (up to 80 characters) shown in headers, cards, row pages, menus and charts; with no label the name is shown. Renaming a name updates the formulas, LOOKUPs in other databases, row templates and rules that use it; changing a label changes only the display. In a new column, typing a label first suggests a name. CSV and Markdown exports use labels as headers; CSV import matches a header to a column's name or label.
+
+*Upgrading:* databases made before this had free-text column names. They are converted once, automatically: names that aren't valid become snake_case (`Unit price` → `unit_price`, `Scores (3)` → `scores_3`; accents dropped, other non-Latin characters removed, `col_<n>` when nothing is left, `_2` / `_3` for clashes), and formulas follow. Names that are already valid are kept as they are. Labels are left empty, so headers show the new names until you add labels.
+
 Click a column's header to edit it, or click the **+** at the end of the header row to add one. Give it a name and pick a type:
 
 | Type | What it holds |

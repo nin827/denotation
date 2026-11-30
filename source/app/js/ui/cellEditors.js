@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import { choiceLabels } from "../choice.js";
 import { styleOf, hueAttr } from "../optionStyle.js";
 import { openStructuredEditor, structuredCellText, structuredNodes } from "./structuredEditor.js";
@@ -101,7 +102,7 @@ export function openCellDialog(col, value, commit, { rowId = "" } = {}) {
     cur = v;
   }, { rowId });
   openModal({
-    title: col.name,
+    title: colLabel(col),
     content: h("div", { class: "cell-dialog" }, body),
     actions: computed ? [{ label: "Close" }] : [{ label: "Cancel" }, { label: "Save", class: "primary", run: () => {
       if (body.classList?.contains("invalid")) throw new Error(body.title || "That value does not fit the column.");
@@ -145,7 +146,7 @@ function shellCell(col, value, commit, display, { rowId = "" }) {
       tabindex: 0,
       role: "button",
       title: hidden ? text ? `${display === "hide" ? "Hidden" : "Obfuscated"}: open to see or edit` : "Empty" : text,
-      "aria-label": `${col.name}: ${hidden ? text ? "hidden value, open to see" : "empty" : text || "empty"}`
+      "aria-label": `${colLabel(col)}: ${hidden ? text ? "hidden value, open to see" : "empty" : text || "empty"}`
     });
     if (display === "obfuscate") el.textContent = text ? OBFUSCATED : "";
     else if (display === "marquee") mqText(el, text);
@@ -216,7 +217,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
       return pickerCell(col, value, commit, { wrap, display });
     case "checkbox": {
       const el = scalarInput("checkbox", value, (v) => apply(v, el));
-      el.setAttribute("aria-label", col.name);
+      el.setAttribute("aria-label", colLabel(col));
       return el;
     }
     case "select": {
@@ -231,7 +232,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
         icon.replaceChildren(...(st?.icon ? [iconNode(st.icon)] : []));
         icon.hidden = !st?.icon;
       };
-      const el = customSelect({ value, options: col.config?.options || [], ariaLabel: col.name, onChange: (v) => {
+      const el = customSelect({ value, options: col.config?.options || [], ariaLabel: colLabel(col), onChange: (v) => {
         apply(v, el);
         paint(v);
       } });
@@ -255,7 +256,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
         const face = h("span", { class: "cell-btn-text" }, ...(display === "hide" || display === "obfuscate" || !text ? [label] : structuredNodes(col, value, dbId, wrap ? 400 : 44)));
         btn.replaceChildren(face);
         btn.title = display === "hide" || display === "obfuscate" ? "" : structuredCellText(col, value, dbId, 400);
-        btn.setAttribute("aria-label", `${col.name}: ${display === "hide" || display === "obfuscate" ? "hidden" : text || "empty"}. Edit`);
+        btn.setAttribute("aria-label", `${colLabel(col)}: ${display === "hide" || display === "obfuscate" ? "hidden" : text || "empty"}. Edit`);
         btn.classList.toggle("empty", !text);
         btn.classList.toggle("je-flag-cell", !!value && !validateStructured(value, col.config).ok);
       };
@@ -284,7 +285,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
         btn.classList.toggle("invalid", issues.length > 0);
         const hidden = display === "hide" || display === "obfuscate";
         btn.title = issues.length ? `Does not match the type: ${issues.slice(0, 3).map(issueText).join("; ")}${issues.length > 3 ? "; …" : ""}` : hidden ? "Open to see the value" : text;
-        btn.setAttribute("aria-label", `${col.name}: ${hidden ? text ? "hidden value" : "empty" : text || "empty"}${issues.length ? ", does not match the type" : ""}`);
+        btn.setAttribute("aria-label", `${colLabel(col)}: ${hidden ? text ? "hidden value" : "empty" : text || "empty"}${issues.length ? ", does not match the type" : ""}`);
       };
       paint();
       if (wrap) btn.classList.add("wrap");
@@ -292,7 +293,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
     }
     default: {
       if (wrap && col.type === "text") {
-        const el2 = h("textarea", { class: "cell-wrap", rows: 1, value: value ?? "", "aria-label": col.name, onChange: (e) => apply(e.target.value, el2) });
+        const el2 = h("textarea", { class: "cell-wrap", rows: 1, value: value ?? "", "aria-label": colLabel(col), onChange: (e) => apply(e.target.value, el2) });
         const fit = () => {
           el2.style.height = "auto";
           el2.style.height = `${el2.scrollHeight}px`;
@@ -309,7 +310,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
         return el2;
       }
       const el = scalarInput(col.type, value, (raw) => apply(raw, el), "change");
-      el.setAttribute("aria-label", col.name);
+      el.setAttribute("aria-label", colLabel(col));
       if (col.type === "number") return numberCell(col, el, value, commit, apply);
       return el;
     }
@@ -334,7 +335,7 @@ function pickerCell(col, value, commit, { wrap = false, display = "clip" }) {
   };
   const el = links ? h("div", { class: "cell-btn chip-cell rel-cell" }) : h("button", { type: "button", class: "cell-btn chip-cell", onClick: open });
   if (wrap) el.classList.add("wrap");
-  const edit = links ? h("button", { type: "button", class: "icon chip-edit", title: `Edit ${col.name}`, onClick: (e) => {
+  const edit = links ? h("button", { type: "button", class: "icon chip-edit", title: `Edit ${colLabel(col)}`, onClick: (e) => {
     e.stopPropagation();
     open(e);
   } }, ico("pencil")) : null;
@@ -355,7 +356,7 @@ function pickerCell(col, value, commit, { wrap = false, display = "clip" }) {
       el.replaceChildren(...[n ? h("span", { class: "chip-row" }, chipNodes(col, value)) : h("span", { class: "cell-btn-text chip-empty" }, "(empty)"), edit].filter(Boolean));
     }
     el.title = hidden ? text ? "Open to see the value" : "Empty" : text;
-    const label = `${col.name}: ${hidden ? text ? "hidden value" : "empty" : text || (n ? `${n} related` : "empty")}`;
+    const label = `${colLabel(col)}: ${hidden ? text ? "hidden value" : "empty" : text || (n ? `${n} related` : "empty")}`;
     if (links) edit.setAttribute("aria-label", `Edit ${label}`);
     else el.setAttribute("aria-label", label);
   };

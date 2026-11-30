@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 // Chart drawing, live data and the dedicated editor (inline chip and block). All maths are in ../chart/chart.js (pure).
 // SVG is built with createElementNS and text only goes in as text nodes / attributes; nothing here uses innerHTML.
 import { h, debounce } from "./dom.js";
@@ -356,7 +357,7 @@ export function openChartEditor({ spec, ctx, block = false, isNew = false, onSav
       const views = f.state === "ok" ? f.views : [];
       const dbOpts = [{ value: "", label: "Pick a database…" }, ...dbs.map((p) => ({ value: p.id, label: sourceLabel(p) }))];
       if (st.d && !dbs.some((p) => p.id === st.d)) dbOpts.push({ value: st.d, label: "(unavailable database)" });
-      const colOpts = [{ value: "", label: "Pick a column…" }, ...cols.map((c) => ({ value: c.id, label: `${c.name} (${c.type})` }))];
+      const colOpts = [{ value: "", label: "Pick a column…" }, ...cols.map((c) => ({ value: c.id, label: `${colLabel(c)} (${c.type})` }))];
       if (st.c && !cols.some((c) => c.id === st.c)) colOpts.push({ value: st.c, label: "(missing column)" });
       sourceBox.replaceChildren(
         select("Database", dbOpts, () => st.d, (v) => {

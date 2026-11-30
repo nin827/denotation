@@ -2,6 +2,7 @@
 // Pure (no DOM): cleaning, text for search / front matter / rules, and row values -> properties (archived row bodies).
 import { newId } from "./ids.js";
 import { remapOptionValue, isOptionEdit } from "./choice.js";
+import { colLabel, isColumnName, toColumnName } from "./columnNames.js";
 
 export const PROP_TYPES = [
   { id: "text", label: "Text", icon: "text-initial" },
@@ -182,20 +183,30 @@ export function propsFromRow(columns, row, textOf = (c, v) => (v == null ? "" : 
     if (i === 0) continue;
     const v = row?.values?.[col.id];
     let p;
-    if (["text", "number", "checkbox", "date"].includes(col.type)) p = { name: col.name, type: col.type, value: v };
-    else if (col.type === "select") p = { name: col.name, type: "select", options: col.config?.options ?? [], value: v };
-    else if (col.type === "multiSelect") p = { name: col.name, type: "multi", options: col.config?.options ?? [], value: Array.isArray(v) ? v : [] };
-    else p = { name: col.name, type: "text", value: textOf(col, v) };
+    const name = colLabel(col);
+    if (["text", "number", "checkbox", "date"].includes(col.type)) p = { name, type: col.type, value: v };
+    else if (col.type === "select") p = { name, type: "select", options: col.config?.options ?? [], value: v };
+    else if (col.type === "multiSelect") p = { name, type: "multi", options: col.config?.options ?? [], value: Array.isArray(v) ? v : [] };
+    else p = { name, type: "text", value: textOf(col, v) };
     out.push(cleanProp(p));
   }
   return out.slice(0, PROPS_MAX);
 }
-/** Values for a new row from template properties, matched to columns by name (case-insensitive). Title column included. */
+/**
+ * Values for a new row from template properties, matched to columns by name, then label (case-insensitive), then a
+ * property written before column names were converted (its snake_case form). Title column included.
+ */
 export function valuesFromProps(columns, props) {
-  const byName = new Map((props ?? []).map((p) => [p.name.toLowerCase(), p]));
+  const list = (props ?? []).filter((p) => p && typeof p.name === "string");
+  const byName = new Map();
+  for (const p of list) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
+  const legacy = new Map();
+  for (const p of list) if (!isColumnName(p.name.trim()) && !legacy.has(toColumnName(p.name))) legacy.set(toColumnName(p.name), p);
   const out = {};
   for (const col of columns ?? []) {
-    const p = byName.get(String(col.name).toLowerCase());
+    const name = String(col.name).toLowerCase();
+    const label = typeof col.label === "string" ? col.label.trim().toLowerCase() : "";
+    const p = byName.get(name) ?? (label ? byName.get(label) : undefined) ?? legacy.get(name);
     if (!p || col.type === "formula" || col.type === "rollup" || col.type === "relation") continue;
     if (col.type === "multiSelect") {
       out[col.id] = Array.isArray(p.value) ? p.value : typeof p.value === "string" && p.value ? [p.value] : [];

@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import { needsValue, opsFor, OP_LABEL, pathCol, rollupCol } from "../dbviews.js";
 import { specOf, leafPaths } from "../typespec.js";
 import { DISPLAY_MODES, DISPLAY_LABEL, columnDisplay, setViewDisplay } from "../columns.js";
@@ -13,7 +14,7 @@ export function openDbOptions(kind, a, { onDone, redraw }) {
   const colSelect = (value, onChange) => h(
     "select",
     { "aria-label": "Property", value, onChange: (e) => onChange(e.target.value) },
-    db.columns.map((c) => h("option", { value: c.id }, c.name))
+    db.columns.map((c) => h("option", { value: c.id }, colLabel(c)))
   );
   let uid = 0;
   /** Dotted-path field for a Custom (JSON) column (filters and sorts read a nested field, e.g. stats.hp). */
@@ -177,11 +178,11 @@ export function openDbOptions(kind, a, { onDone, redraw }) {
               redraw();
             }
           }),
-          ` ${c.name}`
+          ` ${colLabel(c)}`
         ),
         h(
           "select",
-          { class: "opt-display", "aria-label": `Display of ${c.name} in this view`, value: view.display?.[c.id] ?? "", onChange: (e) => {
+          { class: "opt-display", "aria-label": `Display of ${colLabel(c)} in this view`, value: view.display?.[c.id] ?? "", onChange: (e) => {
             setViewDisplay(view, c.id, e.target.value || null);
             redraw();
           } },

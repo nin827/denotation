@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import { summarize } from "../schema.js";
 import { rowIconNode } from "./rowIcon.js";
 import {
@@ -26,10 +27,10 @@ export function groupSections(a) {
 }
 const MAX_PROPS = 3;
 const propText = (col, v) => {
-  if (col.type === "checkbox") return v ? col.name : null;
-  if (col.type === "array" || col.type === "dictionary" || col.type === "json") return `${col.name}: ${summarize(col, v)}`;
+  if (col.type === "checkbox") return v ? colLabel(col) : null;
+  if (col.type === "array" || col.type === "dictionary" || col.type === "json") return `${colLabel(col)}: ${summarize(col, v)}`;
   // the table's text: option lists, relation titles, rollup and formula results
-  return `${col.name}: ${cellText(col, v)}`;
+  return `${colLabel(col)}: ${cellText(col, v)}`;
 };
 // Card properties follow the column's display: hide skips it, obfuscate shows ———, marquee scrolls, wrap wraps.
 function chips(a, row, skip) {
@@ -41,12 +42,12 @@ function chips(a, row, skip) {
     const mode = a.displayOf ? a.displayOf(col) : "clip";
     if (mode === "hide") continue;
     if (mode === "obfuscate") {
-      out.push(h("span", { class: "chip", title: `${col.name}: hidden` }, `${col.name}: ${OBFUSCATED}`));
+      out.push(h("span", { class: "chip", title: `${colLabel(col)}: hidden` }, `${colLabel(col)}: ${OBFUSCATED}`));
     } else {
       const t = propText(col, v);
       if (!t) continue;
       if (col.type === "number" && typeof v === "number" && hasNumberLook(col) && mode !== "marquee") {
-        out.push(h("span", { class: `chip chip-num${mode === "wrap" ? " wrap" : ""}`, title: t }, `${col.name}: `, numberFace(col, v)));
+        out.push(h("span", { class: `chip chip-num${mode === "wrap" ? " wrap" : ""}`, title: t }, `${colLabel(col)}: `, numberFace(col, v)));
         if (out.length >= MAX_PROPS) break;
         continue;
       }

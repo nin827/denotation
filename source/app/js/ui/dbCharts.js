@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import { chartData, CHART_TYPES, dashboardData } from "../dbviews.js";
 import { h } from "./dom.js";
 
@@ -99,12 +100,12 @@ export function renderChart(a) {
   }
   const data = chartData(a.db, chart, a.rows);
   const y = a.db.columns.find((c) => c.id === chart.y);
-  const what = chart.agg !== "count" && y ? `${chart.agg} of ${y.name}` : "Row count";
+  const what = chart.agg !== "count" && y ? `${chart.agg} of ${colLabel(y)}` : "Row count";
   return h(
     "figure",
     { class: "chart" },
-    h("figcaption", {}, `${what} by ${x.name} (${CHART_TYPES.find((t) => t.id === chart.type)?.label ?? "Bar"})`),
-    drawChart(chart.type, data, `${what} by ${x.name}`)
+    h("figcaption", {}, `${what} by ${colLabel(x)} (${CHART_TYPES.find((t) => t.id === chart.type)?.label ?? "Bar"})`),
+    drawChart(chart.type, data, `${what} by ${colLabel(x)}`)
   );
 }
 export function renderDashboard(a) {
@@ -113,6 +114,6 @@ export function renderDashboard(a) {
     "div",
     { class: "dash" },
     h("div", { class: "dash-tiles" }, tiles.map((t) => h("div", { class: "dash-tile" }, h("div", { class: "dash-val" }, fmt(Number(t.value))), h("div", { class: "hint" }, t.label)))),
-    charts.length ? h("div", { class: "dash-charts" }, charts.map(({ col, data }) => h("figure", { class: "chart" }, h("figcaption", {}, `Rows by ${col.name}`), drawChart("bar", data, `Rows by ${col.name}`)))) : h("p", { class: "hint" }, "Add a Select or Checkbox property to get charts here.")
+    charts.length ? h("div", { class: "dash-charts" }, charts.map(({ col, data }) => h("figure", { class: "chart" }, h("figcaption", {}, `Rows by ${colLabel(col)}`), drawChart("bar", data, `Rows by ${colLabel(col)}`)))) : h("p", { class: "hint" }, "Add a Select or Checkbox property to get charts here.")
   );
 }

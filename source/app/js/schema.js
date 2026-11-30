@@ -6,6 +6,7 @@ import { normBg } from "./blocks/model.js";
 import { optionStyleProblem } from "./optionStyle.js";
 import { validateNumberConfig, rangeProblem } from "./numberFormat.js";
 import { allowsNumber, numberFromText, refId, itemOk, choiceLabel, choiceLabels, choiceConfigProblem } from "./choice.js";
+import { columnNameProblem, labelProblem } from "./columnNames.js";
 import { validateStructured, configProblem as structuredProblem, summaryStructured } from "./structured.js";
 
 export const SCALAR_TYPES = ["text", "number", "checkbox", "date"];
@@ -357,9 +358,13 @@ export function reconcile(col, value) {
  * Why a column definition is invalid (or null). Shape checks always run. Pass `ctx` = { columns, getDb(id) } (the
  * database's columns and a lookup of database pages) to also check what relation and rollup columns point at. The
  * columns JSON editor and imported data leave it out, so a deleted target never blocks saving (the cell shows #REF!).
+ * The name must be a column name (columnNames.js); with `ctx.columns` it must also be unique there (ignoring case).
  */
 export function validateColumn(col, ctx = null) {
-  if (!col.name || !col.name.trim()) return "Column name is required";
+  const badName = columnNameProblem(col.name, ctx?.columns ?? [], col.id);
+  if (badName) return badName;
+  const badLabel = labelProblem(col.label);
+  if (badLabel) return badLabel;
   if (col.icon != null && !(typeof col.icon === "string" && cleanIcon(col.icon) === col.icon)) return "The icon is not valid";
   if (col.iconColor != null && normBg(col.iconColor) !== col.iconColor) return "The icon colour must be one of the block colours or grey";
   if (col.description != null && (typeof col.description !== "string" || col.description.length > 500)) return "The description must be text of at most 500 characters";

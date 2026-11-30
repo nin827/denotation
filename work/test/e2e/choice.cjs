@@ -18,7 +18,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.waitForSelector(".db-table");
   await page.locator(".db-table .add-col").click();
   await page.waitForSelector(".modal");
-  await page.locator(".modal input[placeholder='Column name']").fill("Picks");
+  await page.locator(".modal input.col-name").fill("Picks");
   await page.locator(".modal select.col-type").first().selectOption("multiSelect");
   await page.locator(".modal label:has-text('Options (one per line)') textarea").fill("red\ngreen");
   await page.selectOption("select[aria-label='Custom values']", "any");
@@ -52,7 +52,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   // a Select column: "(Custom)" is always the last entry and takes any value
   await page.locator(".db-table .add-col").click();
   await page.waitForSelector(".modal");
-  await page.locator(".modal input[placeholder='Column name']").fill("Level");
+  await page.locator(".modal input.col-name").fill("Level");
   await page.locator(".modal select.col-type").first().selectOption("select");
   await page.locator(".modal label:has-text('Options (one per line)') textarea").fill("low\nhigh");
   await page.locator(".modal-actions .primary").click();

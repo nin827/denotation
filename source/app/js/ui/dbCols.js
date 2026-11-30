@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import {
   colWidth,
   freezeOffsets,
@@ -73,7 +74,7 @@ export function openWidthDialog(a, col) {
     a.redraw();
   };
   openModal({
-    title: `Width of ${col.name}`,
+    title: `Width of ${colLabel(col)}`,
     content: h(
       "div",
       { class: "width-dialog" },
@@ -93,7 +94,7 @@ export function openWidthDialog(a, col) {
 }
 export const tableWidth = (a, extra = 0) => a.cols.reduce((x, c) => x + colWidth(a.view, c), extra);
 export function resizeHandle(a, col, { colEl, tableEl, extra = 0 }) {
-  const handle = h("span", { class: "col-resize", role: "separator", "aria-label": `Resize ${col.name}`, title: "Drag to resize, double-click to reset" });
+  const handle = h("span", { class: "col-resize", role: "separator", "aria-label": `Resize ${colLabel(col)}`, title: "Drag to resize, double-click to reset" });
   handle.addEventListener("click", (e) => e.stopPropagation());
   handle.addEventListener("dblclick", async (e) => {
     e.stopPropagation();
@@ -142,13 +143,13 @@ function layoutMenu(a) {
       v.wrap = {};
       await done();
     } },
-    { label: "Column display", icon: ico("eye"), items: real.map((c) => ({ label: `${c.name} (${DISPLAY_LABEL[resolveDisplay(v, c)]})`, items: displayItems(a, c) })) },
+    { label: "Column display", icon: ico("eye"), items: real.map((c) => ({ label: `${colLabel(c)} (${DISPLAY_LABEL[resolveDisplay(v, c)]})`, items: displayItems(a, c) })) },
     { label: `Freeze columns: ${n || "none"}`, icon: ico("pin"), items: [0, 1, 2, 3].filter((k) => k <= (a.realCols?.length ?? a.cols.length)).map((k) => ({ label: k === 0 ? "None" : `First ${k} column${k > 1 ? "s" : ""}`, icon: mark(n === k), onSelect: async () => {
       v.freeze = k;
       await done();
     } })) },
     { label: "Column width", icon: ico("move-horizontal"), items: real.map((c) => ({
-      label: `${c.name} (${colWidth(v, c)}px)`,
+      label: `${colLabel(c)} (${colWidth(v, c)}px)`,
       items: WIDTH_PRESETS.map((p) => ({ label: `${p.label} (${p.px}px)`, icon: mark(colWidth(v, c) === p.px), onSelect: async () => {
         v.widths = { ...v.widths || {}, [c.id]: p.px };
         await done();

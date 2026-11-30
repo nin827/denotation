@@ -59,7 +59,7 @@ async function overflow(page, sel, label) {
   // column editor with a structured set-up (two lines, a shared field, a choice item)
   await page.locator(".db-table .add-col").click();
   await page.waitForSelector(".modal");
-  await page.locator(".modal input[placeholder='Column name']").fill("Inventory");
+  await page.locator(".modal input.col-name").fill("Inventory");
   await page.locator(".modal select.col-type").first().selectOption("structured");
   await page.waitForSelector(".st-line");
   await page.locator(".modal").getByRole("button", { name: "Add a field" }).click();
@@ -73,7 +73,7 @@ async function overflow(page, sel, label) {
   await l2.locator("textarea").fill("Alpha\nBravo a long option name that goes on and on");
   await overflow(page, ".modal", "column editor");
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-col.png` });
-  await page.locator(".modal input[placeholder='Column name']").fill("Inventory");
+  await page.locator(".modal input.col-name").fill("Inventory");
   await page.locator(".modal-actions .primary").click();
   await page.waitForSelector(".modal", { state: "detached", timeout: 4000 }).catch(async () => { fails.push(`column editor did not close: ${await page.locator(".modal-error").innerText().catch(() => "?")}`); });
 

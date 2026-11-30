@@ -1,3 +1,4 @@
+import { colLabel as colLabelOf, findColumnLoose } from "../columnNames.js";
 // Inline chips ({{value}}, {{date}}, {{preset}}, {{const}}, {{page}}, {{check}}, {{status}}, {{= formula}}): rendering, the
 // insert pickers, token clicks (checkbox, status) and plain-text resolution for export.
 // Token grammar and parsing live in blocks/inline.js; the lookup logic in preview.js; constants in constants.js.
@@ -132,7 +133,7 @@ export function inlineChip(n, ctx) {
     if (f.state === "archived") return fill(miss("Archived", `Database is archived › ${key}`));
     if (f.state !== "ok") return fill(miss("Not found", `Database not found › ${key}`));
     const res = resolveValue(f.db, await rowsOf(ctx, f.db.id), key, colId);
-    const path = `${f.title} › ${key} › ${res.col?.name ?? "Column"}`;
+    const path = `${f.title} › ${key} › ${(res.col ? colLabelOf(res.col) : "Column")}`;
     if (res.state === "norow") return fill(miss("Not found", `No row with key "${key}" in ${f.title}`));
     if (res.state === "nocol") return fill(miss("Not found", `Column not found › ${f.title} › ${key}`));
     const a = h("a", { class: "ichip ichip-value", href: f.db.virtual ? `#page-${f.db.pageId}` : `#row-${res.row.id}`, title: path }, res.text === "" ? h("span", { class: "ichip-empty" }, "(empty)") : res.text);
@@ -221,7 +222,8 @@ async function formulaEnv(ctx, expr) {
   for (const [name] of refs.presets) await load(presets.find((x) => norm(x.preset.name) === norm(name))?.db);
   // raw typed cell value (numbers stay numbers); objects and arrays use their display text
   const cell = (db, row, key, colRef) => {
-    const col = (db.columns ?? []).find((c) => c.id === colRef) ?? (db.columns ?? []).find((c) => norm(c.name) === norm(colRef));
+    // by id, else by name (or a name written before names were converted: "Unit price" -> unit_price); never by label
+    const col = (db.columns ?? []).find((c) => c.id === colRef) ?? findColumnLoose(db.columns, colRef, { labels: false });
     if (!col) throw lookupError("#REF!", `no column "${colRef}" in ${db.title || "Untitled"}`);
     const v = row.values?.[col.id];
     if (v === void 0 || v === null || v === "") return null;
@@ -398,7 +400,7 @@ function searchList({ placeholder, items, onPick, empty }) {
   return { el: h("div", { class: "ip-box" }, input, list), input };
 }
 
-const colLabel = (db, colId) => (db.columns ?? []).find((c) => c.id === colId)?.name || "Column";
+const colLabel = (db, colId) => colLabelOf((db.columns ?? []).find((c) => c.id === colId)) || "Column";
 async function savePresets(ctx, db, list) {
   const cleaned = cleanChipPresets(list, db.columns);
   if (cleaned.length) db.chipPresets = cleaned;
@@ -500,7 +502,7 @@ export function openInlinePicker(kind, ctx, { onPick, onCancel, presetId } = {})
     const { preset, db } = x;
     const err = h("div", { class: "rp-error", role: "alert" });
     const name = h("input", { type: "text", maxlength: 80, value: preset.name, "aria-label": "Preset name", style: "font-size:16px" });
-    const col = h("select", { "aria-label": "Column", style: "font-size:16px" }, (db.columns ?? []).map((c) => h("option", { value: c.id, selected: c.id === preset.colId }, c.name || "Untitled")));
+    const col = h("select", { "aria-label": "Column", style: "font-size:16px" }, (db.columns ?? []).map((c) => h("option", { value: c.id, selected: c.id === preset.colId }, colLabelOf(c) || "Untitled")));
     const key = h("input", { type: "text", maxlength: 200, value: preset.key ?? "", "aria-label": "Fixed key", placeholder: "Ask each time", style: "font-size:16px" });
     const save = async () => {
       const nm = name.value.trim();
@@ -580,7 +582,7 @@ export function openInlinePicker(kind, ctx, { onPick, onCancel, presetId } = {})
     const sl = searchList({
       placeholder: "Search columns\u2026",
       empty: "No columns.",
-      items: (state.db.columns ?? []).map((c) => ({ label: c.name || "Untitled", hint: c.type, id: c.id })),
+      items: (state.db.columns ?? []).map((c) => ({ label: colLabelOf(c) || "Untitled", hint: c.type, id: c.id })),
       onPick: (it) => {
         state.colId = it.id;
         stepFinal();

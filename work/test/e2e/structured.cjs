@@ -18,7 +18,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.waitForSelector(".db-table");
   await page.locator(".db-table .add-col").click();
   await page.waitForSelector(".modal");
-  await page.locator(".modal input[placeholder='Column name']").fill("Inventory");
+  await page.locator(".modal input.col-name").fill("Inventory");
   await page.locator(".modal select.col-type").first().selectOption("structured");
   await page.waitForSelector(".st-line");
   await page.locator(".st-line input[placeholder='Thing']").fill("Thing");
@@ -99,18 +99,26 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   await page.waitForSelector(".db-table");
   if (!(await page.locator(".st-cell", { hasText: "Thing: Apple." }).count())) fails.push("value lost after reload");
   // stored as data (lines by id, the Term by id), not as text
-  const stored = await page.evaluate(() => {
-    for (const v of Object.values(localStorage)) {
-      const i = v.indexOf('"line":"l1"');
-      if (i >= 0) return v.slice(Math.max(0, i - 40), i + 160);
-    }
-    return "";
-  });
+  const stored = await page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open("denotation-data");
+    req.onerror = () => resolve("");
+    req.onsuccess = () => {
+      const all = req.result.transaction("records").objectStore("records").getAll();
+      all.onsuccess = () => {
+        for (const v of all.result.map(String)) {
+          const i = v.indexOf('"line":"l1"');
+          if (i >= 0) return resolve(v.slice(Math.max(0, i - 40), i + 160));
+        }
+        resolve("");
+      };
+      all.onerror = () => resolve("");
+    };
+  }));
   if (!stored.includes('"line":"l1"')) fails.push("value is not stored as lines by id");
   // block lines: shared fields, (Extend), labelled preview
   await page.locator(".db-table .add-col").click();
   await page.waitForSelector(".modal");
-  await page.locator(".modal input[placeholder='Column name']").fill("Issues");
+  await page.locator(".modal input.col-name").fill("Issues");
   await page.locator(".modal select.col-type").first().selectOption("structured");
   await page.waitForSelector(".st-line");
   const modal = page.locator(".modal");

@@ -2,6 +2,7 @@ import { textOf } from "./structured.js";
 import { choiceLabels } from "./choice.js";
 import { relationTitles, relatedValues } from "./relationIndex.js";
 import { formatNumber } from "./numberFormat.js";
+import { rewriteFormulaRefs } from "./columnNames.js";
 
 const FormulaError = class extends Error {
   constructor(code, detail) {
@@ -67,7 +68,7 @@ function tokenize(src) {
         continue;
       }
       const nm = /^[A-Za-z_][A-Za-z0-9_]*/.exec(s.slice(i));
-      if (!nm) throw err("#ERROR!", "#self. needs a column name, e.g. #self.Price or #self.[Unit price]");
+      if (!nm) throw err("#ERROR!", "#self. needs a column name, e.g. #self.unit_price");
       out.push({ t: "selfcol", v: nm[0] });
       i += nm[0].length;
       continue;
@@ -916,42 +917,13 @@ export function formulaShown(expr, v) {
   return f ? formatNumber(v, f) : formatResult(v);
 }
 export const formatResult = (v) => v === null || v === void 0 ? "" : typeof v === "boolean" ? v ? "TRUE" : "FALSE" : String(v);
+/**
+ * A formula with every reference to column `oldName` (matched ignoring case: [Old], #self.Old, #self.[Old], PROP("Old"))
+ * changed to `newName`. Strings and everything else are kept as written.
+ */
 export function renameColumnRefs(expr, oldName, newName) {
-  const src = String(expr ?? "");
   const want = norm(oldName);
-  let out = "";
-  let i = 0;
-  while (i < src.length) {
-    const ch = src[i];
-    if (ch === '"') {
-      let j = i + 1;
-      while (j < src.length && !(src[j] === '"' && src[j + 1] !== '"')) j += src[j] === '"' ? 2 : 1;
-      out += src.slice(i, j + 1);
-      i = j + 1;
-      continue;
-    }
-    if (ch === "#") {
-      // #self.Old and #self.[Old] name a column of this row too
-      const m = /^#self\.(?:\[([^\]]*)\]|([A-Za-z_][A-Za-z0-9_]*))/i.exec(src.slice(i));
-      if (m) {
-        const hit = norm(m[1] ?? m[2]) === want;
-        out += !hit ? m[0] : m[1] !== void 0 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName) ? `#self.[${newName}]` : `#self.${newName}`;
-        i += m[0].length;
-        continue;
-      }
-    }
-    if (ch === "[") {
-      const j = src.indexOf("]", i);
-      if (j > 0) {
-        out += norm(src.slice(i + 1, j)) === want ? `[${newName}]` : src.slice(i, j + 1);
-        i = j + 1;
-        continue;
-      }
-    }
-    out += ch;
-    i++;
-  }
-  return out;
+  return rewriteFormulaRefs(expr, { col: (ref) => (norm(ref) === want ? newName : null) });
 }
 
 // ---------- inline formulas ({{= expr}}): evaluated without a row ----------

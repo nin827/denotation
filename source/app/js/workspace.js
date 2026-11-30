@@ -17,6 +17,7 @@ import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
 import { termsOf, definitionText, termLabel, termDisplayOf } from "./terms.js";
 import { constantById, formatConstant, statusById } from "./constants.js";
 import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
+import { columnNamesPending, migrateColumnNames, columnsFromHeaders, followColumnRenames } from "./columnNames.js";
 
 // id -> page index per pages array, so isTrashed / ancestors over a whole list stay O(n) instead of rebuilding the map per call.
 // Holds references, so in-place edits (trashedAt, parentId) are seen; a changed length drops it.
@@ -155,8 +156,40 @@ export function createWorkspace(store) {
     return () => listeners.delete(f);
   };
   const byCreated = (a, b) => a.createdAt - b.createdAt;
+  /**
+   * Column names (ticket 032): database pages from older versions (local data, sync pulls, imports, the MCP server) have
+   * free-text column names. Every page list checks for them; when there are any, columnNames.migrateColumnNames converts
+   * them (with the formulas, LOOKUP strings, row templates and rules that refer to them) and the changed pages are saved
+   * at once through the normal save path (new updatedAt), so the folder / cloud sync pushes them like any edit. The
+   * conversion is deterministic and idempotent: devices that convert the same page get the same result.
+   */
+  let migrating = null;
+  const migrateNames = async () => {
+    const { changed } = migrateColumnNames(await store.list("pages"));
+    if (!changed.length) return 0;
+    const now = Date.now();
+    // referring pages first, renamed databases last (see migrateColumnNames)
+    for (const p of changed) {
+      p.updatedAt = now;
+      await store.set("pages", p.id, p);
+      track("pages", p);
+    }
+    notify();
+    return changed.length;
+  };
+  const ensureColumnNames = async (list) => {
+    if (!columnNamesPending(list)) return list;
+    try {
+      await (migrating ??= migrateNames().finally(() => {
+        migrating = null;
+      }));
+    } catch {
+      return list; // a store that cannot save (read-only, locked) keeps showing the old names
+    }
+    return store.list("pages");
+  };
   const listPages = async () => {
-    const list = (await store.list("pages")).sort(byCreated);
+    const list = (await ensureColumnNames(await store.list("pages"))).sort(byCreated);
     links.syncPages(list); // pages changed outside the workspace (sync pulls, imports) are re-indexed here
     return list;
   };
@@ -180,10 +213,10 @@ export function createWorkspace(store) {
       page.views = [newView(viewType || "table", src, viewType ? void 0 : "Table")];
       page.icon = "icon:link-2";
     } else if (type === "database") {
-      page.columns = [{ id: newId(), name: "Name", type: "text", config: {} }];
+      page.columns = [{ id: newId(), name: "name", label: "Name", type: "text", config: {} }];
       page.rowPages = false; // new databases: rows are data only until Row pages is turned on
       if (viewType === "sheet") {
-        page.columns.push({ id: newId(), name: "Column 2", type: "text", config: {} }, { id: newId(), name: "Column 3", type: "text", config: {} });
+        page.columns.push({ id: newId(), name: "column_2", label: "Column 2", type: "text", config: {} }, { id: newId(), name: "column_3", label: "Column 3", type: "text", config: {} });
         page.views = [newView("sheet", page)];
         page.icon = "icon:sheet";
       }
@@ -205,7 +238,8 @@ export function createWorkspace(store) {
     if (!t.columns.length) throw new Error("That file has no data.");
     if (t.rows.length > CSV_MAX_ROWS) throw new Error(`Too many rows (${t.rows.length}). The limit is ${CSV_MAX_ROWS}.`);
     const db = await createPage({ type: "database", title, parentId });
-    db.columns = t.columns.map((c) => ({ id: newId(), name: c.name, type: c.type, config: {} }));
+    const named = columnsFromHeaders(t.columns.map((c) => c.name));
+    db.columns = t.columns.map((c, i) => ({ id: newId(), ...named[i], type: c.type, config: {} }));
     await savePage(db);
     await createRows(db, t.rows.map((r) => Object.fromEntries(db.columns.map((c, i) => [c.id, checked(c, r[i])]))));
     return { db, rows: t.rows.length };
@@ -217,7 +251,8 @@ export function createWorkspace(store) {
   const createDatabaseFromTable = async ({ block, title = "Table", parentId = null }) => {
     const t = tableData(block);
     const db = await createPage({ type: "database", title: String(title).trim() || "Table", parentId });
-    db.columns = t.columns.map((c) => ({ id: newId(), name: c.name, type: "text", config: {} }));
+    const named = columnsFromHeaders(t.columns.map((c) => c.name));
+    db.columns = t.columns.map((c, i) => ({ id: newId(), ...named[i], type: "text", config: {} }));
     if (t.keyIndex > 0) db.primaryKey = db.columns[t.keyIndex].id;
     await savePage(db);
     await createRows(db, t.rows.map((r) => Object.fromEntries(db.columns.map((c, i) => [c.id, r.values[t.columns[i].id]]))));
@@ -276,7 +311,8 @@ export function createWorkspace(store) {
   };
   const deleteRow = (id) => del("rows", id);
   /**
-   * New columns for a database: every row is reconciled to them. Option renames (and clears the column editor confirmed) are
+   * New columns for a database: every row is reconciled to them. Renamed columns (by name) are followed by LOOKUP strings in other
+ * databases, row-template properties and automatic-callout rules (the caller renames this database's own formula references). Option renames (and clears the column editor confirmed) are
    * applied first, to row values, this database's view filters, linked views of it and its row templates, so nothing is lost.
    */
   const updateColumns = async (db, columns) => {
@@ -287,8 +323,15 @@ export function createWorkspace(store) {
       const e = columnEditFor(before.get(c.id), c);
       if (e) edits.set(c.id, e);
     }
+    const oldColumns = Array.isArray(db.columns) ? db.columns : [];
     db.columns = columns;
     for (const [id, e] of edits) remapFilterValues(db.views, id, e);
+    // renamed columns: LOOKUP strings in other databases, row templates and rules follow (the editor renames this database's formulas)
+    if (columns.some((c) => before.has(c.id) && before.get(c.id).name !== c.name)) {
+      const follow = followColumnRenames(await store.list("pages"), db, oldColumns, columns);
+      if (follow.autoCallouts) db.autoCallouts = follow.autoCallouts;
+      for (const p of follow.pages) await savePage(p);
+    }
     await savePage(db);
     if ([...edits.values()].some((e) => e.map?.size || e.clear?.size)) await followOptionEdits(db, columns, before, edits);
     const changed = [];
@@ -315,7 +358,7 @@ export function createWorkspace(store) {
       if (p.templateFor === db.id && Array.isArray(p.props)) {
         p.props = p.props.map((prop) => {
           const name = String(prop?.name ?? "").toLowerCase();
-          const col = columns.find((c) => edits.has(c.id) && OPTION_TYPES.includes(c.type) && [c.name, before.get(c.id)?.name].some((n) => String(n ?? "").toLowerCase() === name));
+          const col = columns.find((c) => edits.has(c.id) && OPTION_TYPES.includes(c.type) && [c.name, c.label, before.get(c.id)?.name, before.get(c.id)?.label].some((n) => n && String(n).trim().toLowerCase() === name));
           const next = col ? remapPropOptions(prop, edits.get(col.id)) : prop;
           if (next !== prop && JSON.stringify(next) !== JSON.stringify(prop)) dirty = true;
           return next;
@@ -694,12 +737,12 @@ export function createWorkspace(store) {
     if (!db) {
       const repo = pages.find((p) => p.type === "repo" && !p.trashedAt) ?? await ensureRepository();
       db = await createPage({ type: "database", title: "Feedback", parentId: repo?.id ?? null });
-      const col = (name, type, config = {}) => ({ id: newId(), name, type, config: config });
+      const col = (name, label, type, config = {}) => ({ id: newId(), name, label, type, config: config });
       db.columns = [
-        col("Title", "text"),
-        col("Type", "select", { options: TICKET_KINDS }),
-        col("Status", "select", { options: ["Open", "In progress", "Done"] }),
-        col("Details", "text")
+        col("title", "Title", "text"),
+        col("type", "Type", "select", { options: TICKET_KINDS }),
+        col("status", "Status", "select", { options: ["Open", "In progress", "Done"] }),
+        col("details", "Details", "text")
       ];
       db.ticketDb = true;
       db.rowPages = true; // each feedback item keeps its details as a row page

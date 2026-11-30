@@ -13,6 +13,7 @@ import { applyFormulas } from "../app/js/formula.js";
 import { toText } from "../app/js/dbviews.js";
 import { propsSearchText } from "../app/js/pageProps.js";
 import { ID_RE } from "./folder-store.mjs";
+import { withColumnNames, colLabel, isColumnName, toColumnName, uniqueName, LABEL_MAX } from "../app/js/columnNames.js";
 
 export class ToolError extends Error {}
 const fail = (msg) => {
@@ -57,7 +58,13 @@ const bool = (args, key) => {
 
 // ---------- snapshot ----------
 async function snapshot(store) {
-  const [{ pages, rows }, perms] = await Promise.all([store.load(), store.readPermissions()]);
+  const [{ pages: rawPages, rows }, perms] = await Promise.all([store.load(), store.readPermissions()]);
+  // Column names from older versions are read converted (columnNames.js), exactly as the app converts them; the app
+  // saves the conversion. Writes of existing pages start from the record as stored (rawPage), so this server never
+  // saves half a conversion.
+  const pages = withColumnNames(rawPages);
+  const rawMap = new Map(rawPages.map((p) => [p.id, p]));
+  const rawPage = (x) => rawMap.get(x) ?? null;
   const pageMap = new Map(pages.map((p) => [p.id, p]));
   const rowMap = new Map(rows.map((r) => [r.id, r]));
   const can = makeResolver(perms, pageMap, rowMap);
@@ -126,7 +133,7 @@ async function snapshot(store) {
     if (col.type === "rollup") return rollupText(col, out);
     return toText(col, out);
   };
-  return { pages, rows, pageMap, rowMap, perms, can, allowed, readable, isLive, livePage, label, need, titleOf, rowTitle, rowsOf, archived, targetDb, relatedRows, relTitles, related, cellOut, cellText };
+  return { pages, rows, pageMap, rawPage, rowMap, perms, can, allowed, readable, isLive, livePage, label, need, titleOf, rowTitle, rowsOf, archived, targetDb, relatedRows, relTitles, related, cellOut, cellText };
 }
 
 const mdCtx = (s) => ({
@@ -157,7 +164,7 @@ function columnKeyMap(columns) {
   return new Map(columns.map((c) => [c.id, counts.get(c.name) > 1 ? `${c.name} (${c.id})` : c.name]));
 }
 const describeColumn = (c) => ({
-  id: c.id, name: c.name, type: c.type,
+  id: c.id, name: c.name, label: colLabel(c), type: c.type,
   ...(c.type === "select" || c.type === "multiSelect" ? { options: c.config?.options ?? [] } : {}),
   ...(c.type === "relation" ? { target: c.config?.target ?? null, limit: c.config?.limit === 1 ? 1 : null } : {}),
   ...(c.type === "rollup" ? { relation: c.config?.relation ?? null, target: c.config?.target ?? null, fn: c.config?.fn ?? null, ...(c.config?.expr ? { expr: c.config.expr } : {}) } : {})
@@ -188,16 +195,22 @@ function relationInput(s, col, value) {
     return id;
   });
 }
-/** Turn { "<column name or id>": value } into clean values for `db`. */
+/**
+ * Turn { "<column id, name or label>": value } into clean values for `db`. A key is matched to a column id first, then
+ * a name (exact, then ignoring case), then a label (ignoring case): names are unique, labels need not be.
+ */
 function cleanValues(db, input, s = null) {
   if (input == null) return {};
-  if (!isObj(input)) fail('"values" must be an object of { "column name or id": value }.');
+  if (!isObj(input)) fail('"values" must be an object of { "column name, label or id": value }.');
   const out = {};
+  const low = (v) => String(v ?? "").trim().toLowerCase();
   for (const [key, value] of Object.entries(input)) {
     const col = db.columns.find((c) => c.id === key) ??
       db.columns.find((c) => c.name === key) ??
-      db.columns.find((c) => c.name.toLowerCase() === String(key).toLowerCase());
-    if (!col) fail(`No column "${key}". Columns: ${db.columns.map((c) => c.name).join(", ")}.`);
+      db.columns.find((c) => low(c.name) === low(key)) ??
+      db.columns.find((c) => typeof c.label === "string" && c.label.trim() && low(c.label) === low(key));
+    if (!col) fail(`No column "${key}". Columns: ${db.columns.map((c) => (c.label && colLabel(c) !== c.name ? `${c.name} (${colLabel(c)})` : c.name)).join(", ")}.`);
+    if (Object.hasOwn(out, col.id)) fail(`Column "${col.name}" is given twice.`);
     if (isComputed(col)) fail(`Column "${col.name}" is a ${col.type}; its value is computed.`);
     const r = validate(col, col.type === "relation" && s ? relationInput(s, col, value) : value);
     if (!r.ok) fail(`Column "${col.name}": ${r.error}`);
@@ -223,7 +236,7 @@ const withFormulas = (db, allRows, row, s = null) => {
 const obj = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 const ID = { type: "string", description: "A Denotation page or row id (from list_pages / search)." };
 const MD = { type: "string", description: "Body as Markdown (headings, lists, to-dos, quotes, code, tables, links)." };
-const VALUES = { type: "object", description: 'Cell values keyed by column name or id, e.g. { "Name": "Milk", "Done": true }.', additionalProperties: true };
+const VALUES = { type: "object", description: 'Cell values keyed by column name (as read_page lists it), label or id, e.g. { "name": "Milk", "done": true }. A key matches an id first, then a name, then a label.', additionalProperties: true };
 
 export const TOOLS = [
   {
@@ -257,8 +270,8 @@ export const TOOLS = [
       markdown: MD,
       columns: {
         type: "array",
-        description: "Database columns (type database only). Default: one text column \"Name\".",
-        items: obj({ name: { type: "string" }, type: { type: "string", enum: NEW_COL_TYPES }, options: { type: "array", items: { type: "string" } } }, ["name"])
+        description: "Database columns (type database only). Default: one text column named \"name\" (label \"Name\"). A name is the identifier formulas use: letters, digits and _, not starting with a digit, unique; any other text is converted to one (\"Unit price\" -> unit_price) and kept as the label. The label (optional, max 80 characters) is what the app shows.",
+        items: obj({ name: { type: "string" }, label: { type: "string" }, type: { type: "string", enum: NEW_COL_TYPES }, options: { type: "array", items: { type: "string" } } }, ["name"])
       }
     }, ["title"]),
     annotations: { readOnlyHint: false, destructiveHint: false },
@@ -428,10 +441,16 @@ const handlers = {
     }
     if (type === "database") {
       if (body) fail("A database has no Markdown body; add rows with add_row.");
-      const cols = args.columns ?? [{ name: "Name", type: "text" }];
+      const cols = args.columns ?? [{ name: "name", label: "Name", type: "text" }];
       if (!Array.isArray(cols) || !cols.length || cols.length > 50) fail('"columns" must be a list of 1 to 50 columns.');
-      page.columns = cols.map((c) => {
+      const taken = new Set();
+      page.columns = cols.map((c, i) => {
         if (!isObj(c) || typeof c.name !== "string" || !c.name.trim() || c.name.length > 100) fail("Each column needs a name (max 100 characters).");
+        if (c.label != null && (typeof c.label !== "string" || c.label.length > LABEL_MAX)) fail(`A column label is text of at most ${LABEL_MAX} characters.`);
+        const given = c.name.trim();
+        const name = isColumnName(given) && !taken.has(given.toLowerCase()) ? given : uniqueName(toColumnName(given, i), taken);
+        taken.add(name.toLowerCase());
+        const label = (typeof c.label === "string" ? c.label.trim() : name !== given ? given.slice(0, LABEL_MAX).trim() : "") || "";
         const t = c.type ?? "text";
         if (!NEW_COL_TYPES.includes(t)) fail(`Column type must be one of ${NEW_COL_TYPES.join(", ")}.`);
         const config = {};
@@ -440,7 +459,7 @@ const handlers = {
           if (!Array.isArray(opts) || opts.length > 100 || opts.some((o) => typeof o !== "string" || !o.trim() || o.length > 100)) fail("Select options must be non-empty strings.");
           config.options = [...new Set(opts.map((o) => o.trim()))];
         }
-        return { id: newId(), name: c.name.trim(), type: t, config };
+        return { id: newId(), name, ...(label ? { label } : {}), type: t, config };
       });
     } else {
       if (args.columns != null) fail('"columns" is only for type database.');
@@ -461,11 +480,12 @@ const handlers = {
     if (!page || !s.livePage(page)) fail(`Denotation: no page with id ${target}.`);
     s.need(target, "edit");
     if (body !== undefined && page.type === "database") fail("A database has no Markdown body; change rows with update_row.");
-    if (title !== undefined) page.title = title.trim() || "Untitled";
-    if (body !== undefined) page.blocks = blocksFrom(body, page.blocks);
-    page.updatedAt = Date.now();
-    await store.writeRecord("pages", page);
-    return json({ updated: { id: page.id, title: s.allowed(page.id, "read") ? page.title : undefined } });
+    const rec = s.rawPage(target); // as stored (column names are converted by the app, not here)
+    if (title !== undefined) rec.title = title.trim() || "Untitled";
+    if (body !== undefined) rec.blocks = blocksFrom(body, rec.blocks);
+    rec.updatedAt = Date.now();
+    await store.writeRecord("pages", rec);
+    return json({ updated: { id: rec.id, title: s.allowed(rec.id, "read") ? rec.title : undefined } });
   },
 
   async delete_page(store, args) {
@@ -482,10 +502,11 @@ const handlers = {
       s.need(p.id, "delete");
       if (p.type === "database") for (const r of s.rowsOf(p.id)) s.need(r.id, "delete");
     }
-    page.trashedAt = Date.now();
-    page.updatedAt = page.trashedAt;
-    await store.writeRecord("pages", page);
-    return json({ trashed: { id: page.id }, note: "Moved to the trash; it can be restored in the app." });
+    const rec = s.rawPage(target);
+    rec.trashedAt = Date.now();
+    rec.updatedAt = rec.trashedAt;
+    await store.writeRecord("pages", rec);
+    return json({ trashed: { id: rec.id }, note: "Moved to the trash; it can be restored in the app." });
   },
 
   async add_row(store, args) {

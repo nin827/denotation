@@ -1,6 +1,7 @@
 import { rawOf } from "./structured.js";
 import { fromText, toText } from "./dbviews.js";
 import { isComputed } from "./schema.js";
+import { colLabel } from "./columnNames.js";
 
 const DELIMS = [",", ";", "	", "|"];
 function parseDelimited(text, delim) {
@@ -103,7 +104,16 @@ export function rowsFromCsv(grid, columns) {
   const lines = grid.filter((r) => !blank(r));
   if (!lines.length) return { rows: [], matched: 0 };
   const heads = lines[0].map((x) => String(x).trim().toLowerCase());
-  const map = columns.map((c) => heads.indexOf(String(c.name).trim().toLowerCase()));
+  // a header matches a column's name first (names are unique), else its label (ignoring case)
+  const byName = columns.map((c) => heads.indexOf(String(c.name).trim().toLowerCase()));
+  const used = new Set(byName.filter((i) => i >= 0));
+  const map = columns.map((c, k) => {
+    if (byName[k] >= 0) return byName[k];
+    const label = typeof c.label === "string" ? c.label.trim().toLowerCase() : "";
+    const at = label ? heads.findIndex((x, i) => x === label && !used.has(i)) : -1;
+    if (at >= 0) used.add(at);
+    return at;
+  });
   const matched = map.filter((i) => i >= 0).length;
   const positional = matched === 0;
   const body = positional ? lines : lines.slice(1);
@@ -135,5 +145,5 @@ export const csvSafeCell = (v) => {
  */
 export function databaseToCsv(columns, rows, delim = ",", opts = {}) {
   const cell = (c, v) => (opts.structuredRaw && c.type === "structured" ? rawOf(v, c.config, { ids: !!opts.structuredIds }) : toText(c, v));
-  return toCsv([columns.map((c) => csvSafeCell(c.name)), ...rows.map((r) => columns.map((c) => csvSafeCell(cell(c, r.values?.[c.id]))))], delim);
+  return toCsv([columns.map((c) => csvSafeCell(colLabel(c))), ...rows.map((r) => columns.map((c) => csvSafeCell(cell(c, r.values?.[c.id]))))], delim);
 }

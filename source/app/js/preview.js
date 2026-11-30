@@ -1,3 +1,4 @@
+import { colLabel } from "./columnNames.js";
 // Record preview: pure logic (key matching, config resolution, column selection, Markdown export).
 // No DOM access. The UI lives in ui/recordPreview.js.
 import { toText } from "./dbviews.js";
@@ -142,7 +143,7 @@ export const alignOf = (entry, col) => entry.align ?? (col?.type === "number" ? 
 /** Effective layout: explicit, else card for exactly one key and table otherwise. */
 export const layoutOf = (cfg, keyCount) => cfg?.layout ?? (keyCount === 1 ? "card" : "table");
 
-export const labelOf = (entry, col) => entry.label || col?.name || "";
+export const labelOf = (entry, col) => entry.label || (col ? colLabel(col) : "");
 
 // ---------- presets (stored on the database page as previewPresets) ----------
 

@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 // Structured columns, the UI side (the rules are in js/structured.js): the line set-up inside the column editor, and the
 // dialog that edits one cell with live checking, header buttons and a Term picker. app.js tells this file where Terms live
 // through setStructuredEnv (a repository's terms are found from the database's id).
@@ -370,7 +371,7 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
   let entries = toEntries(value, cfg, terms());
   let textMode = false;
   const body = h("div", { class: "st-dialog" });
-  const area = h("textarea", { class: "st-area", rows: 8, spellcheck: false, "aria-label": `${col.name} (structured text)`, placeholder: cfg.lines.map((l) => `${l.header}${l.hsep} \u2026`).join("\n") });
+  const area = h("textarea", { class: "st-area", rows: 8, spellcheck: false, "aria-label": `${colLabel(col)} (structured text)`, placeholder: cfg.lines.map((l) => `${l.header}${l.hsep} \u2026`).join("\n") });
   const globalIssues = h("div", { class: "st-status", role: "status" });
   let blockIssues = [];
   /** Cleaned entries, the form index each came from, and the problems of the whole. */
@@ -516,7 +517,7 @@ export function openStructuredEditor(col, value, onSave, { dbId = null } = {}) {
   };
   draw();
   openModal({
-    title: col.name,
+    title: colLabel(col),
     content: body,
     actions: [{ label: "Cancel" }, { label: "Save", class: "primary", run: () => {
       const source = textMode ? fromText(area.value, cfg, { terms: terms() }).value : assess().cleaned;

@@ -4,6 +4,7 @@
 // (applies to its row pages). The nearest rule set wins (own > parent > grandparent; row > database > its parents),
 // then every matching rule of that set shows, in order. Generated at render time, never stored as blocks. Pure.
 import { newId } from "./ids.js";
+import { isColumnName, toColumnName } from "./columnNames.js";
 
 export const OPS = [
   { id: "is", label: "is", needsValue: true },
@@ -51,7 +52,7 @@ export function propMap(props = [], { title = null, titleOf = null } = {}) {
   }
   return m;
 }
-/** A property map for a database row: columns by name; `textOf(col, v)` gives the text of composite values. */
+/** A property map for a database row: columns by name and by label; `textOf(col, v)` gives the text of composite values. */
 export function rowPropMap(columns = [], row, textOf = (c, v) => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v))) {
   const m = new Map();
   for (const [i, col] of columns.entries()) {
@@ -60,6 +61,10 @@ export function rowPropMap(columns = [], row, textOf = (c, v) => (v == null ? ""
     const entry = { type, value: v, text: type === "checkbox" ? (v ? "Yes" : "No") : textOf(col, v) };
     m.set(String(col.name).toLowerCase(), entry);
     if (i === 0 && !m.has("title")) m.set("title", entry);
+  }
+  for (const col of columns) {
+    const label = typeof col.label === "string" ? col.label.trim().toLowerCase() : "";
+    if (label && !m.has(label)) m.set(label, m.get(String(col.name).toLowerCase()));
   }
   return m;
 }
@@ -77,7 +82,8 @@ const truthy = (s) => /^(true|yes|checked|on|1|x)$/i.test(String(s).trim());
 export function ruleMatches(rule, props, { today = Date.now() } = {}) {
   const w = rule?.when;
   if (!w || !w.prop) return false;
-  const e = props.get(norm(w.prop));
+  // a rule written before column names were converted ("Unit price") still finds the column (unit_price)
+  const e = props.get(norm(w.prop)) ?? (isColumnName(String(w.prop).trim()) ? undefined : props.get(toColumnName(w.prop)));
   switch (w.op) {
     case "empty":
       return isEmptyVal(e);

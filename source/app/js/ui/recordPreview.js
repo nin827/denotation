@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 // Record preview block: previews database rows looked up by primary key. See preview.js for the logic.
 import { h } from "./dom.js";
 import { CLOSE_EVENT } from "./popover.js";
@@ -118,7 +119,7 @@ export function recordPreviewBody(b, inst, a) {
     const keyCol = primaryKeyCol(data);
     const keys = cleanKeys(b.keys);
     if (!keys.length) {
-      results.replaceChildren(h("div", { class: "rp-empty" }, `Add one or more keys to look up rows by ${keyCol?.name || "primary key"}.`));
+      results.replaceChildren(h("div", { class: "rp-empty" }, `Add one or more keys to look up rows by ${(keyCol ? colLabel(keyCol) : "primary key")}.`));
       return;
     }
     const sel = columnSelection(res.config, data.columns).filter((s) => s.shown && s.col);
@@ -217,7 +218,7 @@ export function recordPreviewBody(b, inst, a) {
     const input = h("input", {
       type: "text",
       class: "rp-key-input",
-      placeholder: b.keys.length ? "Add key…" : keyCol ? `Key (${keyCol.name})…` : "Key…",
+      placeholder: b.keys.length ? "Add key…" : keyCol ? `Key (${colLabel(keyCol)})…` : "Key…",
       "aria-label": "Add a key",
       list: listId,
       autocomplete: "off",
@@ -372,7 +373,7 @@ export function recordPreviewBody(b, inst, a) {
             await render();
             draw();
           } },
-          data.columns.map((c) => h("option", { value: c.id, selected: c.id === col?.id }, c.name))
+          data.columns.map((c) => h("option", { value: c.id, selected: c.id === col?.id }, colLabel(c)))
         )),
         h("p", { class: "rp-note" }, ico("info"), " This changes the primary key of the database itself, everywhere it is used.")
       );
@@ -419,12 +420,12 @@ export function recordPreviewBody(b, inst, a) {
             checked: s.shown,
             disabled: !editable || s.shown && lastShown === 1,
             onChange: (e) => applyCfg(data, toggleColumn(cfg, id, e.target.checked))
-          }), s.col.name),
+          }), colLabel(s.col)),
           s.shown ? h(
             "span",
             { class: "rp-moves" },
-            h("button", { class: "icon", "aria-label": `Move ${s.col.name} up`, title: "Move up", disabled: !editable || i === 0, "data-fid": `up-${id}`, onClick: () => applyCfg(data, moveColumn(cfg, id, -1)) }, ico("arrow-up")),
-            h("button", { class: "icon", "aria-label": `Move ${s.col.name} down`, title: "Move down", disabled: !editable || i === lastShown - 1, "data-fid": `down-${id}`, onClick: () => applyCfg(data, moveColumn(cfg, id, 1)) }, ico("arrow-down"))
+            h("button", { class: "icon", "aria-label": `Move ${colLabel(s.col)} up`, title: "Move up", disabled: !editable || i === 0, "data-fid": `up-${id}`, onClick: () => applyCfg(data, moveColumn(cfg, id, -1)) }, ico("arrow-up")),
+            h("button", { class: "icon", "aria-label": `Move ${colLabel(s.col)} down`, title: "Move down", disabled: !editable || i === lastShown - 1, "data-fid": `down-${id}`, onClick: () => applyCfg(data, moveColumn(cfg, id, 1)) }, ico("arrow-down"))
           ) : null
         );
         if (!s.shown) return h("div", { class: "rp-col" }, top);
@@ -442,7 +443,7 @@ export function recordPreviewBody(b, inst, a) {
               max: WIDTH_MAX,
               step: 10,
               placeholder: "auto",
-              "aria-label": `${s.col.name} width in pixels, empty for auto`,
+              "aria-label": `${colLabel(s.col)} width in pixels, empty for auto`,
               "data-fid": `w-${id}`,
               value: s.width ?? "",
               disabled: !editable,
@@ -464,7 +465,7 @@ export function recordPreviewBody(b, inst, a) {
             h("label", { class: "rp-label" }, "Label", h("input", {
               type: "text",
               maxlength: 60,
-              placeholder: s.col.name,
+              placeholder: colLabel(s.col),
               "data-fid": `lb-${id}`,
               value: s.label,
               disabled: !editable,

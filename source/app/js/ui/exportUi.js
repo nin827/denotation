@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 // "Export…" dialog for one page, row or database: PDF (the browser's print-to-PDF with the chosen paper), Markdown (regular
 // Markdown) and CSV. The last options and named presets persist (js/exportOpts.js). Everything is set with h() / textContent.
 import { h } from "./dom.js";
@@ -40,7 +41,7 @@ export function printToPdf(opts, title) {
 export function databaseToMarkdown(title, columns, rows) {
   const esc = (v) => String(v).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
   const line = (cells) => `| ${cells.map(esc).join(" | ")} |`;
-  return `# ${title || "Untitled"}\n\n${line(columns.map((c) => c.name))}\n${line(columns.map(() => "---"))}\n${rows.map((r) => line(columns.map((c) => toText(c, r.values?.[c.id])))).join("\n")}\n`;
+  return `# ${title || "Untitled"}\n\n${line(columns.map((c) => colLabel(c)))}\n${line(columns.map(() => "---"))}\n${rows.map((r) => line(columns.map((c) => toText(c, r.values?.[c.id])))).join("\n")}\n`;
 }
 /** The cells of a doc page's first table block as CSV text, or null. */
 export function firstTableCsv(blocks, delimiter = ",") {

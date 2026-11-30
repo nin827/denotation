@@ -1,3 +1,4 @@
+import { colLabel, columnNameProblem, NAME_RULE, NAME_MAX, LABEL_MAX, toColumnName, uniqueName } from "../columnNames.js";
 import { numberSettings } from "./numberSettings.js";
 import { previewFormula, formatResult, FUNCTIONS } from "../formula.js";
 import { choicePairs, COLUMN_TYPES, COLUMN_TYPE_LABELS, SCALAR_TYPES, ROLLUP_FNS, validateColumn, reconcile } from "../schema.js";
@@ -122,14 +123,52 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     if (!pages) return h("p", { class: "hint", role: "status" }, "Loading…");
     return null;
   };
-  const nameInput = h("input", {
+  // Name: the identifier formulas use ([name], #self.name), checked as it is typed. Label: what headers show (optional).
+  // For a new column, typing a label first suggests the name until the name is edited by hand.
+  let nameTouched = !!column;
+  const otherCols = () => columns.filter((c) => c.id !== draft.id);
+  const nameNote = h("span", { class: "field-note col-name-note", role: "status", "aria-live": "polite" });
+  const checkName = () => {
+    const n = String(draft.name ?? "").trim();
+    const bad = n ? columnNameProblem(n, otherCols(), draft.id) : null;
+    nameNote.classList.toggle("bad", !!bad);
+    nameNote.replaceChildren(...(bad ? [ico("triangle-exclamation-point"), ` ${bad}.`] : n ? [ico("circle-check"), ` Formulas use [${n}]. ${NAME_RULE}.`] : [`${NAME_RULE}. Formulas use the name, e.g. [unit_price].`]));
+  };
+  const labelInput = h("input", {
     type: "text",
-    value: draft.name,
-    placeholder: "Column name",
+    class: "col-label",
+    value: draft.label ?? "",
+    maxlength: LABEL_MAX,
+    placeholder: draft.name || "Shown in headers; empty shows the name",
+    "aria-label": "Label",
     onInput: (e) => {
-      draft.name = e.target.value;
+      draft.label = e.target.value;
+      if (!nameTouched) {
+        const taken = new Set(otherCols().map((c) => String(c.name ?? "").toLowerCase()));
+        draft.name = e.target.value.trim() ? uniqueName(toColumnName(e.target.value, columns.length), taken) : "";
+        nameInput.value = draft.name;
+        checkName();
+      }
     }
   });
+  const nameInput = h("input", {
+    type: "text",
+    class: "col-name",
+    value: draft.name,
+    maxlength: NAME_MAX,
+    spellcheck: false,
+    autocapitalize: "off",
+    autocomplete: "off",
+    placeholder: "unit_price",
+    "aria-label": "Name",
+    onInput: (e) => {
+      nameTouched = true;
+      draft.name = e.target.value;
+      labelInput.placeholder = draft.name.trim() || "Shown in headers; empty shows the name";
+      checkName();
+    }
+  });
+  checkName();
   const typeSelect = h("select", { class: "col-type",
     value: draft.type,
     onChange: (e) => {
@@ -244,7 +283,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
             } },
             h("option", { value: "" }, "Choose a relation column…"),
             c.relation && !rel ? h("option", { value: c.relation }, "(missing column)") : null,
-            rels.map((x) => h("option", { value: x.id }, x.name || "Untitled"))
+            rels.map((x) => h("option", { value: x.id }, colLabel(x) || "Untitled"))
           )
         ));
         if (!rels.length) parts.push(h("p", { class: "hint" }, "Add a relation column first, then roll up its rows."));
@@ -262,7 +301,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
               } },
               h("option", { value: "" }, "Choose a column…"),
               c.target && !tcol ? h("option", { value: c.target }, "(missing column)") : null,
-              targetCols.filter((x) => x.id !== draft.id).map((x) => h("option", { value: x.id }, `${x.name || "Untitled"} (${COLUMN_TYPE_LABELS[x.type] ?? x.type})`))
+              targetCols.filter((x) => x.id !== draft.id).map((x) => h("option", { value: x.id }, `${colLabel(x) || "Untitled"} (${COLUMN_TYPE_LABELS[x.type] ?? x.type})`))
             )
           ));
         }
@@ -390,7 +429,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
         class: "formula-input",
         rows: 3,
         spellcheck: false,
-        placeholder: 'e.g. [Price] * [Qty]   or   IF([Status]="Done", 1, 0)',
+        placeholder: 'e.g. [unit_price] * [qty]   or   IF([status]="Done", 1, 0)',
         value: c.expr || "",
         onInput: (e) => {
           c.expr = e.target.value;
@@ -419,12 +458,12 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       parts.push(
         h("label", {}, "Formula", input),
         status,
-        h("div", { class: "formula-cols" }, columns.filter((x) => x.id !== draft.id).map((x) => h("button", { class: "chip-btn", type: "button", title: `Insert [${x.name}]`, onClick: () => insert(`[${x.name}]`) }, x.name))),
+        h("div", { class: "formula-cols" }, columns.filter((x) => x.id !== draft.id).map((x) => h("button", { class: "chip-btn", type: "button", title: `${x.label ? `${colLabel(x)}: ` : ""}insert [${x.name}]`, onClick: () => insert(`[${x.name}]`) }, x.name))),
         h(
           "details",
           { class: "formula-help" },
           h("summary", {}, "Functions"),
-          h("p", { class: "hint" }, 'Use [Column name] for this row, ALL([Column]) for every row, & to join text, dates as "YYYY-MM-DD". #self.Column is the same as [Column] (#self.[Column name] with spaces), #self.id the row id, #self.title and bare #self the row title. FORMATNUMBER(x, 2, "$") as the outermost call shows the number formatted (the value stays a number). Errors look like #DIV/0!.'),
+          h("p", { class: "hint" }, 'Use [name] (the column name, not its label) for this row, ALL([name]) for every row, LOOKUP([relation], "name") for a related column, & to join text, dates as "YYYY-MM-DD". #self.name is the same as [name], #self.id the row id, #self.title and bare #self the row title. FORMATNUMBER(x, 2, "$") as the outermost call shows the number formatted (the value stays a number). Errors look like #DIV/0!.'),
           Object.entries(FUNCTION_GROUPS).map(([g, names]) => h("p", {}, h("strong", {}, `${g}: `), names.split(" ").filter((n) => n in FUNCTIONS || ["IF", "IFS", "AND", "OR", "IFERROR", "IFNA", "SWITCH", "ALL", "LOOKUP", "ROW", "ROWS"].includes(n)).join(", ")))
         )
       );
@@ -527,7 +566,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       label: "Delete column",
       class: "danger",
       run: async () => {
-        const ok = await confirmDialog(`Delete column "${draft.name}" and its data?`, { title: "Delete column", confirmLabel: "Delete column" });
+        const ok = await confirmDialog(`Delete column "${colLabel(draft)}" and its data?`, { title: "Delete column", confirmLabel: "Delete column" });
         if (!ok) return false;
         await onDelete();
       }
@@ -537,7 +576,9 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     label: "Save",
     class: "primary",
     run: async () => {
-      draft.name = draft.name.trim();
+      draft.name = String(draft.name ?? "").trim();
+      draft.label = String(draft.label ?? "").trim();
+      if (!draft.label) delete draft.label;
       draft.description = (draft.description ?? "").trim();
       if (draft.type === "structured") draft.config = cleanConfig(draft.config);
       if (column && !(await confirmOptionEdits())) return false;
@@ -562,6 +603,8 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       if (draft.type === "dictionary" && draft.config.mode === "strict") {
         for (const f of draft.config.fields || []) f.key = f.key.trim();
       }
+      const badName = columnNameProblem(draft.name, otherCols(), draft.id);
+      if (badName) throw new Error(badName);
       const err = validateColumn(draft, pages && !pagesFailed ? { columns: liveColumns(), getDb } : null);
       if (err) throw new Error(err);
       await onSave(draft);
@@ -722,7 +765,8 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     content: h(
       "div",
       {},
-      h("label", {}, "Name", nameInput),
+      h("label", {}, "Name", nameInput, nameNote),
+      h("label", {}, "Label (optional)", labelInput, h("span", { class: "field-note" }, "Shown in headers, cards and row pages. Formulas use the name, never the label.")),
       iconRow(),
       h("label", {}, "Description (optional)", h("textarea", {
         rows: 2, maxlength: DESC_MAX, value: draft.description ?? "", placeholder: "What goes in this column. **Bold**, *italic*, `code` and [links](https://example.com) work.",

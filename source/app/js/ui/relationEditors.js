@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 // Choice and relation cells: their chips and their pickers (a searchable checklist in a dialog).
 import { validate, choiceBlock } from "../schema.js";
 import { choiceLabel, refId, itemOk, itemFromText, findPages, makeRef, allowsText, allowsNumber, allowsRefs } from "../choice.js";
@@ -99,8 +100,8 @@ export function openRelationPicker(col, value, onSave) {
 function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id) => id, note = null, empty, extra = null, onSave }) {
   const uid = `pk-${Math.random().toString(36).slice(2, 8)}`;
   const chosen = h("div", { class: "pick-chosen", "aria-live": "polite" });
-  const search = h("input", { type: "search", class: "pick-search", placeholder: extra ? "Search or add a value" : items.length ? "Search" : "Nothing to search", "aria-label": `Search ${col.name}`, "aria-controls": `${uid}-list`, disabled: !items.length && !extra, autocomplete: "off" });
-  const list = h("div", { class: "pick-list", id: `${uid}-list`, role: "group", "aria-label": single ? `${col.name}: choose one` : `${col.name}: choose any` });
+  const search = h("input", { type: "search", class: "pick-search", placeholder: extra ? "Search or add a value" : items.length ? "Search" : "Nothing to search", "aria-label": `Search ${colLabel(col)}`, "aria-controls": `${uid}-list`, disabled: !items.length && !extra, autocomplete: "off" });
+  const list = h("div", { class: "pick-list", id: `${uid}-list`, role: "group", "aria-label": single ? `${colLabel(col)}: choose one` : `${colLabel(col)}: choose any` });
   const more = h("p", { class: "hint pick-more", role: "status" });
   const has = (id) => draft.includes(id);
   const syncChecks = () => {
@@ -190,7 +191,7 @@ function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id
   drawChosen();
   drawList();
   openModal({
-    title: col.name,
+    title: colLabel(col),
     content: h(
       "div",
       { class: "pick" },

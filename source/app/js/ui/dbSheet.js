@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import { descButton, colIcon } from "./colDesc.js";
 import {
   toText,
@@ -103,7 +104,7 @@ export function renderSheet(a) {
     const row = a.rows[r];
     if (!col || !row || isComputed(col) || col.stub) return { ok: true };
     const v = fromText(col, text);
-    if (v === void 0) return { ok: false, error: `${col.name}: cannot read that value.` };
+    if (v === void 0) return { ok: false, error: `${colLabel(col)}: cannot read that value.` };
     return a.setCell(row, col, v, opts);
   };
   const refreshCell = (r, c) => {
@@ -367,7 +368,7 @@ export function renderSheet(a) {
     const opts = CALCS.filter((k) => !k.numeric || isNumeric(col));
     const pick = h("select", {
       class: "sheet-calc",
-      "aria-label": `Calculate ${col.name}`,
+      "aria-label": `Calculate ${colLabel(col)}`,
       onChange: async (e) => {
         a.view.calc = { ...a.view.calc || {}, [col.id]: e.target.value };
         await a.saveView?.();
@@ -390,9 +391,9 @@ export function renderSheet(a) {
       {},
       h("tr", { class: "sheet-letters" }, h("th", {}), a.cols.map((col, i) => h("th", { class: frozenClass(a, i).trim(), style: cellStyle(a, col, i, RN) }, colLetter(i)))),
       headerRows(a.cols, a.groups || []).map((cells, level) => h("tr", { class: `grp-row lvl-${level}` }, h("th", { "aria-hidden": "true" }), cells.map((cell) => groupHeaderCell(a, cell, level)), h("th", { class: "grp-blank", "aria-hidden": "true" }))),
-      h("tr", {}, h("th", {}), a.cols.map((col, i) => bindContextMenu(col.stub ? h("th", { class: `sheet-name stub-head${frozenClass(a, i)}`, style: cellStyle(a, col, i, RN), title: `${col.name}: collapsed group, click to expand` }, h("button", { class: "stub-btn", "aria-expanded": "false", onClick: () => a.toggleGroup(col.groupId) }, ico("chevrons-left-right"), h("span", {}, col.name))) : h("th", { class: `sheet-name${frozenClass(a, i)}${displayClass(a, col)}`, style: cellStyle(a, col, i, RN), title: "Edit column", tabindex: 0, onClick: () => a.editColumn(col), onKeydown: (e) => {
+      h("tr", {}, h("th", {}), a.cols.map((col, i) => bindContextMenu(col.stub ? h("th", { class: `sheet-name stub-head${frozenClass(a, i)}`, style: cellStyle(a, col, i, RN), title: `${colLabel(col)}: collapsed group, click to expand` }, h("button", { class: "stub-btn", "aria-expanded": "false", onClick: () => a.toggleGroup(col.groupId) }, ico("chevrons-left-right"), h("span", {}, colLabel(col)))) : h("th", { class: `sheet-name${frozenClass(a, i)}${displayClass(a, col)}`, style: cellStyle(a, col, i, RN), title: "Edit column", tabindex: 0, onClick: () => a.editColumn(col), onKeydown: (e) => {
         if (e.key === "Enter" && e.target === e.currentTarget) a.editColumn(col);
-      } }, colIcon(col), h("span", {}, col.name), descButton(col), resizeHandle(a, col, { colEl: cg[i], tableEl: () => table, extra: RN })), () => a.columnMenu(col))), h("th", { class: "sheet-addcol", title: "Add column", "aria-label": "Add column", onClick: () => a.editColumn(null) }, ico("plus")))
+      } }, colIcon(col), h("span", {}, colLabel(col)), descButton(col), resizeHandle(a, col, { colEl: cg[i], tableEl: () => table, extra: RN })), () => a.columnMenu(col))), h("th", { class: "sheet-addcol", title: "Add column", "aria-label": "Add column", onClick: () => a.editColumn(null) }, ico("plus")))
     ),
     tbody,
     h("tfoot", {}, footer)

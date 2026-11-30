@@ -19,7 +19,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     await page.waitForSelector(".db-table");
     await page.locator(".db-table .add-col").click();
     await page.waitForSelector(".modal");
-    await page.locator(".modal input[placeholder='Column name']").fill("Score");
+    await page.locator(".modal input.col-name").fill("Score");
     await page.locator(".modal select.col-type").first().selectOption("number");
     await page.waitForSelector(".modal [aria-label='Number settings']");
     await page.getByLabel("Minimum", { exact: true }).fill("0");

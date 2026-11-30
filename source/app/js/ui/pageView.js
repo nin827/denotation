@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import { normalizeBlocks, hasChildren, newBlock, find as findBlock } from "../blocks/model.js";
 import { blocksToMarkdown } from "../blocks/markdown.js";
 import { isTrashed, isArchived, isHidden, inTemplate, ancestors, descendantIds, valueText } from "../workspace.js";
@@ -682,7 +683,7 @@ export function renderRowPage(root, env, db, row) {
     if (col.type !== "json") return renderCell(col, row.values[col.id], (v) => save(col, v), { dbId: row.dbId });
     const later = debounce((v) => save(col, v == null ? null : JSON.parse(JSON.stringify(v))), 400);
     let ed = null;
-    ed = jsonEditor({ spec: specOf(col.typeText), value: row.values[col.id], label: col.name, onChange: (v) => {
+    ed = jsonEditor({ spec: specOf(col.typeText), value: row.values[col.id], label: colLabel(col), onChange: (v) => {
       if (!ed?.rawError()) later(v);
     } });
     return h("div", { class: "row-json" }, ed.el);
@@ -690,7 +691,7 @@ export function renderRowPage(root, env, db, row) {
   const propRow = (col) => h(
     "div",
     { class: `row-prop${col.type === "json" && !locked ? " row-prop-json" : ""}` },
-    h("div", { class: "row-prop-name" }, colIcon(col), col.name, descBlock(col)),
+    h("div", { class: "row-prop-name" }, colIcon(col), colLabel(col), descBlock(col)),
     h("div", { class: "row-prop-val" }, valueOf(col))
   );
   const groups = db.columnGroups || [];

@@ -1,3 +1,4 @@
+import { colLabel } from "../columnNames.js";
 import { h } from "./dom.js";
 import { loadRelated, hasRelations } from "../relations.js";
 import { ico } from "../icons/index.js";
@@ -43,9 +44,9 @@ export function pivotBody(b, inst, a) {
     if (!cfg) return items;
     const fields = pivotFields(data.columns);
     items.push(
-      choice("Rows", "rows-3", cfg.rowBy, [{ value: "", label: "Choose\u2026" }, ...fields.map((c) => ({ value: c.id, label: c.name }))], (v) => set({ rowBy: v })),
-      choice("Columns", "columns-3", cfg.colBy, [{ value: "", label: "None" }, ...fields.filter((c) => c.id !== cfg.rowBy).map((c) => ({ value: c.id, label: c.name }))], (v) => set({ colBy: v })),
-      choice("Value", "sigma", cfg.value, [{ value: "", label: "Count of rows" }, ...pivotValueFields(data.columns).map((c) => ({ value: c.id, label: c.name }))], (v) => set({ value: v, agg: v ? cfg.agg === "count" ? "sum" : cfg.agg : "count" }))
+      choice("Rows", "rows-3", cfg.rowBy, [{ value: "", label: "Choose\u2026" }, ...fields.map((c) => ({ value: c.id, label: colLabel(c) }))], (v) => set({ rowBy: v })),
+      choice("Columns", "columns-3", cfg.colBy, [{ value: "", label: "None" }, ...fields.filter((c) => c.id !== cfg.rowBy).map((c) => ({ value: c.id, label: colLabel(c) }))], (v) => set({ colBy: v })),
+      choice("Value", "sigma", cfg.value, [{ value: "", label: "Count of rows" }, ...pivotValueFields(data.columns).map((c) => ({ value: c.id, label: colLabel(c) }))], (v) => set({ value: v, agg: v ? cfg.agg === "count" ? "sum" : cfg.agg : "count" }))
     );
     if (cfg.value) items.push(choice("Calculate", "calculator", cfg.agg, PIVOT_AGGS.filter((x) => x.id !== "count").map((x) => ({ value: x.id, label: x.label })), (v) => set({ agg: v || "sum" })));
     return items;
