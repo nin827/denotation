@@ -44,13 +44,13 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
     verify), reviews diffs, runs tests, verifies in the browser and owns the docs.
   - **Mid agents:** manage low agents for a larger piece of work (split it, brief, review, integrate), then report to the top agent.
   - **Low agents:** do the main work (coding, research, checks).
-  - Tiers depend on the top agent's model: on **Opus**, top-mid-low (mid agents when a piece needs its own orchestration,
+  - Tiers depend on the top agent's model: on **Opus** (or **Fable**, which counts as Opus), top-mid-low (mid agents when a piece needs its own orchestration,
     otherwise top-low); on **Sonnet**, top-low only (no mid agents); on **Haiku**, the top agent cannot employ agents and
     does the work itself.
   - Parallel agents must never own the same files.
 - **Agent models, by task:**
   - **Sonnet:** most coding work and basic research (the default).
-  - **Opus:** critical or sensitive code (storage, sync, auth, data migration), mid agents, deeper research.
+  - **Opus** (or **Fable**): critical or sensitive code (storage, sync, auth, data migration), mid agents, deeper research.
   - **Haiku:** data retrieval, lookups and simple queries only.
 - **Owner preferences:** try the simple solution first and go more complex only if asked. Keep explanations short.
   Split long output into several messages. If the owner's `budget` skill is active, plan on Opus, implement on Sonnet,
