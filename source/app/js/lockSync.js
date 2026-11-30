@@ -9,11 +9,13 @@
 //   pin-removed  the PIN was removed: a locked tab reloads (nothing to ask for), an open one redraws.
 //   active       someone used the app in another tab (throttled), so a background tab's idle clock doesn't lock
 //                everything while the user is busy elsewhere.
+//   reset        "Reset all" in one tab, sent before it deletes anything: the others drop their pending saves
+//                (no flush) and reload, wiping again on the way in, locked or not.
 // Pure apart from the injected BroadcastChannel / storage / event target, so Node tests can drive it.
 
 export const CHANNEL = "denotation-lock";
 export const SIGNAL_KEY = "denotion:lock-signal";
-export const KINDS = Object.freeze(["lock", "pin-set", "pin-changed", "pin-removed", "active"]);
+export const KINDS = Object.freeze(["lock", "pin-set", "pin-changed", "pin-removed", "active", "reset"]);
 /** Activity pings go out at most this often. */
 export const ACTIVE_EVERY_MS = 15000;
 
@@ -33,7 +35,8 @@ export function parseSignal(raw) {
 
 /**
  * What this tab does about a signal, given its own state now.
- * -> "lock" | "redraw" (rebuild the lock screen) | "reload" | "refresh" (redraw the open app) | "active" | null
+ * -> "lock" | "redraw" (rebuild the lock screen) | "reload" | "refresh" (redraw the open app) | "active"
+ *    | "reset" (stop saving, reload into a wiped browser) | null
  * The PIN record is shared storage, so `hasPin` already reflects the other tab's change; a stale signal that
  * contradicts it does nothing.
  */
@@ -50,6 +53,8 @@ export function reaction(kind, { locked = false, hasPin = false } = {}) {
       return locked ? "reload" : "refresh";
     case "active":
       return locked ? null : "active";
+    case "reset":
+      return "reset"; // always: the PIN record may already be gone, and a locked tab must not keep old data either
     default:
       return null;
   }

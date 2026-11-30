@@ -140,3 +140,32 @@ test("no transport: send is a no-op, a throwing listener doesn't stop the others
   assert.deepEqual(got, ["pin-removed"]);
   assert.equal(CHANNEL, "denotation-lock");
 });
+
+test("reset signal: every other tab reloads, locked or not, PIN or not, over either transport", () => {
+  assert.ok(KINDS.includes("reset"));
+  for (const locked of [false, true]) for (const hasPin of [false, true]) assert.equal(reaction("reset", { locked, hasPin }), "reset");
+  assert.equal(reaction("reset"), "reset");
+  const Channel = fakeChannels();
+  const a = createLockSync({ Channel, storage: null, target: null });
+  const b = createLockSync({ Channel, storage: null, target: null });
+  const got = [];
+  b.onSignal((k) => got.push(k));
+  a.onSignal(() => assert.fail("the resetting tab must not hear itself"));
+  assert.equal(a.send("reset"), true);
+  assert.deepEqual(got, ["reset"]);
+  a.close();
+  b.close();
+  // Storage fallback: the reset then clears the app's localStorage keys (including the signal key); the removal
+  // event carries no value and is ignored, so the tab reacts exactly once.
+  const { targets, storageFor, data } = fakeStorageTabs(2);
+  const s0 = createLockSync({ Channel: null, storage: storageFor(0), target: targets[0] });
+  const s1 = createLockSync({ Channel: null, storage: storageFor(1), target: targets[1] });
+  const got2 = [];
+  s1.onSignal((k) => got2.push(k));
+  s0.send("reset");
+  data.delete(SIGNAL_KEY);
+  targets[1].fire({ key: SIGNAL_KEY, newValue: null });
+  assert.deepEqual(got2, ["reset"]);
+  s0.close();
+  s1.close();
+});

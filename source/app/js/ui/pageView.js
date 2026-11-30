@@ -38,7 +38,7 @@ const COVERS = {
 /**
  * Debounced editor saves. With `win`, also flushes at once when the tab goes away (pagehide, beforeunload,
  * visibilitychange to hidden) in capture listeners, so the save reaches the store before the folder adapter's own
- * hide flush runs; `afterFlush` (e.g. store.flush) then writes it out. `dispose()` removes the listeners.
+ * hide flush runs; `afterFlush` (e.g. store.flush) then writes it out. `dispose()` removes the listeners; `dispose({ drop: true })` also discards pending edits.
  */
 export function makePersistence(ws, { win = null, afterFlush = null } = {}) {
   const pending = new Map();
@@ -65,7 +65,8 @@ export function makePersistence(ws, { win = null, afterFlush = null } = {}) {
       pending.set(c.id, { c, t: setTimeout(() => run(c.id).catch((err) => toast(err.message, "error")), 400) });
     },
     flush,
-    dispose() {
+    dispose({ drop = false } = {}) {
+      if (drop) { for (const e of pending.values()) clearTimeout(e.t); pending.clear(); } // reset: discard unsaved edits
       win?.removeEventListener?.("pagehide", onHide, true);
       win?.removeEventListener?.("beforeunload", onHide, true);
       win?.document?.removeEventListener?.("visibilitychange", onVisibility, true);

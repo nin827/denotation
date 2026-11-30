@@ -23,7 +23,7 @@ import { openRepoSettings, installFormulaConstants } from "./ui/repoSettings.js"
 import { hasPin, onUnlock } from "./lock.js";
 import { lockSync, reaction } from "./lockSync.js";
 import { createLockScreen } from "./ui/lock.js";
-import { securitySection, openResetDialog, finishPendingReset, openUnlockKeyDialog, runBrowserJob } from "./ui/security.js";
+import { securitySection, openResetDialog, followReset, finishPendingReset, openUnlockKeyDialog, runBrowserJob } from "./ui/security.js";
 import { createKeyring } from "./crypto.js";
 import { closePopovers } from "./ui/popover.js";
 import { setDataSource } from "./sources.js";
@@ -153,7 +153,7 @@ const resetCtx = () => ({
   getStatus: () => store?.status?.() ?? null,
   onExport: () => vaultUi?.exportJsonFile(),
   prepareReset: async () => {
-    persistence?.dispose?.(); // pending edits are discarded with everything else
+    persistence?.dispose?.({ drop: true }); // pending edits are discarded with everything else
     persistence = null;
     ws = null;
   }
@@ -187,7 +187,7 @@ const lockUi = createLockScreen({
   }
 });
 const lockNow = () => lockUi.lock("manual");
-/** Another tab locked, set, changed or removed the PIN (see lockSync.js). Locking flushes this tab's saves first. */
+/** Another tab locked, set, changed or removed the PIN, or reset the browser (see lockSync.js). Locking flushes this tab's saves first; a reset doesn't. */
 function onLockSignal(kind) {
   const act = reaction(kind, { locked: lockUi.isLocked(), hasPin: hasPin() });
   if (act === "lock") lockUi.lock("remote");
@@ -195,6 +195,10 @@ function onLockSignal(kind) {
   else if (act === "active") lockUi.touchRemote();
   else if (act === "reload") location.reload(); // locked and the PIN is gone: start again without one
   else if (act === "refresh" && ws) drawSidebar(); // drops "Lock now"
+  else if (act === "reset") {
+    // "Reset all" in another tab: drop pending saves (no flush), reload into the wiped browser.
+    followReset({ prepare: resetCtx().prepareReset, notify: () => !lockUi.isLocked() && showMessage("Reset in another tab. Reloading\u2026") });
+  }
 }
 async function main() {
   if ((await handleRedirect()).stop) return; // OAuth popup / iframe: the response went to the window that asked

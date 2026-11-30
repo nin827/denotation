@@ -81,8 +81,12 @@ async function wipe() {
   }
   await Promise.all(DB_NAMES.map(deleteDb));
 }
-/** Deletes everything Denotation keeps in this browser, then reloads. `prepare` stops pending saves first. */
+/**
+ * Deletes everything Denotation keeps in this browser, then reloads. Tells the other open tabs first (lockSync
+ * "reset", see followReset) so none of them writes its old data back afterwards. `prepare` stops pending saves.
+ */
 export async function resetBrowser({ prepare } = {}) {
+  lockSync().send("reset");
   try {
     await prepare?.();
   } catch {
@@ -96,6 +100,35 @@ export async function resetBrowser({ prepare } = {}) {
     // blocked storage
   }
   location.reload();
+}
+let followingReset = false;
+/**
+ * Another tab is resetting this browser (lockSync "reset"), locked or not. `prepare` drops this tab's pending saves
+ * without flushing them; the unload flushes (editor, folder adapter) are blocked; this tab is marked so its next start
+ * wipes once more, catching any late write; then it reloads. `notify` shows a message first.
+ */
+export function followReset({ prepare, notify, delayMs = 400 } = {}) {
+  if (followingReset) return;
+  followingReset = true;
+  try {
+    Promise.resolve(prepare?.()).catch(() => {});
+  } catch {
+    // reloading anyway
+  }
+  // Capture listeners on window run before the target's own pagehide / beforeunload / visibilitychange handlers.
+  const stop = (e) => e.stopImmediatePropagation();
+  for (const t of ["pagehide", "beforeunload", "visibilitychange"]) globalThis.addEventListener?.(t, stop, true);
+  try {
+    sessionStorage.setItem(RESET_FLAG, "1");
+  } catch {
+    // blocked storage: the resetting tab's wipe still applies
+  }
+  try {
+    notify?.();
+  } catch {
+    // just reload
+  }
+  setTimeout(() => location.reload(), delayMs); // a moment for the resetting tab to clear its keys first
 }
 /** Boot: finish a reset begun before the reload. Call before anything reads storage. */
 export async function finishPendingReset() {
