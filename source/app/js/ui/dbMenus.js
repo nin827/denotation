@@ -12,7 +12,7 @@ async function copyText(text, done) {
   }
 }
 /** Context-menu items for one row (shared by every layout). `a` is the db view api. */
-export function rowMenuItems(a, row) {
+function rowMenuItems(a, row) {
   const locked = !!a.locked;
   return [
     { label: "Open", icon: ico("arrow-up-right"), onSelect: () => a.onOpenRow?.(row.id) },

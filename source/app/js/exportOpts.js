@@ -142,7 +142,7 @@ export function printCss(opts) {
 
 // ---------- print setup (shared by a whole repository: repo.printSetup) ----------
 /** The option fields that make up the print setup. */
-export const PRINT_KEYS = ["paper", "orientation", "paperColor", "margin"];
+const PRINT_KEYS = ["paper", "orientation", "paperColor", "margin"];
 const marginOf = (m) => (typeof m === "number" || typeof m === "string" && m.trim() !== "" ? { top: m, right: m, bottom: m, left: m } : m);
 /** A complete, valid print setup { paper, orientation, paperColor, margin } from anything (junk and absent = the defaults). Pure. */
 export function cleanPrintSetup(v) {
@@ -154,7 +154,7 @@ export function cleanPrintSetup(v) {
 export const printSetupOf = (repo) => cleanPrintSetup(repo?.printSetup);
 export const samePrintSetup = (a, b) => JSON.stringify(cleanPrintSetup(a)) === JSON.stringify(cleanPrintSetup(b));
 /** The print-setup fields of an options object. */
-export const printFieldsOf = (opts) => cleanPrintSetup(opts);
+const printFieldsOf = (opts) => cleanPrintSetup(opts);
 /**
  * The repository whose print setup an export uses: the repository of the first item (parent chain), else `fallbackId`
  * (the repository shown in the sidebar), else the first live one. `items` = [{ pageId }]; `selfId` stands for "@self".

@@ -114,7 +114,7 @@ export const rollupCol = (col) => ({ id: col.id, name: col.name, ...(col.label ?
 /** A stand-in column for a field of a Custom (JSON) column: { type: "number" | "checkbox" | "text" }. */
 export const pathCol = (col, path) => ({ id: `${col.id}.${path}`, name: `${col.name}.${path}`, ...(col.label ? { label: `${colLabel(col)}.${path}` } : {}), type: scalarKind(specAt(specOf(col.typeText), path)), config: {} });
 /** The value a filter / sort reads: the whole cell, or a field of a Custom (JSON) cell at a dotted path. */
-export const ruleValue = (col, values, path) => {
+const ruleValue = (col, values, path) => {
   const v = values?.[col.id];
   return col.type === "json" && path ? getPath(v, path) : v;
 };
@@ -492,7 +492,7 @@ export function dashboardData(db, rows) {
 const COL_WIDTH = Object.freeze({ min: 60, max: 800, def: 160 });
 export const WIDTH_PRESETS = [{ label: "Narrow", px: 100 }, { label: "Medium", px: 160 }, { label: "Wide", px: 260 }, { label: "Extra wide", px: 400 }];
 export const clampWidth = (px) => Math.min(COL_WIDTH.max, Math.max(COL_WIDTH.min, Math.round(Number(px)) || COL_WIDTH.def));
-export const STUB_WIDTH = 104;
+const STUB_WIDTH = 104;
 export const colWidth = (view, col) => col?.stub ? STUB_WIDTH : resolveDisplay(view, col) === "hide" ? HIDE_WIDTH : clampWidth(view.widths?.[col.id] ?? COL_WIDTH.def);
 export const isWrapped = (view, col) => resolveDisplay(view, col) === "wrap";
 /**

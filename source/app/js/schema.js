@@ -17,7 +17,7 @@ export const COLUMN_TYPE_LABELS = {
   relation: "Relation", rollup: "Rollup", dictionary: "Dictionary", array: "Array", json: "Custom (JSON)",
   structured: "Structured", formula: "Formula"
 };
-export const columnTypeName = (type) => COLUMN_TYPE_LABELS[type] ?? String(type ?? "");
+const columnTypeName = (type) => COLUMN_TYPE_LABELS[type] ?? String(type ?? "");
 /** Columns whose value is structured (edited in a dialog, shown as a summary). */
 export const isComposite = (col) => col?.type === "array" || col?.type === "dictionary" || col?.type === "json";
 /** Columns whose value is computed (formula, rollup): cached in row.values, never typed in. */
@@ -41,7 +41,7 @@ export const ROLLUP_FNS = [
   { id: "unchecked", label: "Count unchecked" },
   { id: "percentChecked", label: "Percent checked" }
 ];
-export const rollupFnLabel = (id) => ROLLUP_FNS.find((f) => f.id === id)?.label ?? String(id ?? "");
+const rollupFnLabel = (id) => ROLLUP_FNS.find((f) => f.id === id)?.label ?? String(id ?? "");
 /** Most related rows (ids) one relation cell holds: keeps each row record well under the size limit. */
 export const RELATION_MAX = 1000;
 const ID_LIKE = /^[A-Za-z0-9_-]{1,100}$/;

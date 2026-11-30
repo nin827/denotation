@@ -25,8 +25,8 @@ const BASE_MAX = 1e6;
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-export const END_KINDS = ["fixed", "colMin", "colMax", "range"];
-export const RANGE_MODES = ["flag", "block"];
+const END_KINDS = ["fixed", "colMin", "colMax", "range"];
+const RANGE_MODES = ["flag", "block"];
 /** A clean end spec ({ kind, value? }) or null. A plain finite number means fixed. */
 export function cleanEnd(e) {
   if (isNum(e)) return { kind: "fixed", value: e };
@@ -41,8 +41,6 @@ const hueOf = (v) => (typeof v === "string" && /^\d{1,3}$/.test(v) ? Number(v) :
 const affix = (v) => (typeof v === "string" ? [...v.replace(/[\u0000-\u001f\u007f]/g, "")].slice(0, AFFIX_MAX).join("") : "");
 
 // ---------- format ----------
-
-export const DEFAULT_FORMAT = Object.freeze({ decimals: "auto", prefix: "", suffix: "", thousands: "none" });
 
 /** A clean format object, or null when it changes nothing. */
 export function cleanFormat(f) {
@@ -112,7 +110,7 @@ export function clampRange(v, cfg) {
 
 // ---------- position and colour ----------
 
-export const cleanBase = (b) => (isNum(b) && b > 1 && b <= BASE_MAX ? b : 10);
+const cleanBase = (b) => (isNum(b) && b > 1 && b <= BASE_MAX ? b : 10);
 
 /** Where v sits between lo and hi, 0..1 (see the rule at the top). Never NaN. */
 export function scalePosition(v, { min, max, scale = "linear", base = 10 } = {}) {
@@ -243,7 +241,7 @@ export function validateNumberConfig(cfg) {
 
 const statsOf = (st) => (isNum(st) ? { min: 0, max: st } : { min: isNum(st?.min) ? st.min : 0, max: isNum(st?.max) ? st.max : 0 });
 /** One end of the visual range as a number. `stats` = { min, max } of the column's current values (a bare number means max). */
-export function resolveEnd(spec, which, cfg, stats) {
+function resolveEnd(spec, which, cfg, stats) {
   const st = statsOf(stats);
   const r = rangeOf(cfg);
   const col = which === "min" ? st.min : st.max;

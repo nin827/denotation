@@ -5,7 +5,7 @@ import { orderColumns } from "./columns.js";
 
 export const ITEMS_MAX = 50;
 const ITEM_FORMATS = ["pdf", "md", "csv", "png"];
-export const ITEM_NAME_MAX = 120;
+const ITEM_NAME_MAX = 120;
 /** The stand-in item for the row (or other thing) the window was opened from, exported through the opener's own code. */
 export const SELF = "@self";
 const ID = /^[A-Za-z0-9_.:-]{1,80}$/;

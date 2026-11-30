@@ -157,7 +157,7 @@ const getIn = (root, path) => path.reduce((v, k) => v == null ? undefined : v[k]
 let jeUid = 0;
 
 /** Icon + text list of a value's issues against its type (empty list = a quiet "matches" line). */
-export function issuesNode(issues, { max = 8 } = {}) {
+function issuesNode(issues, { max = 8 } = {}) {
   if (!issues.length) return h("p", { class: "je-ok" }, ico("circle-check"), " Matches the type");
   return h(
     "ul",
@@ -485,7 +485,7 @@ export function jsonEditor({ spec, value, onChange = () => {}, label = "Value" }
 }
 
 /** Dialog editor of a Custom (JSON) cell. Values that do not match the type are saved as written and flagged. */
-export function openJsonEditor(col, value, onSave) {
+function openJsonEditor(col, value, onSave) {
   const r = parseType(col.typeText ?? "");
   const spec = r.ok ? r.spec : { kind: "any" };
   const ed = jsonEditor({ spec, value, label: colLabel(col) });

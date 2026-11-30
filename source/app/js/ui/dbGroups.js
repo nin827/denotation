@@ -76,7 +76,7 @@ function renameDialog(a, g) {
  * Make a group (optionally inside a top-level `parentId`), or change an existing group's columns.
  * Columns already in another group move into this one.
  */
-export function openGroupDialog(a, { group = null, preselect = [], parentId = null } = {}) {
+function openGroupDialog(a, { group = null, preselect = [], parentId = null } = {}) {
   const parent = parentId ? a.groups.find((g) => g.id === parentId) : group?.parentId ? a.groups.find((g) => g.id === group.parentId) : null;
   const gs = cleanGroups(allCols(a), a.groups);
   const { ofCol } = groupIndex(gs);

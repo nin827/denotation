@@ -18,7 +18,7 @@ import { openValueEditor } from "./valueEditors.js";
 import { openModal } from "./modal.js";
 import { isPicker, chipNodes } from "./relationEditors.js";
 
-export function formulaCell(col, value, rowId) {
+function formulaCell(col, value, rowId) {
   return h("span", { class: `formula-val${isErrorValue(value) ? " f-err" : ""}${typeof value === "number" ? " num" : ""}`, "data-frow": rowId, "data-fcol": col.id, title: `= ${col.config?.expr || ""}` }, formulaShown(col.config?.expr, value));
 }
 /** A rollup cell: read-only like a formula; dbView's settle() refreshes its text through data-frow / data-fcol. */

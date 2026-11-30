@@ -10,10 +10,10 @@ import { openModal } from "./modal.js";
 /** Columns edited with a picker (a checklist dialog) rather than an inline input. */
 export const isPicker = (col) => col?.type === "multiSelect" || col?.type === "relation";
 /** Most matches a picker lists at once (big related databases: search to narrow). */
-export const PICK_MAX = 200;
+const PICK_MAX = 200;
 
 /** Case-insensitive substring filter of picker items ({ id, label }), at most `max` (returns { shown, total }). */
-export function filterItems(items, query, max = PICK_MAX) {
+function filterItems(items, query, max = PICK_MAX) {
   const q = String(query ?? "").trim().toLowerCase();
   const shown = [];
   let total = 0;
@@ -59,7 +59,7 @@ export function openPicker(col, value, onSave) {
   return col.type === "relation" ? openRelationPicker(col, value, onSave) : openMultiSelectEditor(col, value, onSave);
 }
 
-export function openMultiSelectEditor(col, value, onSave) {
+function openMultiSelectEditor(col, value, onSave) {
   const cfg = col.config || {};
   const options = Array.isArray(cfg.options) ? cfg.options : [];
   const items = options.map((o) => ({ id: o, label: o }));
@@ -79,7 +79,7 @@ export function openMultiSelectEditor(col, value, onSave) {
   });
 }
 
-export function openRelationPicker(col, value, onSave) {
+function openRelationPicker(col, value, onSave) {
   const entry = titleEntry(col.config?.target);
   const ids = (Array.isArray(value) ? value : []).filter((v) => typeof v === "string");
   // dangling ids (deleted rows) are dropped silently; without a loaded target every id is kept as it is

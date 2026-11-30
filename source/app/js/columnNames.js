@@ -107,7 +107,7 @@ export function planColumnNames(columns) {
 }
 /** A database page (not a linked view) whose columns need new names. */
 const isSourceDb = (p) => !!p && p.type === "database" && !p.sourceId && Array.isArray(p.columns);
-export const needsColumnNames = (page) => isSourceDb(page) && planColumnNames(page.columns).size > 0;
+const needsColumnNames = (page) => isSourceDb(page) && planColumnNames(page.columns).size > 0;
 /** Does any page of the list need migrateColumnNames? (Cheap check for every read.) */
 export const columnNamesPending = (pages) => Array.isArray(pages) && pages.some(needsColumnNames);
 
@@ -192,7 +192,7 @@ export function rewriteFormulaRefs(expr, { col = () => null, lookup = () => null
   return out;
 }
 /** The column a formula reference names, as formulas resolve it: exact name first, then ignoring case. */
-export const findByName = (columns, ref) => (columns ?? []).find((c) => c?.name === ref) ?? (columns ?? []).find((c) => typeof c?.name === "string" && lower(c.name) === lower(ref));
+const findByName = (columns, ref) => (columns ?? []).find((c) => c?.name === ref) ?? (columns ?? []).find((c) => typeof c?.name === "string" && lower(c.name) === lower(ref));
 /** The column LOOKUP's second argument names (an id, or a name as findByName). */
 const findLookupCol = (columns, ref) => (columns ?? []).find((c) => c?.id === ref) ?? findByName(columns, ref);
 /**

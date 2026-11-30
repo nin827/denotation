@@ -26,7 +26,7 @@ export function pickIcon(env, ws, target, isRow, anchor) {
     }
   });
 }
-export const hasRowIcon = (row) => !!(row?.icon || row?.iconFile);
+const hasRowIcon = (row) => !!(row?.icon || row?.iconFile);
 /**
  * The icon in front of a row's title. `a` = the database view api (saveRow, redraw, readOnly).
  * Editable views: always a button (a faint "—" placeholder when there is no icon) that opens the icon picker; right-click /

@@ -37,7 +37,7 @@ const toBlob = (canvas, type, quality) => {
 const scaleOf = (s) => ([1, 2, 3].includes(Number(s)) ? Number(s) : 1);
 
 /** Draw one page's ops on a 2D context, `k` pixels per point. `bitmaps`: image id -> drawable. */
-export function drawPage(g, page, k, bitmaps = new Map()) {
+function drawPage(g, page, k, bitmaps = new Map()) {
   const H = page.height;
   const Y = (y) => (H - y) * k;
   for (const op of page.ops ?? []) {

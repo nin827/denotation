@@ -15,7 +15,7 @@
 // images: [{ id, kind: "jpeg", data, width, height, components } | { id, kind: "png", data (IDAT bytes), width, height, colors, palette? }]
 
 export const PT_PER_MM = 72 / 25.4;
-export const FONTS = {
+const FONTS = {
   regular: "Helvetica",
   bold: "Helvetica-Bold",
   italic: "Helvetica-Oblique",
@@ -31,7 +31,6 @@ const widthTable = (font) => (font === "bold" || font === "boldItalic" ? HELV_BO
 // ---------- WinAnsi ----------
 // Unicode -> WinAnsi byte for 0x80..0x9F (the rest of 0x20..0xFF is Latin-1 itself).
 const CP1252 = new Map([[0x20ac, 0x80], [0x201a, 0x82], [0x0192, 0x83], [0x201e, 0x84], [0x2026, 0x85], [0x2020, 0x86], [0x2021, 0x87], [0x02c6, 0x88], [0x2030, 0x89], [0x0160, 0x8a], [0x2039, 0x8b], [0x0152, 0x8c], [0x017d, 0x8e], [0x2018, 0x91], [0x2019, 0x92], [0x201c, 0x93], [0x201d, 0x94], [0x2022, 0x95], [0x2013, 0x96], [0x2014, 0x97], [0x02dc, 0x98], [0x2122, 0x99], [0x0161, 0x9a], [0x203a, 0x9b], [0x0153, 0x9c], [0x017e, 0x9e], [0x0178, 0x9f]]);
-const BYTE_TO_UNI = new Map([...CP1252].map(([u, b]) => [b, u]));
 // Stand-ins for common characters WinAnsi lacks.
 const SUBST = {
   "\u2010": "-", "\u2011": "-", "\u2012": "\u2013", "\u2015": "\u2014", "\u2212": "-", "\u2043": "-",
@@ -43,10 +42,10 @@ const SUBST = {
   "\u2002": " ", "\u2003": " ", "\u2004": " ", "\u2005": " ", "\u2006": " ", "\u2007": " ", "\u2008": " ", "\u2009": " ", "\u200a": " ", "\u202f": " ", "\u205f": " ", "\u3000": " ",
   "\u2028": " ", "\u2029": " ", "\u0131": "i", "\u0141": "L", "\u0142": "l", "\u0110": "D", "\u0111": "d", "\u0126": "H", "\u0127": "h", "\u0138": "k",
   "\u0149": "'n", "\u014a": "N", "\u014b": "n", "\u0166": "T", "\u0167": "t", "\u0132": "IJ", "\u0133": "ij", "\u013f": "L", "\u0140": "l", "\u017f": "s",
-  "\u0218": "S", "\u0219": "s", "\u021a": "T", "\u021b": "t", "\u2116": "No", "\u2103": "\u00b0C", "\u2109": "\u00b0F", "\u00a0": "\u00a0"
+  "\u0218": "S", "\u0219": "s", "\u021a": "T", "\u021b": "t", "\u2116": "No", "\u2103": "\u00b0C", "\u2109": "\u00b0F"
 };
 const DROP = /[\u0300-\u036f\u200b-\u200f\u2060-\u2064\ufe00-\ufe0f\ufeff\u00ad\u034f\u061c\u202a-\u202e\u2066-\u2069]/;
-/** True when `ch` (one code unit or code point string) has a WinAnsi byte. */
+/** The WinAnsi byte of code point `cp`, or -1 when it has none. */
 const winByte = (cp) => (cp >= 0x20 && cp <= 0x7e) || (cp >= 0xa0 && cp <= 0xff) ? cp : CP1252.get(cp) ?? -1;
 /**
  * Unicode text -> text made only of characters that have a WinAnsi byte (one character per output byte). Returns
@@ -288,7 +287,7 @@ export async function buildPdf(doc, { compress = true, now = new Date() } = {}) 
   };
   const stream = async (dict, data, alreadyFiltered = false) => {
     let bytes = typeof data === "string" ? ascii(data) : data;
-    let filter = alreadyFiltered ? "" : "";
+    let filter = "";
     if (!alreadyFiltered && compress && bytes.length > 64) {
       const z = await deflate(bytes);
       if (z) {

@@ -1,7 +1,6 @@
 // Shared column helpers (pure, no DOM): column groups (ticket 011), per-column display (ticket 012) and the
 // "Edit columns as JSON" format (ticket 010).
 import { COLUMN_TYPES, validateColumn } from "./schema.js";
-import { parseType } from "./typespec.js";
 import { newId } from "./ids.js";
 import { colLabel, columnNameProblem, labelProblem } from "./columnNames.js";
 
@@ -132,12 +131,6 @@ export function applyGroups(columns, groups) {
   const columnGroups = cleanGroups(columns, groups);
   return { columns: orderColumns(columns, columnGroups), columnGroups };
 }
-/** Columns of a group, including its subgroups', in column order. */
-export function groupColumns(columns, groups, groupId) {
-  const want = new Set();
-  for (const g of groups || []) if (g.id === groupId || g.parentId === groupId) g.colIds.forEach((id) => want.add(id));
-  return columns.filter((c) => want.has(c.id));
-}
 /** Adds columns to a group (taking them out of any other group). */
 export function addToGroup(groups, groupId, colIds) {
   const move = new Set(colIds);
@@ -168,7 +161,6 @@ export function toggleCollapsed(view, groupId) {
 }
 /** A narrow stand-in column for a collapsed group: it renders as "Label (n)". */
 export const stubColumn = (group, n) => ({ id: `group:${group.id}`, name: `${group.label} (${n})`, type: "stub", stub: true, groupId: group.id, count: n });
-export const isStub = (col) => !!col?.stub;
 /**
  * The columns a table or sheet shows: `cols` (visible, ordered) with each collapsed group's columns replaced by one stub.
  * A collapsed top-level group hides its subgroups too. The first (title) column is never folded away.
@@ -367,6 +359,3 @@ export function columnsDiff(before, after) {
   const retyped = after.filter((c) => was.has(c.id) && was.get(c.id).type !== c.type).length;
   return { added, removed, retyped };
 }
-
-/** Type text of a json column, parsed: { ok, spec | error }. */
-export const columnType = (col) => parseType(col?.typeText ?? "");

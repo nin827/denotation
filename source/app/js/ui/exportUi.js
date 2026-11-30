@@ -1,10 +1,9 @@
-import { colLabel } from "../columnNames.js";
 // "Export…" dialog for one page, row or database: PDF (the browser's print-to-PDF with the chosen paper), Markdown (regular
 // Markdown) and CSV. The last options and named presets persist (js/exportOpts.js). Everything is set with h() / textContent.
+import { colLabel } from "../columnNames.js";
 import { h } from "./dom.js";
 import { openModal } from "./modal.js";
 import { toast } from "./dialogs.js";
-import { saveTextFile, saveBinaryFile } from "./files.js";
 import { ico } from "../icons/index.js";
 import { toCsv, csvSafeCell } from "../csv.js";
 import { toText } from "../dbviews.js";
@@ -15,13 +14,13 @@ import {
 import { cleanItems, cleanOutput, customDbs, SELF } from "../exportSets.js";
 import { folderSupported } from "../adapters/folder.js";
 import { sharedHandles } from "../adapters/locations.js";
-import { itemsEditor, outputControls, buildFiles, deliver, handleKey, pickExportFolder, planOf, PdfUnavailable } from "./exportMulti.js";
+import { itemsEditor, outputControls, buildFiles, deliver, saveBuiltFile, handleKey, pickExportFolder, planOf, PdfUnavailable } from "./exportMulti.js";
 
 /**
  * Print the open page to PDF with the given paper: sets @page + colours, names the document after the file, then prints.
  * The CSS goes in through a constructable stylesheet: the app's Content-Security-Policy blocks inline <style> elements.
  */
-export function printToPdf(opts, title) {
+function printToPdf(opts, title) {
   const o = sanitizeOptions(opts);
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(printCss(o));
@@ -166,6 +165,7 @@ export function openExportDialog(src, { format = null } = {}) {
     store.presets.map((p) => h("option", { value: p.id }, p.items ? `${p.name} (${p.items.length} item${p.items.length === 1 ? "" : "s"})` : p.name)));
     const presetName = h("input", { type: "text", maxlength: 40, placeholder: "Preset name", "aria-label": "New preset name", autocomplete: "off" });
     const { plan, mixed } = view();
+    const csvAvail = csvOk();
     const multi = state.items.length > 1 || plan.length > 1;
     const made = new Set(plan.length ? plan.map((f) => f.format) : [opts.format]);
     const anyPdf = made.has("pdf");
@@ -240,8 +240,8 @@ export function openExportDialog(src, { format = null } = {}) {
           draw();
         } }, ico("trash"))),
       mixed ? customSection(draw) : h("div", { class: "ex-formats", role: "group", "aria-label": "Format" }, FORMATS.map((f) => h("button", {
-        type: "button", class: opts.format === f ? "primary" : "", "aria-pressed": String(opts.format === f), disabled: f === "csv" && !csvOk(),
-        title: f === "csv" && !csvOk() ? "CSV needs a database." : "", "aria-description": f === "csv" && !csvOk() ? "CSV needs a database." : null, onClick: () => {
+        type: "button", class: opts.format === f ? "primary" : "", "aria-pressed": String(opts.format === f), disabled: f === "csv" && !csvAvail,
+        title: f === "csv" && !csvAvail ? "CSV needs a database." : "", "aria-description": f === "csv" && !csvAvail ? "CSV needs a database." : null, onClick: () => {
           opts.format = f;
           draw();
         }
@@ -313,12 +313,7 @@ export function openExportDialog(src, { format = null } = {}) {
       const note = notes.length ? ` Skipped: ${notes.join("; ")}.` : "";
       if (!multi && files.length === 1) {
         const f = files[0];
-        if (f.data) {
-          await saveBinaryFile(f.name, f.data, f.name.endsWith(".pdf") ? "application/pdf" : f.name.endsWith(".png") ? "image/png" : "image/jpeg");
-          toast(`Exported ${f.name}${note}`);
-          return;
-        }
-        const how = await saveTextFile(f.name, f.text, f.name.endsWith(".csv") ? "text/csv;charset=utf-8" : "text/markdown;charset=utf-8");
+        const how = await saveBuiltFile(f);
         toast(how === "copied" ? "Downloads are unavailable here, so it was copied to your clipboard." : `Exported ${f.name}${note}`);
         return;
       }

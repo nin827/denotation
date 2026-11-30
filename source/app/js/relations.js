@@ -11,7 +11,7 @@ import { toText, isEmpty } from "./dbviews.js";
 import { check, evalRollupExpr } from "./formula.js";
 import { setTitles, titleEntry, indexedDbs, forgetTitles, relationTitles } from "./relationIndex.js";
 
-export const SHOW_MAX = 1000;
+const SHOW_MAX = 1000;
 const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const DAY = 864e5;
 const dayOf = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / DAY;
@@ -184,7 +184,7 @@ export function computeRollup(fn, tc, related, titles = relationTitles) {
   }
 }
 
-export const isRollupFn = (fn) => ROLLUP_FNS.some((f) => f.id === fn);
+const isRollupFn = (fn) => ROLLUP_FNS.some((f) => f.id === fn);
 
 /**
  * Recompute every rollup column of `rows` (mutated). `related` is loadRelated's Map. Returns the rows that changed.

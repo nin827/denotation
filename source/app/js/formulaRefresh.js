@@ -7,7 +7,7 @@ import { applyRollups, loadRelated, hasRelations, rowTitle } from "./relations.j
 
 const CHUNK = 200;
 /** Run `fn` when the browser is idle (or soon after, where requestIdleCallback is missing). */
-export const whenIdle = (fn) => new Promise((resolve, reject) => {
+const whenIdle = (fn) => new Promise((resolve, reject) => {
   const run = () => Promise.resolve().then(fn).then(resolve, reject);
   if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 2000 });
   else setTimeout(run, 50);

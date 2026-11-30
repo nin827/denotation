@@ -13,7 +13,6 @@ import { parseInline, tokenFallback } from "../blocks/inline.js";
 import { numbering, flattenBlocks, MAX_DEPTH, tocEntries } from "../blocks/model.js";
 import { PAPER, inkFor } from "../exportOpts.js";
 
-export const PAPERS = PAPER;
 const MARGIN_DEFAULT = 20;
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const clampMm = (v, d) => {
@@ -24,9 +23,8 @@ const clampMm = (v, d) => {
 export function normOptions(o = {}) {
   const r = isObj(o) ? o : {};
   const m = r.margins ?? r.margin;
-  const margin = typeof m === "number" || typeof m === "string"
-    ? Object.fromEntries(["top", "right", "bottom", "left"].map((k) => [k, clampMm(m, MARGIN_DEFAULT)]))
-    : Object.fromEntries(["top", "right", "bottom", "left"].map((k) => [k, clampMm(isObj(m) ? m[k] : undefined, MARGIN_DEFAULT)]));
+  const side = (k) => clampMm(isObj(m) ? m[k] : typeof m === "number" || typeof m === "string" ? m : undefined, MARGIN_DEFAULT);
+  const margin = { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left") };
   return {
     paper: Object.hasOwn(PAPER, r.paper) ? r.paper : "A4",
     orientation: ["portrait", "landscape", "auto"].includes(r.orientation) ? r.orientation : "portrait",
@@ -44,7 +42,7 @@ export function pageSize(paper, landscape) {
 // ---------- colours ----------
 const NAMED = { white: "#ffffff", black: "#000000", transparent: null };
 /** "#rgb" / "#rrggbb" / "rgb(r, g, b)" / a few names -> [r, g, b] in 0..1, or null. */
-export function parseColor(c) {
+function parseColor(c) {
   if (typeof c !== "string") return null;
   let s = c.trim().toLowerCase();
   if (Object.hasOwn(NAMED, s)) s = NAMED[s] ?? "";

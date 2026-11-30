@@ -11,7 +11,7 @@ import { databaseToCsv } from "../csv.js";
 import { resolveSource } from "../sources.js";
 import { isHidden } from "../workspace.js";
 import { rankPages } from "../links.js";
-import { planFiles, itemFileName, marginMm, FORMAT_LABEL, FORMATS } from "../exportOpts.js";
+import { planFiles, marginMm, FORMAT_LABEL, FORMATS } from "../exportOpts.js";
 import { SELF, ITEMS_MAX, viewOf, selectView, formatsFor, isMixed } from "../exportSets.js";
 import { folderSupported } from "../adapters/folder.js";
 import { sharedHandles } from "../adapters/locations.js";
@@ -21,7 +21,7 @@ const aborted = (e) => e?.name === "AbortError";
 export const handleKey = (presetId) => `export:${presetId}`;
 
 /** What an item points at, for the list: { label, page, host, data, state: "ok" | "missing" | "self" }. */
-export function describeItem(src, item) {
+function describeItem(src, item) {
   if (item.pageId === SELF) return { label: titleOf({ title: src.title }), state: "self", host: null, data: null, page: null };
   const pages = src.pages();
   const page = pages.find((p) => p.id === item.pageId);
@@ -32,7 +32,7 @@ export function describeItem(src, item) {
 }
 
 /** The plan entries for `items`: [{ item, kind: "database" | "page" | "self" | "missing", title, viewName, d }]. */
-export function entriesOf(src, items) {
+function entriesOf(src, items) {
   return items.map((item) => {
     const d = describeItem(src, item);
     const kind = d.state === "missing" ? "missing" : d.state === "self" ? "self" : d.data ? "database" : "page";
@@ -231,7 +231,7 @@ export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTa
 }
 
 /** Throws when `dir` is (or lies inside) the folder of a configured storage location: exports must never write sync data. */
-export async function assertNotStorage(dir, handles = sharedHandles()) {
+async function assertNotStorage(dir, handles = sharedHandles()) {
   let keys = [];
   try {
     keys = await handles.keys();
@@ -263,6 +263,11 @@ async function writeFiles(dir, files) {
     }
   }
 }
+/** Download one built file ({ name, data } or { name, text }); a text file resolves to saveTextFile's result ("copied" when only the clipboard worked). */
+export function saveBuiltFile(f) {
+  if (f.data) return saveBinaryFile(f.name, f.data, f.name.endsWith(".pdf") ? "application/pdf" : f.name.endsWith(".png") ? "image/png" : "image/jpeg");
+  return saveTextFile(f.name, f.text, f.name.endsWith(".csv") ? "text/csv;charset=utf-8" : "text/markdown;charset=utf-8");
+}
 const INDIVIDUAL_DELAY_MS = 250; // browsers drop downloads that start back to back
 /**
  * Deliver `files`: into `state.dir` (asking for permission again if needed) or, when the browser has no folder access, the
@@ -288,9 +293,7 @@ export async function deliver(files, state, zipName) {
   if (state.output.kind === "individual") {
     for (let i = 0; i < files.length; i++) {
       if (i) await new Promise((r) => setTimeout(r, INDIVIDUAL_DELAY_MS));
-      const f = files[i];
-      if (f.data) await saveBinaryFile(f.name, f.data, f.name.endsWith(".pdf") ? "application/pdf" : f.name.endsWith(".png") ? "image/png" : "image/jpeg");
-      else await saveTextFile(f.name, f.text, f.name.endsWith(".csv") ? "text/csv;charset=utf-8" : "text/markdown;charset=utf-8");
+      await saveBuiltFile(files[i]);
     }
     return files.length === 1 ? `Exported ${files[0].name}.` : `Exported ${n} individually.`;
   }
