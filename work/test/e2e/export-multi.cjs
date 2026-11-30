@@ -46,11 +46,11 @@ function unzip(buf) {
   page.on("pageerror", (e) => errs.push(e.message));
   page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   const check = (ok, label) => ok || fails.push(label);
-  // the item's file name is marquee text until clicked; then a field (Enter commits)
+  // the item's file name: Rename button opens a small prompt (field + Confirm / Cancel)
   const nameItem = async (pg, title, value) => {
-    await pg.locator(`button[aria-label^='File name for ${title}']`).click();
+    await pg.locator(`button[aria-label^='Rename ${title}']`).click();
     await pg.fill(`input[aria-label^='File name for ${title}']`, value);
-    await pg.keyboard.press("Enter");
+    await pg.locator(".aed .modal-actions button, .modal-overlay .modal-actions button", { hasText: /^Confirm$/ }).last().click();
   };
   await page.goto(url);
   await page.waitForSelector(".side-item");
@@ -142,13 +142,36 @@ function unzip(buf) {
   const preview = await p2.locator(".ex-file").textContent();
   check(/Column type demo\.csv/.test(preview) && /Column type demo\.md/.test(preview) && /Welcome.*\.md/.test(preview), `files preview: ${preview}`);
   await nameItem(p2, "Welcome", "Intro {date}");
-  check(await p2.locator("input[aria-label^='File name for Welcome']").isHidden(), "field turns back into text after Enter");
-  await p2.locator("button[aria-label^='File name for Welcome']").click();
+  check(await p2.locator("button[aria-label^='Rename Welcome'][aria-pressed='true'].primary").count() === 1 && /Renamed/.test(await p2.locator("button[aria-label^='Rename Welcome']").textContent()), "Rename button turns accent + aria-pressed + Renamed label");
+  check(/Intro/.test(await p2.locator("button[aria-label^='Rename Welcome']").getAttribute("title")), "tooltip shows the custom name");
+  check(await p2.locator("button[aria-label^='Rename Column type demo'][aria-pressed='false']:not(.primary)").count() === 1, "unrenamed item keeps the normal style");
+  check(await p2.locator("input[aria-label^='File name for']").count() === 0 && await p2.locator(".ex-item-file-face").count() === 0, "no inline file-name field in the rows");
+  const rowH = await p2.locator(".ex-item").first().evaluate((e) => e.getBoundingClientRect().height);
+  check(rowH <= 36, `row stays compact: ${rowH}`);
+  await p2.locator("button[aria-label^='Rename Welcome']").click();
+  check(await p2.locator("input[aria-label^='File name for Welcome']").inputValue() === "Intro {date}", "prompt is prefilled with the custom name");
+  check((await p2.locator("input[aria-label^='File name for Welcome']").getAttribute("placeholder")) === "Welcome" || /Welcome/.test(await p2.locator("input[aria-label^='File name for Welcome']").getAttribute("placeholder")), "placeholder shows the pattern name");
+  await p2.fill("input[aria-label^='File name for Welcome']", "");
+  await p2.keyboard.press("Enter");
+  check(/Welcome[^/]*\.md/.test(await p2.locator(".ex-file").textContent()) && await p2.locator("button[aria-label^='Rename Welcome'][aria-pressed='false']").count() === 1, "empty Confirm (Enter) reverts to the pattern");
+  await nameItem(p2, "Welcome", "Intro {date}");
+  await p2.locator("button[aria-label^='Rename Welcome']").click();
   await p2.keyboard.type("zzz");
+  await p2.waitForTimeout(400);
+  await p2.screenshot({ path: `${SHOTS}/export-rename.png` });
   await p2.keyboard.press("Escape");
+  check(await p2.locator(".aed").count() === 0, "Esc closes only the prompt");
+  // phone: the prompt is a bottom sheet, Esc closes only it
+  await p2.setViewportSize({ width: 360, height: 740 });
+  await p2.locator("button[aria-label^='Rename Welcome']").click();
+  check(await p2.locator(".modal input[aria-label^='File name for Welcome']").count() === 1, "phone: prompt is a bottom sheet");
+  await p2.waitForTimeout(400);
+  await p2.screenshot({ path: `${SHOTS}/export-rename-phone.png` });
+  await p2.keyboard.press("Escape");
+  check(await p2.locator(".modal input[aria-label^='File name for Welcome']").count() === 0 && await p2.locator(".export-dialog").count() === 1, "phone: Esc closes only the prompt");
+  await p2.setViewportSize({ width: 1280, height: 800 });
   check(/Intro \d{4}-\d{2}-\d{2}\.md/.test(await p2.locator(".ex-file").textContent()) && await p2.locator(".export-dialog").count() === 1, "Esc cancels the edit and keeps the window");
   check(/Intro \d{4}-\d{2}-\d{2}\.md/.test(await p2.locator(".ex-file").textContent()), "per-item name in preview");
-  check((await p2.locator("button[aria-label='File name for Column type demo']").textContent()) === "Column type demo.md" && await p2.locator("button.is-default[aria-label='File name for Column type demo']").count() === 1, "face shows the pattern's name, muted");
   await p2.screenshot({ path: `${SHOTS}/export-custom.png` });
   check(await p2.locator(".ex-output").count() === 1, "output controls missing");
   await p2.locator(".ex-output button", { hasText: "ZIP" }).click();

@@ -4,6 +4,7 @@ import { h } from "./dom.js";
 import { ico, pageIcon } from "../icons/index.js";
 import { toast } from "./dialogs.js";
 import { watchMarquee } from "./cellEditors.js";
+import { openAnchoredEditor } from "./anchoredEditor.js";
 import { createZip } from "../zip.js";
 import { saveBinaryFile } from "./files.js";
 import { databaseToCsv } from "../csv.js";
@@ -45,65 +46,51 @@ export function planOf(src, items, opts, now = new Date()) {
 }
 
 /**
- * The file name of one item: shown as marquee text (the rename, or the pattern result muted) until clicked or focused, then
- * a text field. Enter or leaving commits, Esc cancels. Empty after editing: the pattern result shows again.
+ * The per-item "Rename" button. Plain when the item follows the File name pattern; accent (primary) with a check icon, the
+ * label "Renamed", aria-pressed and a tooltip with the name when it has its own. Click opens a small anchored prompt (a
+ * bottom sheet on phones): Enter confirms, Esc cancels (and keeps the Export window), an empty Confirm clears the name.
  */
-function fileNameField(item, placeholder, label, onPreview) {
-  const text = h("span", { class: "mq-text" });
-  const face = watchMarquee(h("button", { type: "button", class: "ex-item-file-face", title: "File name for this item (click to rename). Empty: the export-wide File name pattern.", "aria-label": `File name for ${label}` }, text));
-  const input = h("input", { type: "text", class: "ex-item-file", value: item.name || "", maxlength: 120, spellcheck: "false", placeholder, title: "File name for this item. Empty: the export-wide File name pattern.", "aria-label": `File name for ${label}` });
-  input.hidden = true;
-  const show = () => {
-    text.textContent = item.name || placeholder;
-    face.classList.toggle("is-default", !item.name);
-  };
-  show();
-  let before;
-  let editing = false;
-  let quiet = false;
-  const open = () => {
-    if (editing || quiet) return;
-    editing = true;
-    before = item.name;
-    face.hidden = true;
-    input.hidden = false;
-    input.value = item.name || "";
-    input.focus();
-    input.select();
-  };
-  const close = (cancel) => {
-    if (!editing) return;
-    editing = false;
-    if (cancel) {
-      if (before) item.name = before;
-      else delete item.name;
-      onPreview();
+function renameButton(item, placeholder, label, onChange) {
+  const named = !!item.name;
+  const input = h("input", { type: "text", class: "ex-rename-input", value: item.name || "", maxlength: 120, spellcheck: "false", autocomplete: "off", placeholder, "aria-label": `File name for ${label}` });
+  const btn = h("button", {
+    type: "button", class: `ex-item-rename${named ? " primary is-set" : ""}`, "aria-pressed": String(named), "aria-label": `Rename ${label}`,
+    title: named ? `Custom file name: ${item.name}` : "Rename: give this item its own file name (otherwise the File name pattern is used)",
+    onClick: () => {
+      input.value = item.name || "";
+      let ed;
+      const confirm = () => {
+        const v = input.value.trim();
+        if (v) item.name = v;
+        else delete item.name;
+        onChange();
+      };
+      ed = openAnchoredEditor({
+        anchor: btn, title: `File name for ${label}`, width: 320,
+        content: h("div", { class: "ex-rename" }, input, h("p", { class: "hint" }, "Empty: use the File name pattern. Tokens such as {date} work.")),
+        actions: [{ label: "Cancel" }, { label: "Confirm", class: "primary", run: confirm }]
+      });
+      const keys = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          ed.close();
+        } else if (e.key === "Enter" && e.target === input) {
+          e.preventDefault();
+          e.stopPropagation();
+          confirm();
+          ed.close();
+        }
+      };
+      ed.el?.addEventListener("keydown", keys);
+      if (!ed.el) input.addEventListener("keydown", keys);
+      setTimeout(() => {
+        input.focus();
+        input.select();
+      }, 0);
     }
-    input.hidden = true;
-    face.hidden = false;
-    show();
-  };
-  const back = () => {
-    quiet = true;
-    face.focus({ preventScroll: true });
-    quiet = false;
-  };
-  face.addEventListener("focus", open);
-  face.addEventListener("click", open);
-  input.addEventListener("input", () => {
-    item.name = input.value;
-    if (!item.name.trim()) delete item.name;
-    onPreview();
-  });
-  input.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== "Escape") return;
-    e.preventDefault();
-    e.stopPropagation();
-    close(e.key === "Escape");
-    back();
-  });
-  input.addEventListener("blur", () => close(false));
-  return h("span", { class: "ex-item-file-wrap" }, face, input);
+  }, ico(named ? "check" : "pencil"), h("span", { class: "ex-rename-label" }, named ? "Renamed" : "Rename"));
+  return btn;
 }
 
 /**
@@ -125,7 +112,7 @@ export function itemsEditor(src, state, onChange, opts, onPreview = () => {}) {
       : d.host ? h("span", { class: "hint ex-item-view", title: "All rows and columns" }, "All") : null;
     const fmts = kind === "missing" ? null : formatsFor(kind, { ...item, name: "" }, opts, mixed);
     const placeholder = fmts ? itemFileName({ ...item, name: "" }, opts, d.label, now, fmts[0], entries[i].viewName) : "";
-    const nameField = fmts ? fileNameField(item, placeholder, d.label, onPreview) : null;
+    const nameField = fmts ? renameButton(item, placeholder, d.label, onChange) : null;
     const fmtSel = fmts ? h("select", { class: "ex-item-fmt", title: "Format of this item's file", "aria-label": `Format for ${d.label}`, onChange: (e) => {
       if (e.target.value) item.format = e.target.value;
       else delete item.format;
