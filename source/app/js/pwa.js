@@ -84,26 +84,46 @@ function whenInstalled(worker, timeoutMs) {
     worker.addEventListener("statechange", onState);
   });
 }
+/** Resolves with `promise`'s value, or `fallback` after `ms` (the timer is always cleared). */
+export function withTimeout(promise, ms, fallback) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise).finally(() => clearTimeout(timer)),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(fallback), ms);
+    })
+  ]);
+}
+const TIMED_OUT = Symbol("timed out");
 /**
  * Checks the server for a new version now and, if there is one, applies it through the same path as the
  * "Update available" toast (beforeApply flush, SKIP_WAITING, reload on controllerchange). Resolves
- * "updated" (applying; the page reloads), "latest", "offline" (the check failed), "failed" (the new version did not
- * install) or "unavailable" (no service worker: unsupported, turned off for development, or not registered).
+ * "updated" (applying; the page reloads), "latest", "offline" (the check failed or took longer than `updateTimeoutMs`),
+ * "failed" (the new version did not install within `timeoutMs`; a late install still raises the normal update toast)
+ * or "unavailable" (no service worker: unsupported, turned off for development, or not registered).
+ * `onStatus(step)` reports "checking" | "downloading" | "saving" | "restarting"; each replaces the previous one.
  * `reg` / `apply` default to the registration made by registerServiceWorker; tests pass fakes.
  */
-export async function checkForUpdate({ reg = active?.reg, apply = active?.apply, timeoutMs = 30000 } = {}) {
+export async function checkForUpdate({ reg = active?.reg, apply = active?.apply, timeoutMs = 120000, updateTimeoutMs = 15000, onStatus } = {}) {
   if (!reg || !apply) return "unavailable";
+  const say = (step) => {
+    try {
+      onStatus?.(step);
+    } catch {}
+  };
+  say("checking");
   if (!reg.waiting) {
     try {
-      await reg.update();
+      if ((await withTimeout(reg.update(), updateTimeoutMs, TIMED_OUT)) === TIMED_OUT) return "offline";
     } catch {
       return "offline";
     }
     const worker = reg.installing ?? reg.waiting;
     if (!worker) return "latest";
+    say("downloading");
     if (!(await whenInstalled(worker, timeoutMs)) || !reg.waiting) return "failed";
   }
-  await apply();
+  await apply({ onStatus: say });
   return "updated";
 }
 
@@ -111,7 +131,7 @@ export async function checkForUpdate({ reg = active?.reg, apply = active?.apply,
  * Registers sw.js (relative to the page). `onUpdate(apply)` is called when a new version is installed and waiting;
  * `apply()` activates it and reloads once the new worker has taken over. Returns the registration or null.
  */
-export async function registerServiceWorker({ onUpdate, beforeApply } = {}) {
+export async function registerServiceWorker({ onUpdate, beforeApply, reloadFallbackMs = 8000 } = {}) {
   if (!("serviceWorker" in navigator)) return null;
   if (devOff()) {
     (await navigator.serviceWorker.getRegistrations().catch(() => [])).forEach((r) => r.unregister());
@@ -135,14 +155,23 @@ export async function registerServiceWorker({ onUpdate, beforeApply } = {}) {
     reloading = true;
     location.reload();
   });
-  const apply = async () => {
+  const apply = async (opts) => {
+    const say = typeof opts?.onStatus === "function" ? opts.onStatus : () => {};
     applying = true;
+    say("saving");
     try {
       await beforeApply?.();
     } catch (e) {
       console.error(e);
     }
+    say("restarting");
     (reg.waiting ?? reg.installing)?.postMessage({ type: "SKIP_WAITING" });
+    // If controllerchange never arrives, reload anyway (the new worker has most likely taken over by then).
+    setTimeout(() => {
+      if (reloading) return;
+      reloading = true;
+      location.reload();
+    }, reloadFallbackMs);
   };
   active = { reg, apply };
   const announce = () => {

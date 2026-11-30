@@ -34,7 +34,7 @@ import { securitySection, openResetDialog, followReset, finishPendingReset, open
 import { createKeyring } from "./crypto.js";
 import { closePopovers } from "./ui/popover.js";
 import { setDataSource } from "./sources.js";
-import { registerServiceWorker, requestPersistence } from "./pwa.js";
+import { registerServiceWorker, requestPersistence, withTimeout } from "./pwa.js";
 import { renderGraphPage, followLocalGraph, closeLocalGraph } from "./ui/graphView.js";
 // Feature plug-ins: each registers its chip kinds, slash entries and block types on import.
 import "./ui/plugins/links.js";
@@ -738,8 +738,8 @@ main();
 registerServiceWorker({
   onUpdate: (apply) => toast("Update available", "info", { action: { label: "Reload", run: apply } }),
   beforeApply: async () => {
-    await persistence?.flush();
-    await store?.flush?.();
+    await persistence?.flush(); // local save: must finish before the reload
+    await withTimeout(Promise.resolve(store?.flush?.()).catch(() => {}), 10000, null); // sync push: bounded; it resumes after the reload
   }
 });
 requestPersistence();

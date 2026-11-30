@@ -9,6 +9,7 @@
 - **Graph: database rows and relations:** rows join their database, relation columns draw dashed edges with a legend and a **Relations** toggle, a database's local graph shows its rows, large databases are capped (1,500 rows, Show more). A database's lines to its rows don't count toward Link Count size.
 - **Page ⋯ menu** is shorter: **Database:**, **Graph:** and **Display:** submenus; **Database:** is also in the database toolbar ⋯.
 - **Large databases:** opening a 20,000-row database is about twice as fast and editing a cell no longer recomputes every row (only row-local formulas and rollups of the edited rows).
+- **Check for Updates** no longer hangs: it shows each step (checking, downloading, saving, restarting), gives up on a stalled check after 15 s, waits at most 10 s for the sync push before restarting, and reloads even if the browser never signals the switch.
 - **Linked from** titles follow the Long titles setting (marquee or wrap); hints say to type `@` to link a page.
 
 ## 0.3 (2026-11-30)

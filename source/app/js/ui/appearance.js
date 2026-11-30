@@ -244,13 +244,20 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
       type: "button",
       onClick: async () => {
         btn.disabled = true;
-        status.textContent = updateMsg = "Checking…";
-        const r = await checkForUpdate().catch(() => "failed");
+        const steps = {
+          checking: "Checking for updates…",
+          downloading: "Downloading the update…",
+          saving: "Saving your changes…",
+          restarting: "Restarting…"
+        };
+        const show = (m) => (status.textContent = updateMsg = m);
+        show(steps.checking);
+        const r = await checkForUpdate({ onStatus: (step) => show(steps[step] ?? steps.checking) }).catch(() => "failed");
         updateMsg = {
-          updated: "Update found. Updating…",
+          updated: "Restarting…",
           latest: `You're on the latest version (${config.version}).`,
           offline: "Couldn't reach the server. Check your connection and try again.",
-          failed: "The new version didn't install. Try again later.",
+          failed: "The new version is taking too long to download. It will finish in the background: reopen the app later to update.",
           unavailable: "Updates aren't available here (no service worker: unsupported browser, private mode or development setup). Reload the page to get the latest files."
         }[r] ?? "";
         status.textContent = updateMsg;

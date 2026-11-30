@@ -5,7 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { collect, PUBLIC, render } from "../tools/gen-sw-files.mjs";
 import { png } from "../tools/make-icons.mjs";
-import { installMode, isIOS, isStandalone, checkForUpdate } from "../../source/app/js/pwa.js";
+import { installMode, isIOS, isStandalone, checkForUpdate, withTimeout } from "../../source/app/js/pwa.js";
 
 const read = (f) => readFileSync(path.join(PUBLIC, f), "utf8");
 const swFiles = () => {
@@ -170,4 +170,32 @@ test("checkForUpdate: no new version, offline, failed install, no service worker
 test("checkForUpdate: a worker stuck installing times out as failed", async () => {
   const reg = { waiting: null, installing: fakeWorker(), update: async () => reg };
   assert.equal(await checkForUpdate({ reg, apply: async () => {}, timeoutMs: 10 }), "failed");
+});
+
+test("checkForUpdate: update() that hangs resolves offline after updateTimeoutMs", async () => {
+  const reg = { waiting: null, installing: null, update: () => new Promise(() => {}) };
+  assert.equal(await checkForUpdate({ reg, apply: async () => {}, updateTimeoutMs: 10 }), "offline");
+});
+test("checkForUpdate: a slow install is failed after timeoutMs, and a late install is not an error", async () => {
+  const w = fakeWorker();
+  const reg = { waiting: null, installing: w, update: async () => reg };
+  assert.equal(await checkForUpdate({ reg, apply: async () => {}, timeoutMs: 10 }), "failed");
+  w.go("installed"); // finishing later must not throw
+});
+test("checkForUpdate: reports checking, downloading, saving, restarting in order", async () => {
+  const seen = [];
+  const apply = async ({ onStatus }) => {
+    onStatus("saving");
+    onStatus("restarting");
+  };
+  assert.equal(await checkForUpdate({ reg: fakeReg({ finds: true }), apply, onStatus: (s) => seen.push(s) }), "updated");
+  assert.deepEqual(seen, ["checking", "downloading", "saving", "restarting"]);
+  const latest = [];
+  await checkForUpdate({ reg: fakeReg(), apply, onStatus: (s) => latest.push(s) });
+  assert.deepEqual(latest, ["checking"]);
+});
+test("withTimeout: gives the fallback for a hanging promise, the value otherwise", async () => {
+  assert.equal(await withTimeout(new Promise(() => {}), 10, "late"), "late");
+  assert.equal(await withTimeout(Promise.resolve(5), 1000, "late"), 5);
+  await assert.rejects(withTimeout(Promise.reject(new Error("x")), 1000, "late"));
 });
