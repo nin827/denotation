@@ -79,7 +79,11 @@ On a wide screen the sidebar is pinned open by default. Click the **pin icon** a
 There is one **Export** window. **⋯ Page options → Export…** opens it with the open page, row or database; **⋯ → Manage: → Export…** opens it empty.
 
 - **Items** (top): **+ Add** pages and databases (several allowed, the same database twice too); for each database pick a view (its filters, sort and visible columns) or *(All rows and columns)*; × removes an item. Items whose page was deleted are skipped with a note.
-- **PDF** works only when the open page is the only item. **Markdown** gives one `.md` per page or database. **CSV** gives one file per database (a page exports its first table, or is skipped), with column labels as headers.
+- Each item can have its own **file name** (empty = the File name pattern) and **format** (*Default* = the export-wide choice, or PDF / MD / CSV / PNG; CSV only for databases).
+- Formats: **PDF** (a real .pdf made by the app), **MD** (one Markdown file per page or database), **CSV** (one file per database, column labels as headers; greyed out when only pages are chosen) and **PNG** (one image per paper page, numbered when there are several). **Print…** (shown when the open page is the only item) uses the browser's print dialog instead, for the closest match to the screen.
+- **Custom**: when the items include both pages and databases, it replaces the format buttons: *Pages as* PDF, MD or PNG; *Databases as* any ticked mix of PDF, MD, CSV and PNG (one file per ticked format).
+- Format settings show below in one panel, only for the formats that will be produced: **Paper** (size, orientation, margins, paper colour; used by PDF and PNG), **Image** (Image size 1× / 2× / 3×, **Replace JPG** to save JPEG files, **Compression** for JPEG quality, greyed out until Replace JPG is ticked), **MD** and **CSV**.
+- PDF and PNG use the standard PDF fonts: Western European text is fine, other scripts (CJK, emoji, Greek, Cyrillic) show as "?". Charts, graphs, flowcharts, pivot tables, previews and images other than JPEG / simple PNG show as labelled boxes; math shows its source.
 - File name tokens: `{title}`, `{view}`, `{date}`, `{time}`; names that repeat get (2), (3)….
 - **Output** (several items): a **Folder** you choose (Chrome / Edge; remembered per preset; files of the same name are replaced; your storage folder is refused) or a **ZIP download**.
 - **Presets** also save the items, views and output, so a saved preset is a one-click repeatable export. Presets are kept in this browser.

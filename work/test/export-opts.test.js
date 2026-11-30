@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { sanitizeOptions, fileName, inkFor, printCss, sanitizeStore, withPreset, withoutPreset, loadStore, saveStore, DEFAULTS, PAPER } from "../../source/app/js/exportOpts.js";
 
 test("sanitizeOptions: defaults for junk, clamps margins, keeps valid values", () => {
-  assert.deepEqual(sanitizeOptions(null), { ...DEFAULTS, margin: { ...DEFAULTS.margin }, md: { ...DEFAULTS.md }, csv: { ...DEFAULTS.csv } });
+  assert.deepEqual(sanitizeOptions(null), { ...DEFAULTS, margin: { ...DEFAULTS.margin }, md: { ...DEFAULTS.md }, csv: { ...DEFAULTS.csv }, custom: { pages: "md", dbs: ["csv"] }, png: { ...DEFAULTS.png } });
   const o = sanitizeOptions({ format: "csv", paper: "Letter", orientation: "landscape", paperColor: "#FFF8E1", margin: { top: -5, right: 999, bottom: "12.34", left: "x" }, md: { frontMatter: true }, csv: { delimiter: ";", bom: false, structured: "raw", ids: true }, evil: 1 });
-  assert.deepEqual(o, { format: "csv", name: "{title}", paper: "Letter", orientation: "landscape", paperColor: "#fff8e1", margin: { top: 0, right: 60, bottom: 12.3, left: 20 }, md: { frontMatter: true }, csv: { delimiter: ";", bom: false, structured: "raw", ids: true } });
+  assert.deepEqual(o, { format: "csv", name: "{title}", paper: "Letter", orientation: "landscape", paperColor: "#fff8e1", margin: { top: 0, right: 60, bottom: 12.3, left: 20 }, md: { frontMatter: true }, custom: { pages: "md", dbs: ["csv"] }, png: { scale: 2, jpeg: false, quality: 85 }, csv: { delimiter: ";", bom: false, structured: "raw", ids: true } });
   assert.equal(sanitizeOptions({ paper: "Nope", format: "exe", paperColor: "red", csv: { delimiter: "|" } }).paper, "A4");
   assert.equal(sanitizeOptions({ paperColor: "url(x)" }).paperColor, "#ffffff");
 });

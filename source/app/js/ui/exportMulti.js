@@ -9,8 +9,8 @@ import { databaseToCsv } from "../csv.js";
 import { resolveSource } from "../sources.js";
 import { isHidden } from "../workspace.js";
 import { rankPages } from "../links.js";
-import { fileName } from "../exportOpts.js";
-import { SELF, ITEMS_MAX, uniqueFileNames, viewOf, selectView } from "../exportSets.js";
+import { planFiles, itemFileName, FORMAT_LABEL, FORMATS } from "../exportOpts.js";
+import { SELF, ITEMS_MAX, viewOf, selectView, formatsFor, isMixed } from "../exportSets.js";
 import { folderSupported } from "../adapters/folder.js";
 import { sharedHandles } from "../adapters/locations.js";
 
@@ -29,13 +29,29 @@ export function describeItem(src, item) {
   return r.state === "ok" ? { label: titleOf(page), state: "ok", page, host: r.host, data: r.data } : { label: titleOf(page), state: "missing", page, host: null, data: null };
 }
 
+/** The plan entries for `items`: [{ item, kind: "database" | "page" | "self" | "missing", title, viewName, d }]. */
+export function entriesOf(src, items) {
+  return items.map((item) => {
+    const d = describeItem(src, item);
+    const kind = d.state === "missing" ? "missing" : d.state === "self" ? "self" : d.data ? "database" : "page";
+    return { item, kind, title: d.label, viewName: viewOf(d.host, item.viewId)?.name || "", d };
+  });
+}
+/** The files the export would make (names and formats) and whether the items are mixed (databases and pages). */
+export function planOf(src, items, opts, now = new Date()) {
+  const entries = entriesOf(src, items);
+  return { entries, plan: planFiles(entries, opts, now), mixed: isMixed(entries.filter((e) => e.kind !== "missing").map((e) => e.kind)) };
+}
+
 /**
  * The items editor: one row per item (icon, title, view select for databases, remove) and a searchable "Add" panel.
  * `state.items` is edited in place; `onChange()` redraws the dialog.
  */
-export function itemsEditor(src, state, onChange) {
+export function itemsEditor(src, state, onChange, opts, onPreview = () => {}) {
+  const now = new Date();
+  const { entries, mixed } = planOf(src, state.items, opts, now);
   const rows = state.items.map((item, i) => {
-    const d = describeItem(src, item);
+    const { d, kind } = entries[i];
     const view = d.host && Array.isArray(d.host.views) && d.host.views.length
       ? h("select", { "aria-label": `View for ${d.label}`, onChange: (e) => {
         item.viewId = e.target.value || null;
@@ -44,10 +60,24 @@ export function itemsEditor(src, state, onChange) {
       h("option", { value: "" }, "(All rows and columns)"),
       d.host.views.map((v) => h("option", { value: v.id, selected: item.viewId === v.id }, v.name || "View")))
       : d.host ? h("span", { class: "hint" }, "All rows and columns") : null;
+    const fmts = kind === "missing" ? null : formatsFor(kind, { ...item, name: "" }, opts, mixed);
+    const placeholder = fmts ? itemFileName({ ...item, name: "" }, opts, d.label, now, fmts[0], entries[i].viewName) : "";
+    const nameField = fmts ? h("input", { type: "text", class: "ex-item-file", value: item.name || "", maxlength: 120, spellcheck: "false", placeholder, title: "File name for this item. Empty: the export-wide File name pattern.", "aria-label": `File name for ${d.label}`, onInput: (e) => {
+      item.name = e.target.value;
+      if (!item.name.trim()) delete item.name;
+      onPreview();
+    } }) : null;
+    const fmtSel = fmts ? h("select", { class: "ex-item-fmt", "aria-label": `Format for ${d.label}`, onChange: (e) => {
+      if (e.target.value) item.format = e.target.value;
+      else delete item.format;
+      onChange();
+    } },
+    h("option", { value: "" }, "Default"),
+    FORMATS.map((f) => h("option", { value: f, selected: item.format === f, disabled: f === "csv" && kind !== "database" }, f === "csv" && kind !== "database" ? "CSV (needs a database)" : FORMAT_LABEL[f]))) : null;
     return h("li", { class: "ex-item" },
       h("span", { class: "ex-item-name" }, d.page ? pageIcon(d.page) : ico("file-text"), " ", d.label,
         d.state === "missing" ? h("span", { class: "hint" }, " – missing, will be skipped") : null),
-      view,
+      view, fmtSel, nameField,
       h("button", { type: "button", class: "icon", title: `Remove ${d.label}`, "aria-label": `Remove ${d.label}`, onClick: () => {
         state.items.splice(i, 1);
         onChange();
@@ -81,34 +111,58 @@ export function itemsEditor(src, state, onChange) {
     panel);
 }
 
+/** Thrown when the PDF writer module cannot be loaded. */
+export class PdfUnavailable extends Error {}
 /**
- * One file per item for `format` ("csv" | "md"). `render(entry)` hooks: src.markdownOf(page), src.listRows(dbId),
- * src.getPage(id), src.markdown(opts) for the SELF item. Returns { files: [{ name, text }], notes: [string] }.
+ * The files for `items`: one per item and format (see planFiles), Markdown and CSV as text, PDF as bytes from the in-house
+ * writer (loaded on demand). `src` hooks: markdownOf(page), listRows(dbId), getPage(id), markdown(opts) for the SELF item,
+ * `src.ws` (default: src) for the PDF writer. Returns { files: [{ name, text } | { name, data }], notes: [string] }.
  */
-export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTableCsv, now = new Date() }) {
-  const csv = opts.format === "csv";
-  const ext = csv ? "csv" : "md";
-  const raw = [];
-  const notes = [];
-  for (const item of items) {
-    const d = describeItem(src, item);
-    if (d.state === "missing") {
-      notes.push(`“${d.label}” is missing or in the trash`);
+export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTableCsv, now = new Date(), loadPdf = () => import("../pdf/export.js") }) {
+  const { entries, plan } = planOf(src, items, opts, now);
+  const files = [];
+  const notes = entries.filter((e) => e.kind === "missing").map((e) => `“${e.title}” is missing or in the trash`);
+  let pdf = null;
+  for (const f of plan) {
+    const { item, d, title, kind } = entries[f.index];
+    const csv = f.format === "csv";
+    let text = null;
+    if (f.format === "pdf" || f.format === "png") {
+      const img = f.format === "png";
+      const pageId = kind === "self" ? (src.pageId ?? src.rowId) : d.page.id;
+      if (!pageId) {
+        notes.push(`“${title}” cannot be a PDF here (use Print\u2026 for this row)`);
+        continue;
+      }
+      try {
+        pdf ??= await loadPdf();
+      } catch (e) {
+        throw new PdfUnavailable(`The PDF writer could not be loaded (${e?.message ?? e}).`);
+      }
+      const o = { paper: opts.paper, orientation: opts.orientation, margins: opts.margin, paperColor: opts.paperColor, fileTitle: title };
+      if (img) Object.assign(o, { scale: opts.png.scale, jpeg: opts.png.jpeg, quality: opts.png.quality / 100 });
+      const ws = src.ws ?? { getPage: src.getPage, listRows: src.listRows, getRow: src.getRow, listPages: async () => src.pages() };
+      const fn = kind === "database" ? (img ? pdf.imagesForDatabase : pdf.pdfForDatabase) : (img ? pdf.imagesForPage : pdf.pdfForPage);
+      if (typeof fn !== "function") throw new PdfUnavailable(`The ${img ? "image" : "PDF"} writer is not available yet.`);
+      const res = kind === "database" ? await fn(ws, pageId, item.viewId ?? null, o) : await fn(ws, pageId, o);
+      if (!img) {
+        files.push({ name: f.name, data: res });
+        continue;
+      }
+      const dot = f.name.lastIndexOf(".");
+      const stem = f.name.slice(0, dot);
+      const ext = f.name.slice(dot);
+      for (const [n, blob] of res.entries()) files.push({ name: res.length === 1 ? f.name : `${stem} ${n + 1}${ext}`, data: new Uint8Array(await blob.arrayBuffer()) });
       continue;
     }
-    let text = null;
-    let title = d.label;
-    let viewName = "";
-    if (d.state === "self") {
+    if (kind === "self") {
       if (csv) {
-        notes.push(`“${d.label}” has no table`);
+        notes.push(`“${title}” has no table`);
         continue;
       }
       text = await src.markdown(opts);
-    } else if (d.data) {
-      const view = viewOf(d.host, item.viewId);
-      viewName = view?.name || "";
-      const { columns, rows } = selectView(d.data, view, await src.listRows(d.data.id));
+    } else if (kind === "database") {
+      const { columns, rows } = selectView(d.data, viewOf(d.host, item.viewId), await src.listRows(d.data.id));
       text = csv
         ? databaseToCsv(columns, rows, opts.csv.delimiter, { structuredRaw: opts.csv.structured === "raw", structuredIds: opts.csv.ids })
         : databaseToMarkdown(title, columns, rows);
@@ -120,11 +174,10 @@ export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTa
         continue;
       }
     }
-    if (csv && opts.csv.bom) text = `﻿${text}`;
-    raw.push({ name: fileName(opts, title, now, ext, viewName), text });
+    if (csv && opts.csv.bom) text = `\ufeff${text}`;
+    files.push({ name: f.name, text });
   }
-  const names = uniqueFileNames(raw.map((f) => f.name));
-  return { files: raw.map((f, i) => ({ name: names[i], text: f.text })), notes };
+  return { files, notes };
 }
 
 /** Throws when `dir` is (or lies inside) the folder of a configured storage location: exports must never write sync data. */
@@ -154,7 +207,7 @@ async function writeFiles(dir, files) {
   for (const f of files) {
     const w = await (await dir.getFileHandle(f.name, { create: true })).createWritable();
     try {
-      await w.write(enc.encode(f.text));
+      await w.write(f.data ?? enc.encode(f.text));
     } finally {
       await w.close();
     }
@@ -181,7 +234,7 @@ export async function deliver(files, state, zipName) {
       toast(`Could not write to the folder (${e?.message ?? e}), so a ZIP is downloaded instead.`, "error");
     }
   }
-  const bytes = await createZip(files.map((f) => ({ path: f.name, data: new TextEncoder().encode(f.text) })), { compress: true });
+  const bytes = await createZip(files.map((f) => ({ path: f.name, data: f.data ?? new TextEncoder().encode(f.text) })), { compress: true });
   await saveBinaryFile(zipName, bytes);
   return `Exported ${n} as ${zipName}.`;
 }
@@ -208,5 +261,5 @@ export function outputControls(state, onChange) {
           if (!aborted(e)) toast(e.message, "error");
         }
       } }, ico("folder"), state.dir ? " Change folder…" : " Choose folder…"),
-      h("span", { class: "hint ex-dir" }, state.dir ? `Folder: ${state.dir.name}. Files with the same name are overwritten.` : "No folder yet. You are asked when you export.")) : h("p", { class: "hint" }, "One ZIP file with a CSV or Markdown file per item."));
+      h("span", { class: "hint ex-dir" }, state.dir ? `Folder: ${state.dir.name}. Files with the same name are overwritten.` : "No folder yet. You are asked when you export.")) : h("p", { class: "hint" }, "One ZIP file with a file per item and format."));
 }

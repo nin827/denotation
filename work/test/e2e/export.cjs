@@ -37,7 +37,7 @@ const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
   const inner = await page.locator(".export-dialog").boundingBox();
   check(inner.x >= box.x && inner.x + inner.width <= box.x + box.width + 1, "the export dialog is wider than its window");
   check(await page.locator(".ex-formats button", { hasText: "PDF" }).getAttribute("aria-pressed") === "true", "PDF is not the default format");
-  await page.locator(".ex-formats button", { hasText: "Markdown" }).click();
+  await page.locator(".ex-formats button", { hasText: "MD" }).click();
   await page.fill("input[aria-label='File name']", "notes {date}");
   check(/^File: notes \d{4}-\d{2}-\d{2}\.md$/.test(await page.locator(".ex-file").textContent()), "file name preview");
   let [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".modal-actions .primary").click()]);
@@ -47,7 +47,7 @@ const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
   // the name and format are remembered
   await openExport();
   check(await page.inputValue("input[aria-label='File name']") === "notes {date}", "file name not saved");
-  check(await page.locator(".ex-formats button", { hasText: "Markdown" }).getAttribute("aria-pressed") === "true", "format not saved");
+  check(await page.locator(".ex-formats button", { hasText: "MD" }).getAttribute("aria-pressed") === "true", "format not saved");
   // PDF options and a preset
   await page.locator(".ex-formats button", { hasText: "PDF" }).click();
   await page.selectOption(".ex-pdf select >> nth=0", "Letter");
@@ -58,9 +58,9 @@ const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
   check((await page.locator("select[aria-label='Export preset'] option").allTextContents()).includes("Letter wide"), "preset not listed");
   await page.selectOption("select[aria-label='Export preset']", { label: "Letter wide" });
   check(await page.locator(".ex-pdf select >> nth=0").inputValue() === "Letter", "preset did not apply");
-  // PDF: the print style carries size, margins and colour (window.print is stubbed)
+  // Print…: the print style carries size, margins and colour (window.print is stubbed)
   await page.evaluate(() => { window.__printed = null; window.print = () => { window.__printed = [...document.adoptedStyleSheets].map((s) => [...s.cssRules].map((r) => r.cssText).join(" ")).join(" "); }; });
-  await page.locator(".modal-actions .primary").click();
+  await page.locator(".ex-print").click();
   await page.waitForFunction(() => window.__printed !== null, null, { timeout: 3000 }).catch(() => fails.push("print was not called"));
   const css = await page.evaluate(() => window.__printed || "");
   check(/letter landscape/i.test(css) && /margin: 7mm 20mm 20mm/.test(css), `print css: ${css.slice(0, 120)}`);

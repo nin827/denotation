@@ -4,7 +4,7 @@ import { colLabel } from "../columnNames.js";
 import { h } from "./dom.js";
 import { openModal } from "./modal.js";
 import { toast } from "./dialogs.js";
-import { saveTextFile } from "./files.js";
+import { saveTextFile, saveBinaryFile } from "./files.js";
 import { ico } from "../icons/index.js";
 import { toCsv, csvSafeCell } from "../csv.js";
 import { toText } from "../dbviews.js";
@@ -14,7 +14,7 @@ import {
 import { cleanItems, cleanOutput, SELF } from "../exportSets.js";
 import { folderSupported } from "../adapters/folder.js";
 import { sharedHandles } from "../adapters/locations.js";
-import { itemsEditor, outputControls, buildFiles, deliver, handleKey, pickExportFolder } from "./exportMulti.js";
+import { itemsEditor, outputControls, buildFiles, deliver, handleKey, pickExportFolder, planOf, PdfUnavailable } from "./exportMulti.js";
 
 /**
  * Print the open page to PDF with the given paper: sets @page + colours, names the document after the file, then prints.
@@ -77,13 +77,17 @@ export function openExportDialog(src, { format = null } = {}) {
   if (format && FORMATS.includes(format)) opts.format = format;
   const state = { items: cleanItems(src.items, { self: true }), adding: false, output: cleanOutput({ kind: folderSupported() ? "folder" : "zip" }), dir: null };
   const hasStructured = () => state.items.some((i) => src.pages().find((p) => p.id === (src.pages().find((x) => x.id === i.pageId)?.sourceId ?? i.pageId))?.columns?.some((c) => c.type === "structured"));
-  /** PDF prints the open page, so it needs exactly that page (or row) as the only item. */
-  const pdfOk = () => state.items.length === 1 && (state.items[0].pageId === SELF || !!src.pageId && state.items[0].pageId === src.pageId);
+  /** The open page (or row) is the only item: the browser's print dialog is offered as well. */
+  const printOk = () => state.items.length === 1 && (state.items[0].pageId === SELF || !!src.pageId && state.items[0].pageId === src.pageId);
+  const view = () => planOf(src, state.items, opts);
+  /** CSV needs a database among the items (when there are items at all). */
+  const csvOk = () => !state.items.length || view().entries.some((e) => e.kind === "database");
   const fixFormat = () => {
-    if (opts.format === "pdf" && !pdfOk()) opts.format = "md";
+    if (opts.format === "csv" && !csvOk()) opts.format = "md";
   };
   fixFormat();
   const body = h("div", { class: "export-dialog" });
+  let modal = null;
   const persist = () => {
     store = { ...store, last: opts };
     saveStore(store);
@@ -94,12 +98,33 @@ export function openExportDialog(src, { format = null } = {}) {
       opts.margin[key] = Number(e.target.value);
     }
   }));
-  const firstTitle = () => (state.items.length === 1 ? (state.items[0].pageId === SELF ? src.title : src.pages().find((p) => p.id === state.items[0].pageId)?.title) : "") || src.title || "Untitled";
+  /** Mixed items (databases and pages): Custom replaces the three format buttons. */
+  const customSection = (redraw) => h("fieldset", { class: "ex-custom" }, h("legend", {}, "Custom"),
+    h("div", { class: "ex-custom-row", role: "radiogroup", "aria-label": "Pages as" }, h("span", {}, "Pages as:"),
+      [["pdf", "PDF"], ["md", "MD"], ["png", "PNG"]].map(([v, l]) => h("label", { class: "set-check" }, h("input", { type: "radio", name: "ex-custom-pages", value: v, checked: opts.custom.pages === v, onChange: () => {
+        opts.custom.pages = v;
+        redraw();
+      } }), ` ${l}`))),
+    h("div", { class: "ex-custom-row", role: "group", "aria-label": "Databases as" }, h("span", {}, "Databases as:"),
+      FORMATS.map((f) => h("label", { class: "set-check" }, h("input", { type: "checkbox", value: f, checked: opts.custom.dbs.includes(f), "aria-label": `Databases as ${FORMAT_LABEL[f]}`, onChange: (e) => {
+        const set = new Set(opts.custom.dbs);
+        if (e.target.checked) set.add(f);
+        else set.delete(f);
+        if (!set.size) {
+          e.target.checked = true; // at least one format stays ticked
+          return;
+        }
+        opts.custom.dbs = FORMATS.filter((x) => set.has(x));
+        redraw();
+      } }), ` ${FORMAT_LABEL[f]}`))),
+    h("p", { class: "hint" }, "Several ticked formats make one file per format for each database. A format chosen on an item overrides this."));
   const draw = () => {
     fixFormat();
     const preview = h("p", { class: "hint ex-file" });
     const refresh = () => {
-      preview.textContent = state.items.length > 1 ? `Files: ${fileName(opts, "{title}", new Date(), opts.format === "csv" ? "csv" : "md").replace("{title}", "<title>")}` : `File: ${fileName(opts, firstTitle())}`;
+      const { plan } = view();
+      const names = plan.map((f) => f.name);
+      preview.textContent = names.length === 1 ? `File: ${names[0]}` : names.length ? `Files: ${names.slice(0, 5).join(", ")}${names.length > 5 ? `, +${names.length - 5} more` : ""}` : "Files: none yet";
     };
     const presetSel = h("select", { "aria-label": "Export preset", onChange: async (e) => {
       const p = store.presets.find((x) => x.id === e.target.value);
@@ -115,9 +140,68 @@ export function openExportDialog(src, { format = null } = {}) {
     h("option", { value: "" }, store.presets.length ? "Choose a preset\u2026" : "No presets yet"),
     store.presets.map((p) => h("option", { value: p.id }, p.items ? `${p.name} (${p.items.length} item${p.items.length === 1 ? "" : "s"})` : p.name)));
     const presetName = h("input", { type: "text", maxlength: 40, placeholder: "Preset name", "aria-label": "New preset name", autocomplete: "off" });
-    const multi = state.items.length > 1;
+    const { plan, mixed } = view();
+    const multi = state.items.length > 1 || plan.length > 1;
+    const made = new Set(plan.length ? plan.map((f) => f.format) : [opts.format]);
+    const anyPdf = made.has("pdf");
+    const anyPng = made.has("png");
+    const anyCsv = made.has("csv");
+    const anyMd = made.has("md");
+    const group = (title, cls, ...kids) => h("fieldset", { class: `ex-group ${cls}` }, h("legend", { class: "ex-group-title" }, title), ...kids);
+    /** All format settings in one centred panel, one group per format that will be produced. */
+    const optionsPanel = () => {
+      const groups = [
+        anyPdf || anyPng ? group("Paper", "ex-pdf",
+          h("div", { class: "ex-row" },
+            h("label", {}, "Paper size", h("select", { onChange: (e) => {
+              opts.paper = e.target.value;
+            } }, Object.entries(PAPER).map(([k, [w, hh]]) => h("option", { value: k, selected: opts.paper === k }, `${k} (${w} \u00d7 ${hh} mm)`)))),
+            h("label", {}, "Orientation", h("select", { onChange: (e) => {
+              opts.orientation = e.target.value;
+            } }, [["portrait", "Portrait"], ["landscape", "Landscape"]].map(([v, l]) => h("option", { value: v, selected: opts.orientation === v }, l)))),
+            h("label", {}, "Paper colour", h("input", { type: "color", value: opts.paperColor, onInput: (e) => {
+              opts.paperColor = e.target.value;
+            } }))),
+          h("div", { class: "ex-margins" }, h("span", { class: "ex-margins-title" }, "Margins (mm)"), num("top", "Top"), num("right", "Right"), num("bottom", "Bottom"), num("left", "Left")),
+          h("p", { class: "hint" }, "Files are made by the app itself. Print\u2026 uses your browser instead.")) : null,
+        anyPng ? group("Image", "ex-png",
+          h("div", { class: "ex-row" },
+            h("label", {}, "Image size", h("select", { "aria-label": "Image size", onChange: (e) => {
+              opts.png.scale = Number(e.target.value);
+            } }, [1, 2, 3].map((n) => h("option", { value: String(n), selected: opts.png.scale === n }, `${n}\u00d7`)))),
+            h("label", {}, "Compression", h("select", { "aria-label": "Compression", disabled: !opts.png.jpeg, title: opts.png.jpeg ? "" : "Tick Replace JPG to set the JPEG quality.", onChange: (e) => {
+              opts.png.quality = Number(e.target.value);
+            } }, [50, 60, 70, 75, 80, 85, 90, 95, 100].map((n) => h("option", { value: String(n), selected: opts.png.quality === n }, `${n} %`))))),
+          h("label", { class: "set-check" }, h("input", { type: "checkbox", "aria-label": "Replace JPG", checked: opts.png.jpeg, onChange: (e) => {
+            opts.png.jpeg = e.target.checked;
+            draw();
+          } }), " Replace JPG (save JPEG files instead of PNG)"),
+          h("p", { class: "hint" }, "The image size follows the paper settings above. One image per page; several pages are numbered.")) : null,
+        anyMd ? group("MD", "ex-md", h("label", { class: "set-check" },
+          h("input", { type: "checkbox", checked: opts.md.frontMatter, onChange: (e) => {
+            opts.md.frontMatter = e.target.checked;
+          } }), " Include the page properties as front matter")) : null,
+        anyCsv ? group("CSV", "ex-csv",
+          h("div", { class: "ex-row" },
+            h("label", {}, "Separator", h("select", { onChange: (e) => {
+              opts.csv.delimiter = e.target.value;
+            } }, [[",", "Comma"], [";", "Semicolon"], ["\t", "Tab"]].map(([v, l]) => h("option", { value: v, selected: opts.csv.delimiter === v }, l)))),
+            h("label", { class: "set-check" }, h("input", { type: "checkbox", checked: opts.csv.bom, onChange: (e) => {
+              opts.csv.bom = e.target.checked;
+            } }), " Excel-friendly (UTF-8 byte order mark)")),
+          hasStructured() ? h("div", { class: "ex-row" },
+            h("label", {}, "Structured columns", h("select", { "aria-label": "Structured columns", onChange: (e) => {
+              opts.csv.structured = e.target.value;
+              draw();
+            } }, [["string", "As text (default)"], ["raw", "As raw JSON"]].map(([v, l]) => h("option", { value: v, selected: opts.csv.structured === v }, l)))),
+            opts.csv.structured === "raw" ? h("label", { class: "set-check" }, h("input", { type: "checkbox", checked: opts.csv.ids, onChange: (e) => {
+              opts.csv.ids = e.target.checked;
+            } }), " Include internal IDs (for backups and re-import; without them lines and Terms are named)") : null) : null) : null
+      ].filter(Boolean);
+      return groups.length ? h("div", { class: "ex-options" }, groups) : null;
+    };
     body.replaceChildren(...[
-      itemsEditor(src, state, draw),
+      itemsEditor(src, state, draw, opts, refresh),
       h("div", { class: "ex-presets" },
         h("label", {}, "Preset", presetSel),
         h("button", { type: "button", title: "Delete the chosen preset", "aria-label": "Delete the chosen preset", onClick: () => {
@@ -127,61 +211,35 @@ export function openExportDialog(src, { format = null } = {}) {
           saveStore({ ...store, last: opts });
           draw();
         } }, ico("trash"))),
-      h("div", { class: "ex-formats", role: "group", "aria-label": "Format" }, FORMATS.map((f) => h("button", {
-        type: "button", class: opts.format === f ? "primary" : "", "aria-pressed": String(opts.format === f), disabled: f === "pdf" && !pdfOk(),
-        title: f === "pdf" && !pdfOk() ? "PDF prints the open page: keep only that item." : "", onClick: () => {
+      mixed ? customSection(draw) : h("div", { class: "ex-formats", role: "group", "aria-label": "Format" }, FORMATS.map((f) => h("button", {
+        type: "button", class: opts.format === f ? "primary" : "", "aria-pressed": String(opts.format === f), disabled: f === "csv" && !csvOk(),
+        title: f === "csv" && !csvOk() ? "CSV needs a database." : "", onClick: () => {
           opts.format = f;
           draw();
         }
       }, FORMAT_LABEL[f]))),
-      !pdfOk() ? h("p", { class: "hint" }, "PDF prints the open page, so it is available when that page is the only item.") : null,
-      opts.format === "csv" ? h("p", { class: "hint" }, "CSV: one file per database. Pages are skipped unless they have a table.") : null,
+      !mixed && !csvOk() ? h("p", { class: "hint ex-csv-hint" }, "CSV needs a database.") : null,
+      printOk() ? h("div", { class: "ex-row" }, h("button", { type: "button", class: "ex-print", title: "Uses your browser's print dialog for the open page (best fidelity). Choose \u201cSave as PDF\u201d there.", onClick: () => {
+        opts = sanitizeOptions(opts);
+        persist();
+        printToPdf(opts, src.title);
+        modal?.close();
+      } }, ico("printer"), " Print\u2026"), h("span", { class: "hint" }, "Browser print dialog for the open page.")) : null,
+      optionsPanel(),
       h("label", {}, "File name", h("input", { type: "text", value: opts.name, maxlength: 120, spellcheck: "false", "aria-label": "File name", onInput: (e) => {
         opts.name = e.target.value;
         refresh();
       } })),
       h("p", { class: "hint" }, "Use {title}, {view}, {date} and {time}. The extension is added for you; names that repeat get (2), (3)\u2026"),
       preview,
-      opts.format === "pdf" ? h("div", { class: "ex-pdf" },
-        h("div", { class: "ex-row" },
-          h("label", {}, "Paper size", h("select", { onChange: (e) => {
-            opts.paper = e.target.value;
-          } }, Object.entries(PAPER).map(([k, [w, hh]]) => h("option", { value: k, selected: opts.paper === k }, `${k} (${w} \u00d7 ${hh} mm)`)))),
-          h("label", {}, "Orientation", h("select", { onChange: (e) => {
-            opts.orientation = e.target.value;
-          } }, [["portrait", "Portrait"], ["landscape", "Landscape"]].map(([v, l]) => h("option", { value: v, selected: opts.orientation === v }, l)))),
-          h("label", {}, "Paper colour", h("input", { type: "color", value: opts.paperColor, onInput: (e) => {
-            opts.paperColor = e.target.value;
-          } }))),
-        h("fieldset", { class: "ex-margins" }, h("legend", {}, "Margins (mm)"), num("top", "Top"), num("right", "Right"), num("bottom", "Bottom"), num("left", "Left")),
-        h("p", { class: "hint" }, "Opens your browser's print dialog: choose \u201cSave as PDF\u201d as the destination. Turn on \u201cBackground graphics\u201d there if your browser does not apply the paper colour by itself.")) : null,
-      opts.format === "md" ? h("label", { class: "set-check" },
-        h("input", { type: "checkbox", checked: opts.md.frontMatter, onChange: (e) => {
-          opts.md.frontMatter = e.target.checked;
-        } }), " Include the page properties as front matter") : null,
-      opts.format === "csv" ? h("div", { class: "ex-row" },
-        h("label", {}, "Separator", h("select", { onChange: (e) => {
-          opts.csv.delimiter = e.target.value;
-        } }, [[",", "Comma"], [";", "Semicolon"], ["\t", "Tab"]].map(([v, l]) => h("option", { value: v, selected: opts.csv.delimiter === v }, l)))),
-        h("label", { class: "set-check" }, h("input", { type: "checkbox", checked: opts.csv.bom, onChange: (e) => {
-          opts.csv.bom = e.target.checked;
-        } }), " Excel-friendly (UTF-8 byte order mark)")) : null,
-      opts.format === "csv" && hasStructured() ? h("div", { class: "ex-row" },
-        h("label", {}, "Structured columns", h("select", { "aria-label": "Structured columns", onChange: (e) => {
-          opts.csv.structured = e.target.value;
-          draw();
-        } }, [["string", "As text (default)"], ["raw", "As raw JSON"]].map(([v, l]) => h("option", { value: v, selected: opts.csv.structured === v }, l)))),
-        opts.csv.structured === "raw" ? h("label", { class: "set-check" }, h("input", { type: "checkbox", checked: opts.csv.ids, onChange: (e) => {
-          opts.csv.ids = e.target.checked;
-        } }), " Include internal IDs (for backups and re-import; without them lines and Terms are named)") : null) : null,
-      multi && opts.format !== "pdf" ? outputControls(state, draw) : null,
+      multi ? outputControls(state, draw) : null,
       h("div", { class: "ex-save" }, presetName, h("button", { type: "button", onClick: () => {
         if (!presetName.value.trim()) {
           presetName.focus();
           return;
         }
         // the opening page alone is not a set: such a preset keeps only the options, so it applies on any page
-        const own = state.items.length === 1 && (state.items[0].pageId === SELF || state.items[0].pageId === src.pageId) && !state.items[0].viewId;
+        const own = state.items.length === 1 && (state.items[0].pageId === SELF || state.items[0].pageId === src.pageId) && !state.items[0].viewId && !state.items[0].name && !state.items[0].format;
         const items = own ? [] : cleanItems(state.items);
         store = withPreset(store, presetName.value, opts, { items, output: state.output });
         const saved = store.presets.find((p) => p.name.toLowerCase() === presetName.value.trim().toLowerCase());
@@ -195,18 +253,15 @@ export function openExportDialog(src, { format = null } = {}) {
     refresh();
   };
   draw();
-  openModal({
+  modal = openModal({
     title: src.title ? `Export \u201c${src.title}\u201d` : "Export",
     content: body,
     actions: [{ label: "Cancel" }, { label: "Export", class: "primary", run: async () => {
       opts = sanitizeOptions(opts);
       persist();
       if (!state.items.length) throw new Error("Add at least one page or database to export.");
-      if (opts.format === "pdf") {
-        if (!pdfOk()) throw new Error("PDF needs the open page as the only item.");
-        return void printToPdf(opts, src.title);
-      }
-      const multi = state.items.length > 1;
+      const { plan } = view();
+      const multi = state.items.length > 1 || plan.length > 1;
       if (multi && state.output.kind === "folder" && folderSupported() && !state.dir) {
         try {
           state.dir = await pickExportFolder();
@@ -215,12 +270,25 @@ export function openExportDialog(src, { format = null } = {}) {
           return false; // cancelled: stay in the window
         }
       }
-      const { files, notes } = await buildFiles(src, state.items, opts, { databaseToMarkdown, firstTableCsv });
+      let built;
+      try {
+        built = await buildFiles(src, state.items, opts, { databaseToMarkdown, firstTableCsv });
+      } catch (e) {
+        if (!(e instanceof PdfUnavailable)) throw e;
+        toast(e.message, "error");
+        return false; // stay in the window
+      }
+      const { files, notes } = built;
       if (!files.length) throw new Error(notes.length ? `Nothing to export: ${notes.join("; ")}.` : "Nothing to export.");
       const note = notes.length ? ` Skipped: ${notes.join("; ")}.` : "";
-      if (!multi) {
+      if (!multi && files.length === 1) {
         const f = files[0];
-        const how = await saveTextFile(f.name, f.text, opts.format === "csv" ? "text/csv;charset=utf-8" : "text/markdown;charset=utf-8");
+        if (f.data) {
+          await saveBinaryFile(f.name, f.data, f.name.endsWith(".pdf") ? "application/pdf" : f.name.endsWith(".png") ? "image/png" : "image/jpeg");
+          toast(`Exported ${f.name}${note}`);
+          return;
+        }
+        const how = await saveTextFile(f.name, f.text, f.name.endsWith(".csv") ? "text/csv;charset=utf-8" : "text/markdown;charset=utf-8");
         toast(how === "copied" ? "Downloads are unavailable here, so it was copied to your clipboard." : `Exported ${f.name}${note}`);
         return;
       }

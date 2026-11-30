@@ -1326,3 +1326,16 @@ span.row-icon-cell { display: inline-flex; max-width: 100%; }
 .ex-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
 .ex-pick { width: 100%; text-align: left; }
 .ex-output .ex-formats { flex: 0 1 auto; }
+/* export: per-item file name and format, Custom mode */
+.ex-item .ex-item-file { flex: 1 1 160px; min-width: 0; }
+.ex-item .ex-item-fmt { flex: 0 1 150px; }
+.ex-custom { display: grid; gap: var(--sp-6); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-6) var(--sp-8); margin: 0; min-width: 0; }
+.ex-custom legend { font-size: var(--fs-sm); color: var(--muted); padding: 0 4px; }
+.ex-custom-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-12); }
+.export-dialog .ex-custom-row label.set-check { display: flex; align-items: center; color: var(--text); }
+@media (max-width: 520px) { .ex-item .ex-item-file, .ex-item .ex-item-fmt { flex: 1 1 100%; } }
+.ex-options { display: grid; gap: var(--sp-8); justify-self: center; width: min(100%, 520px); }
+.ex-group { display: grid; gap: var(--sp-6); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-6) var(--sp-8); margin: 0; min-width: 0; }
+.ex-group-title { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); padding: 0 4px; }
+.ex-margins-title { grid-column: 1 / -1; font-size: var(--fs-sm); color: var(--muted); }
+.ex-group .ex-margins { border: 0; padding: 0; }

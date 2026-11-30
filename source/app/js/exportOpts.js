@@ -1,9 +1,9 @@
 // Export options and presets for one page or database (PDF, Markdown, CSV). Pure: no DOM (the localStorage use is guarded
 // and injectable), so Node tests import it. The last-used options and the named presets are kept on this device in
 // localStorage["denotion:export"]: { last, presets: [{ id, name, options }] }.
-import { cleanItems, cleanOutput } from "./exportSets.js";
-export const FORMATS = ["pdf", "md", "csv"];
-export const FORMAT_LABEL = { pdf: "PDF", md: "Markdown", csv: "CSV" };
+import { cleanItems, cleanOutput, uniqueFileNames, formatsFor, isMixed } from "./exportSets.js";
+export const FORMATS = ["pdf", "md", "csv", "png"];
+export const FORMAT_LABEL = { pdf: "PDF", md: "MD", csv: "CSV", png: "PNG" };
 /** Paper sizes in millimetres, portrait (width, height). */
 export const PAPER = { A3: [297, 420], A4: [210, 297], A5: [148, 210], Letter: [216, 279], Legal: [216, 356] };
 const MARGIN_MAX = 60;
@@ -18,6 +18,8 @@ export const DEFAULTS = Object.freeze({
   paperColor: "#ffffff",
   margin: Object.freeze({ top: 20, right: 20, bottom: 20, left: 20 }),
   md: Object.freeze({ frontMatter: false }),
+  custom: Object.freeze({ pages: "md", dbs: Object.freeze(["csv"]) }),
+  png: Object.freeze({ scale: 2, jpeg: false, quality: 85 }),
   csv: Object.freeze({ delimiter: ",", bom: true, structured: "string", ids: false })
 });
 const DELIMS = [",", ";", "\t"];
@@ -33,6 +35,10 @@ export function sanitizeOptions(o) {
   const m = isObj(r.margin) ? r.margin : {};
   const md = isObj(r.md) ? r.md : {};
   const csv = isObj(r.csv) ? r.csv : {};
+  const cu = isObj(r.custom) ? r.custom : {};
+  const png = isObj(r.png) ? r.png : {};
+  const q = Number(png.quality);
+  const dbs = FORMATS.filter((f) => Array.isArray(cu.dbs) && cu.dbs.includes(f));
   return {
     format: FORMATS.includes(r.format) ? r.format : DEFAULTS.format,
     name: typeof r.name === "string" && r.name.trim() ? r.name.slice(0, NAME_MAX) : DEFAULTS.name,
@@ -41,6 +47,8 @@ export function sanitizeOptions(o) {
     paperColor: typeof r.paperColor === "string" && HEX.test(r.paperColor) ? r.paperColor.toLowerCase() : DEFAULTS.paperColor,
     margin: { top: mm(m.top, 20), right: mm(m.right, 20), bottom: mm(m.bottom, 20), left: mm(m.left, 20) },
     md: { frontMatter: md.frontMatter === true },
+    png: { scale: [1, 2, 3].includes(Number(png.scale)) ? Number(png.scale) : 2, jpeg: png.jpeg === true, quality: Number.isFinite(q) ? Math.min(100, Math.max(50, Math.round(q))) : 85 },
+    custom: { pages: cu.pages === "pdf" || cu.pages === "png" ? cu.pages : "md", dbs: dbs.length ? dbs : ["csv"] },
     csv: { delimiter: DELIMS.includes(csv.delimiter) ? csv.delimiter : ",", bom: csv.bom !== false, structured: csv.structured === "raw" ? "raw" : "string", ids: csv.ids === true }
   };
 }
@@ -54,6 +62,25 @@ export function fileName(opts, title, now = new Date(), ext = opts.format, view 
   s = [...s].slice(0, 100).join("").replace(/^[.\s]+|[.\s]+$/g, "");
   if (!s || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(s.split(".")[0])) s = `_${s || "Untitled"}`;
   return `${s}.${ext}`;
+}
+/** The file name of one item: its own name (same tokens, cleaned, extension added) or else the export-wide pattern. */
+export function itemFileName(item, opts, title, now, ext, view = "") {
+  const own = typeof item?.name === "string" && item.name.trim();
+  return fileName(own ? { name: item.name } : opts, title, now, ext, view);
+}
+/**
+ * The files an export makes: entries = [{ item, kind: "database"|"page"|"self"|"missing", title, viewName }] ->
+ * [{ index, format, name }] (one per item and format, names made unique). Pure.
+ */
+export function planFiles(entries, opts, now = new Date()) {
+  const mixed = isMixed(entries.filter((e) => e.kind !== "missing").map((e) => e.kind));
+  const out = [];
+  entries.forEach((e, index) => {
+    if (e.kind === "missing") return;
+    for (const format of formatsFor(e.kind, e.item, opts, mixed)) out.push({ index, format, name: itemFileName(e.item, opts, e.title, now, format === "png" && opts.png?.jpeg ? "jpg" : format, e.viewName) });
+  });
+  const names = uniqueFileNames(out.map((f) => f.name));
+  return out.map((f, i) => ({ ...f, name: names[i] }));
 }
 /** Readable text colour for a paper colour (dark ink on light paper, light ink on dark). */
 export function inkFor(hex) {

@@ -4,12 +4,14 @@ import { visibleRows } from "./dbviews.js";
 import { orderColumns } from "./columns.js";
 
 export const ITEMS_MAX = 50;
+const ITEM_FORMATS = ["pdf", "md", "csv", "png"];
+export const ITEM_NAME_MAX = 120;
 /** The stand-in item for the row (or other thing) the window was opened from, exported through the opener's own code. */
 export const SELF = "@self";
 const ID = /^[A-Za-z0-9_.:-]{1,80}$/;
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** Clean a saved item list: [{ pageId, viewId | null }], no duplicates (same page and view), bad entries dropped. */
+/** Clean a saved item list: [{ pageId, viewId | null, name?, format? }], no duplicates (same page and view), bad entries dropped. */
 export function cleanItems(v, { self = false } = {}) {
   const out = [];
   const seen = new Set();
@@ -19,7 +21,8 @@ export function cleanItems(v, { self = false } = {}) {
     const key = `${it.pageId}\n${viewId ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ pageId: it.pageId, viewId });
+    const name = typeof it.name === "string" ? it.name.trim().slice(0, ITEM_NAME_MAX) : "";
+    out.push({ pageId: it.pageId, viewId, ...name ? { name } : {}, ...ITEM_FORMATS.includes(it.format) ? { format: it.format } : {} });
     if (out.length >= ITEMS_MAX) break;
   }
   return out;
@@ -54,4 +57,18 @@ export function selectView(data, view, rows) {
   const first = data.columns[0]?.id;
   const columns = orderColumns(data.columns, data.columnGroups).filter((c) => c.id === first || !hidden.has(c.id));
   return { columns, rows: visibleRows({ columns: data.columns }, { filter: view.filter ?? { op: "and", rules: [] }, sorts: view.sorts ?? [] }, rows) };
+}
+
+/** True when the (live) item kinds include at least one database AND at least one page ("database" | "page" | "self"). */
+export const isMixed = (kinds) => kinds.includes("database") && kinds.some((k) => k === "page" || k === "self");
+/**
+ * The formats one item is written in: its own choice (CSV only for databases), else, with mixed items, the Custom choice
+ * (opts.custom = { pages, dbs[] }), else the export-wide format (CSV falls back to Markdown for a page).
+ */
+export function formatsFor(kind, item, opts, mixed) {
+  const db = kind === "database";
+  const ok = (f) => ITEM_FORMATS.includes(f) && (f !== "csv" || db);
+  if (ok(item?.format)) return [item.format];
+  if (mixed) return db ? [...(opts.custom?.dbs ?? ["csv"])] : [opts.custom?.pages ?? "md"];
+  return [ok(opts.format) ? opts.format : "md"];
 }

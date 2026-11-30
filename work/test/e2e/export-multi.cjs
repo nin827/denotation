@@ -64,7 +64,7 @@ function unzip(buf) {
   await page.locator(".menu-item", { hasText: /^Export…/ }).click();
   await page.waitForSelector(".export-dialog");
   check(await page.locator(".ex-item").count() === 0, "window should start empty from the menu");
-  check(await page.locator(".ex-formats button", { hasText: "PDF" }).isDisabled(), "PDF should be disabled without the open page");
+  check(!(await page.locator(".ex-formats button", { hasText: "PDF" }).isDisabled()), "PDF should be available for any items");
   const add = async (title) => {
     await page.locator(".ex-items-head button", { hasText: "Add" }).click();
     await page.fill("input[aria-label='Search pages and databases']", title);
@@ -122,7 +122,23 @@ function unzip(buf) {
   await p2.locator(".ex-items-head button", { hasText: "Add" }).click();
   await p2.fill("input[aria-label='Search pages and databases']", "Welcome");
   await p2.locator(".ex-pick", { hasText: "Welcome" }).first().click();
-  check(await p2.locator(".ex-formats button", { hasText: "PDF" }).isDisabled(), "PDF should be disabled with several items");
+  await p2.fill("input[aria-label='File name']", "{title}");
+  // a database plus a page: Custom replaces the three format buttons
+  check(await p2.locator(".ex-custom").count() === 1, "Custom section missing for mixed items");
+  check(await p2.locator(".export-dialog .ex-formats button", { hasText: "MD" }).count() === 0, "format buttons should be hidden in Custom mode");
+  check(await p2.locator("input[name='ex-custom-pages']").count() === 3, "Pages as: PDF / MD / PNG radios");
+  check(await p2.locator(".ex-custom input[type=checkbox]").count() === 4, "Databases as: four checkboxes");
+  check(await p2.locator(".ex-group").count() === 2 && await p2.locator(".ex-csv").count() === 1 && await p2.locator(".ex-md").count() === 1, "only CSV and MD groups for csv + md output");
+  check(await p2.locator(".ex-pdf, .ex-png").count() === 0, "no paper or image group without PDF/PNG");
+  await p2.locator("input[aria-label='Databases as CSV']").click();
+  check(await p2.locator("input[aria-label='Databases as CSV']").isChecked(), "at least one database format must stay ticked");
+  await p2.locator("input[aria-label='Databases as MD']").check();
+  const preview = await p2.locator(".ex-file").textContent();
+  check(/Column type demo\.csv/.test(preview) && /Column type demo\.md/.test(preview) && /Welcome.*\.md/.test(preview), `files preview: ${preview}`);
+  await p2.fill("input[aria-label^='File name for Welcome']", "Intro {date}");
+  check(/Intro \d{4}-\d{2}-\d{2}\.md/.test(await p2.locator(".ex-file").textContent()), "per-item name in preview");
+  check((await p2.locator("input[aria-label='File name for Column type demo']").getAttribute("placeholder")) === "Column type demo.md", "placeholder shows the pattern's name");
+  await p2.screenshot({ path: `${SHOTS}/export-custom.png` });
   check(await p2.locator(".ex-output").count() === 1, "output controls missing");
   await p2.locator(".ex-output button", { hasText: "ZIP" }).click();
   await p2.screenshot({ path: `${SHOTS}/export-sets-dialog.png` });
@@ -131,8 +147,74 @@ function unzip(buf) {
   files = unzip(fs.readFileSync(await dl.path()));
   names = Object.keys(files);
   check(names.some((n) => /^Column type demo/.test(n) && n.endsWith(".csv")), `zip files: ${names}`);
-  const demo = Object.values(files)[0] ?? "";
+  check(names.includes("Column type demo.csv") && names.includes("Column type demo.md"), `custom db files: ${names}`);
+  check(names.some((n) => /^Intro \d{4}-\d{2}-\d{2}\.md$/.test(n)), `per-item name: ${names}`);
+  check(names.length === 3, `3 files expected: ${names}`);
+  const demo = files["Column type demo.csv"] ?? "";
   check(/Name/.test(demo) && /Tags/.test(demo) && /Ada Lovelace/.test(demo), "csv content (all columns)");
+  const openMixed = async () => {
+    await p2.keyboard.press("Escape");
+    await p2.locator("button[aria-label='Page options']").click();
+    await p2.locator(".menu-item", { hasText: /^Export/ }).click();
+    await p2.waitForSelector(".export-dialog");
+    await p2.locator(".ex-items-head button", { hasText: "Add" }).click();
+    await p2.fill("input[aria-label='Search pages and databases']", "Welcome");
+    await p2.locator(".ex-pick", { hasText: "Welcome" }).first().click();
+    await p2.locator(".ex-output button", { hasText: "ZIP" }).click();
+  };
+  await openMixed();
+  // per-item format overrides Custom: the database as MD only
+  await p2.selectOption("select[aria-label='Format for Column type demo']", "md");
+  await p2.fill("input[aria-label='File name for Column type demo']", "Demo data");
+  await p2.screenshot({ path: `${SHOTS}/export-peritem.png` });
+  [dl] = await Promise.all([p2.waitForEvent("download"), p2.locator(".modal-actions .primary").click()]);
+  names = Object.keys(unzip(fs.readFileSync(await dl.path())));
+  check(names.includes("Demo data.md") && !names.some((n) => /\.csv$/.test(n)) && names.length === 2, `per-item format: ${names}`);
+  // PDF: a .pdf entry when the writer exists, else a clear error (the window stays open)
+  await openMixed();
+  await p2.selectOption("select[aria-label='Format for Column type demo']", "pdf");
+  check(await p2.locator(".ex-pdf").count() === 1, "PDF options should show when an item makes a PDF");
+  const outcome = await Promise.race([
+    p2.waitForEvent("download", { timeout: 15000 }).then((d) => ({ dl: d })),
+    p2.waitForSelector(".toast.error", { timeout: 15000 }).then(() => ({ err: true })),
+    p2.locator(".modal-actions .primary").click().then(() => new Promise(() => {}))
+  ]).catch(() => ({}));
+  if (outcome.dl) check(Object.keys(unzip(fs.readFileSync(await outcome.dl.path()))).some((n) => /\.pdf$/.test(n)), "zip lacks a .pdf entry");
+  else if (!outcome.err) check(false, `PDF: ${await p2.locator(".modal-error").textContent().catch(() => "?")}`);
+  else check(outcome.err && /PDF/.test(await p2.locator(".toast.error").first().textContent()), "PDF neither produced a file nor showed the error");
+  errs.splice(0, errs.length, ...errs.filter((e) => !/pdf\/export|404|Failed to load/.test(e)));
+  // PNG: image options, Compression disabled until Replace JPG is ticked; renders or shows the clear error
+  await openMixed();
+  await p2.locator("input[name='ex-custom-pages'][value='png']").check();
+  check(await p2.locator(".ex-png").count() === 1 && await p2.locator(".ex-pdf").count() === 1, "PNG shows the Image and Paper groups");
+  check(await p2.locator("select[aria-label='Image size']").inputValue() === "2", "image size default 2x");
+  check(await p2.locator("select[aria-label='Compression']").isDisabled(), "Compression should be disabled until Replace JPG");
+  await p2.locator("input[aria-label='Replace JPG']").check();
+  check(!(await p2.locator("select[aria-label='Compression']").isDisabled()), "Compression should enable with Replace JPG");
+  check(/Welcome.*\.jpg/.test(await p2.locator(".ex-file").textContent()), "JPG names in the preview");
+  await p2.locator("input[aria-label='Replace JPG']").uncheck();
+  await p2.screenshot({ path: `${SHOTS}/export-png.png` });
+  const pngOut = await Promise.race([
+    p2.waitForEvent("download", { timeout: 15000 }).then((d) => ({ dl: d })),
+    p2.waitForSelector(".toast.error", { timeout: 15000 }).then(() => ({ err: true })),
+    p2.locator(".modal-actions .primary").click().then(() => new Promise(() => {}))
+  ]).catch(() => ({}));
+  if (pngOut.dl) check(Object.keys(unzip(fs.readFileSync(await pngOut.dl.path()))).some((n) => /\.png$/.test(n)), "zip lacks a .png entry");
+  else check(pngOut.err, `PNG: ${await p2.locator(".modal-error").textContent().catch(() => "?")}`);
+  errs.splice(0, errs.length, ...errs.filter((e) => !/pdf\/export|404|Failed to load/.test(e)));
+  // only pages: CSV is greyed out (button and per-item choice), not hidden
+  await p2.reload();
+  await p2.waitForSelector(".side-item");
+  await p2.locator(".side-item", { hasText: "Welcome" }).first().click();
+  await p2.waitForSelector(".page-title");
+  await p2.locator("button[aria-label='Page options']").click();
+  await p2.locator(".menu-item", { hasText: /^Export/ }).click();
+  await p2.waitForSelector(".export-dialog");
+  check(await p2.locator(".ex-custom").count() === 0 && await p2.locator(".ex-formats button").count() === 4, "pages only: PDF, MD, CSV, PNG buttons");
+  check(await p2.locator(".ex-formats button", { hasText: "CSV" }).isDisabled(), "pages only: CSV should be disabled");
+  check(/CSV needs a database/.test(await p2.locator(".export-dialog").innerText()), "pages only: CSV hint");
+  check(await p2.locator("select[aria-label^='Format for Welcome'] option[value=csv]").isDisabled(), "per-item CSV should be disabled on a page");
+  check(await p2.locator(".ex-print").count() === 1, "Print button for the open page");
   // single-item downloads still work
   if (errs.length) fails.push(...errs.map((e) => `console: ${e}`));
   console.log(fails.length ? `FAIL export-multi e2e\n  ${fails.join("\n  ")}` : "export-multi e2e OK");
