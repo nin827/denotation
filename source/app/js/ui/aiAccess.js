@@ -228,13 +228,13 @@ export async function openPageAiAccess(env, page, { onChange } = {}) {
     const inherit = page.type === "database" ? "Rows of this database follow these settings."
       : page.type === "repo" ? "Everything in this repository follows these settings unless a page inside overrides them."
       : "Pages inside follow these settings unless they override them.";
-    body.replaceChildren(
+    body.replaceChildren(...[
       h("p", { class: "ai-target" }, pageIcon(page), h("strong", {}, titleOf(page)), h("span", { class: "hint" }, ` (${kind})`)),
       h("div", { class: "ai-table", role: "group", "aria-label": `AI access for ${titleOf(page)}` }, rows),
       h("p", { class: "hint" }, `Ignore follows the nearest parent, then the workspace setting. ${inherit}`),
       folderInfo(storeOf(env)).connected ? null : statusNote(storeOf(env)),
       saved
-    );
+    ].filter(Boolean));
     if (focusAction) refocus(body, focusAction);
   };
   draw();
