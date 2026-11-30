@@ -1,4 +1,4 @@
-import { check } from "./formula.js";
+import { check, outerCall, formulaShown } from "./formula.js";
 import { parseType, specOf, summary as jsonSummary } from "./typespec.js";
 import { relationTitles } from "./relationIndex.js";
 import { cleanIcon } from "./terms.js";
@@ -51,7 +51,7 @@ const NUMERIC_FNS = new Set(["count", "countValues", "countUnique", "empty", "no
 /** How a rollup's value behaves: "number", "date" (earliest / latest), "list" (show) or "any" (min / max: numbers or dates). */
 export function rollupKind(col) {
   const fn = col?.config?.fn;
-  if (col?.config?.expr) return "any"; // a formula can give anything
+  if (col?.config?.expr) return outerCall(col.config.expr) === "FORMATNUMBER" ? "number" : "any"; // a formula can give anything, except FORMATNUMBER(...) on top: a number
   if (NUMERIC_FNS.has(fn)) return "number";
   if (fn === "earliest" || fn === "latest") return "date";
   if (fn === "show") return "list";
@@ -67,6 +67,8 @@ export function rollupText(col, v) {
   if (col?.config?.fn === "percentChecked" && !col.config.expr && typeof v === "number") return `${v}%`;
   return String(v);
 }
+/** A rollup value as a cell shows it: like rollupText, but a number under a constant FORMATNUMBER formula is formatted. */
+export const rollupShown = (col, v) => (col?.config?.expr && typeof v === "number" ? formulaShown(col.config.expr, v) : rollupText(col, v));
 const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isLooseScalar = (v) => v === null || typeof v === "string" || typeof v === "boolean" || typeof v === "number" && Number.isFinite(v);
 export function defaultScalar(type) {
@@ -427,7 +429,7 @@ export function validateColumn(col, ctx = null) {
     if (!r.ok) return `Type: ${r.error}`;
   }
   if (col.type === "formula") {
-    const r = check(cfg.expr ?? "");
+    const r = check(cfg.expr ?? "", { allowRow: true });
     if (!r.ok) return `Formula: ${r.error}`;
   }
   if (col.type === "dictionary") {

@@ -11,7 +11,7 @@ import { diffOptions, optionEdit, isOptionEdit, remapOptionValue, takeColumnEdit
 import { choiceSlots, remapStructuredChoices } from "./structured.js";
 import { cleanRules } from "./autoCallouts.js";
 import { summarize, isComposite } from "./schema.js";
-import { formatResult } from "./formula.js";
+import { formulaShown } from "./formula.js";
 import { toText } from "./dbviews.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
 import { termsOf, definitionText, termLabel, termDisplayOf } from "./terms.js";
@@ -47,7 +47,7 @@ export const hasWrittenBlocks = (blocks) => Array.isArray(blocks) && blocks.some
 /** Text of a cell value for page properties and rules (composite values summarised, formulas formatted). */
 export const valueText = (col, v) => {
   if (v == null) return "";
-  if (col.type === "formula") return formatResult(v);
+  if (col.type === "formula") return formulaShown(col.config?.expr, v);
   if (isComposite(col)) return summarize(col, v);
   return toText(col, v);
 };

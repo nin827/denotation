@@ -2,7 +2,7 @@
 // No DOM access. The UI lives in ui/recordPreview.js.
 import { toText } from "./dbviews.js";
 import { summarize } from "./schema.js";
-import { formatResult } from "./formula.js";
+import { formulaShown } from "./formula.js";
 import { newId } from "./ids.js";
 import { scanTokens } from "./blocks/inline.js";
 
@@ -213,7 +213,7 @@ const mdCell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, " 
 /** Text of a value as the preview shows it (formula results use their cached value). */
 export function displayText(col, value) {
   if (!col) return "";
-  if (col.type === "formula") return formatResult(value);
+  if (col.type === "formula") return formulaShown(col.config?.expr, value);
   if (col.type === "checkbox") return value ? "Yes" : "No";
   if (col.type === "array" || col.type === "dictionary" || col.type === "json") return summarize(col, value);
   return toText(col, value);

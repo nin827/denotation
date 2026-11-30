@@ -305,7 +305,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           exprStatus.classList.toggle("bad", !r.ok);
           exprStatus.textContent = r.ok ? "Formula OK." : r.error;
         };
-        parts.push(h("label", {}, "Formula (optional)", exprInput), h("p", { class: "hint" }, "Use #self for the rollup value (the list of values when no function is set)"), exprStatus);
+        parts.push(h("label", {}, "Formula (optional)", exprInput), h("p", { class: "hint" }, "Use #self for the rollup value (the list of values when no function is set); use [Column] for this row's columns. FORMATNUMBER(...) as the outermost call shows the number formatted."), exprStatus);
         refreshRollupExpr();
         const suits = tcol && ROLLUP_SUITS[tcol.type];
         if (suits) parts.push(h("p", { class: "hint" }, `Suits ${(COLUMN_TYPE_LABELS[tcol.type] ?? tcol.type).toLowerCase()} columns: ${suits}.`));
@@ -424,7 +424,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           "details",
           { class: "formula-help" },
           h("summary", {}, "Functions"),
-          h("p", { class: "hint" }, 'Use [Column name] for this row, ALL([Column]) for every row, & to join text, dates as "YYYY-MM-DD". Errors look like #DIV/0!.'),
+          h("p", { class: "hint" }, 'Use [Column name] for this row, ALL([Column]) for every row, & to join text, dates as "YYYY-MM-DD". #self.Column is the same as [Column] (#self.[Column name] with spaces), #self.id the row id, #self.title and bare #self the row title. FORMATNUMBER(x, 2, "$") as the outermost call shows the number formatted (the value stays a number). Errors look like #DIV/0!.'),
           Object.entries(FUNCTION_GROUPS).map(([g, names]) => h("p", {}, h("strong", {}, `${g}: `), names.split(" ").filter((n) => n in FUNCTIONS || ["IF", "IFS", "AND", "OR", "IFERROR", "IFNA", "SWITCH", "ALL", "LOOKUP", "ROW", "ROWS"].includes(n)).join(", ")))
         )
       );

@@ -3,7 +3,7 @@
 // to the browser between steps. Pure of the DOM: the scheduler is injectable so tests run it synchronously.
 import { applyFormulas } from "./formula.js";
 import { constantResolver, findRepo } from "./constants.js";
-import { applyRollups, loadRelated, hasRelations } from "./relations.js";
+import { applyRollups, loadRelated, hasRelations, rowTitle } from "./relations.js";
 
 const CHUNK = 200;
 /** Run `fn` when the browser is idle (or soon after, where requestIdleCallback is missing). */
@@ -25,7 +25,7 @@ async function recompute(ws, pages, db, { schedule, isStale, cache, constants })
   cache.set(db.id, { db, rows, byId: new Map(rows.map((r) => [r.id, r])) });
   const related = hasRelations(db.columns) ? await loadRelated(ws, db.columns, { cache, pages }) : new Map();
   const changed = new Set(applyRollups(db.columns, rows, related));
-  for (const r of applyFormulas(db.columns, rows, constants ? { constants } : {})) changed.add(r);
+  for (const r of applyFormulas(db.columns, rows, { ...(constants ? { constants } : {}), title: (r) => rowTitle(db, r) })) changed.add(r);
   const list = [...changed];
   let saved = 0;
   for (let i = 0; i < list.length; i += CHUNK) {

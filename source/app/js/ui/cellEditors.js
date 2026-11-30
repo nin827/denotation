@@ -2,8 +2,8 @@ import { choiceLabels } from "../choice.js";
 import { styleOf, hueAttr } from "../optionStyle.js";
 import { openStructuredEditor, structuredCellText, structuredNodes } from "./structuredEditor.js";
 import { validateStructured } from "../structured.js";
-import { isErrorValue, formatResult } from "../formula.js";
-import { defaultValue, validate, summarize, isComposite, isComputed, rollupText, rollupErrorTitle, rollupTitle } from "../schema.js";
+import { isErrorValue, formulaShown } from "../formula.js";
+import { defaultValue, validate, summarize, isComposite, isComputed, rollupShown, rollupErrorTitle, rollupTitle } from "../schema.js";
 import { relationTitles, relationItems, titleEntry } from "../relationIndex.js";
 import { toText } from "../dbviews.js";
 import { specOf, validate as validateJson, issueText, summary } from "../typespec.js";
@@ -18,7 +18,7 @@ import { openModal } from "./modal.js";
 import { isPicker, chipNodes } from "./relationEditors.js";
 
 export function formulaCell(col, value, rowId) {
-  return h("span", { class: `formula-val${isErrorValue(value) ? " f-err" : ""}${typeof value === "number" ? " num" : ""}`, "data-frow": rowId, "data-fcol": col.id, title: `= ${col.config?.expr || ""}` }, formatResult(value));
+  return h("span", { class: `formula-val${isErrorValue(value) ? " f-err" : ""}${typeof value === "number" ? " num" : ""}`, "data-frow": rowId, "data-fcol": col.id, title: `= ${col.config?.expr || ""}` }, formulaShown(col.config?.expr, value));
 }
 /** A rollup cell: read-only like a formula; dbView's settle() refreshes its text through data-frow / data-fcol. */
 export function rollupCell(col, value, rowId) {
@@ -28,18 +28,18 @@ export function rollupCell(col, value, rowId) {
     "data-frow": rowId,
     "data-fcol": col.id,
     title: err ? rollupErrorTitle(col, value) : rollupTitle(col)
-  }, rollupText(col, value));
+  }, rollupShown(col, value));
 }
 /** The read-only cell of a computed column (formula or rollup). */
 export const computedCell = (col, value, rowId) => col.type === "rollup" ? rollupCell(col, value, rowId) : formulaCell(col, value, rowId);
 /** Plain text of a cell as the table shows it (for marquee, obfuscate and card properties). */
 export function cellText(col, v) {
   if (v == null) return "";
-  if (col.type === "formula") return formatResult(v);
+  if (col.type === "formula") return formulaShown(col.config?.expr, v);
   if (col.type === "checkbox") return v ? "Yes" : "";
   if (col.type === "multiSelect") return Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
   if (col.type === "relation") return relationTitles(col, v).join(", ");
-  if (col.type === "rollup") return rollupText(col, v);
+  if (col.type === "rollup") return rollupShown(col, v);
   if (isComposite(col) || col.type === "structured") return summarize(col, v);
   if (col.type === "number" && typeof v === "number" && hasNumberLook(col)) return numberText(col, v);
   return toText(col, v);

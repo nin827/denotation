@@ -49,11 +49,27 @@ function tokenize(src) {
       continue;
     }
     if (ch === "#") {
-      // #self: the rollup's intermediate value (only valid in a rollup formula; check() enforces that)
-      const m = /^#self(?![A-Za-z0-9_.])/i.exec(s.slice(i));
+      // #self: the rollup's intermediate value in a rollup formula; in a formula column the row: #self (its title),
+      // #self.Col / #self.[Col name] (a column of this row, or id / title). check() enforces where each is valid.
+      const m = /^#self(?![A-Za-z0-9_])/i.exec(s.slice(i));
       if (!m) throw err("#ERROR!", 'unexpected "#" (only #self is valid)');
-      out.push({ t: "self" });
       i += m[0].length;
+      if (s[i] !== ".") {
+        out.push({ t: "self" });
+        continue;
+      }
+      i++;
+      if (s[i] === "[") {
+        const j = s.indexOf("]", i);
+        if (j < 0) throw err("#ERROR!", "missing ]");
+        out.push({ t: "selfcol", v: s.slice(i + 1, j).trim() });
+        i = j + 1;
+        continue;
+      }
+      const nm = /^[A-Za-z_][A-Za-z0-9_]*/.exec(s.slice(i));
+      if (!nm) throw err("#ERROR!", "#self. needs a column name, e.g. #self.Price or #self.[Unit price]");
+      out.push({ t: "selfcol", v: nm[0] });
+      i += nm[0].length;
       continue;
     }
     const num = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i));
@@ -106,8 +122,8 @@ function parse(src) {
     if (t.t === "num") return { k: "num", v: t.v };
     if (t.t === "str") return { k: "str", v: t.v };
     if (t.t === "self") return { k: "self" };
-    if (t.t === "ref") {
-      let node = { k: "ref", name: t.v };
+    if (t.t === "ref" || t.t === "selfcol") {
+      let node = t.t === "ref" ? { k: "ref", name: t.v } : { k: "selfcol", name: t.v };
       while (isOp(".") && toks[p + 1]?.t === "id") {
         p++;
         node = { k: "key", a: node, key: toks[p++].v };
@@ -177,12 +193,17 @@ function parse(src) {
   if (p < toks.length) throw err("#ERROR!", `unexpected "${toks[p].v}"`);
   return ast;
 }
-const usesSelf = (n) => !!n && typeof n === "object" && (n.k === "self" || usesSelf(n.a) || usesSelf(n.b) || (n.args ?? []).some(usesSelf));
-/** Parse a formula. `#self` is only allowed with { allowSelf: true } (a rollup's formula). Returns { ok, ast } or { ok: false, error }. */
-export function check(src, { allowSelf = false } = {}) {
+const uses = (n, k) => !!n && typeof n === "object" && (n.k === k || uses(n.a, k) || uses(n.b, k) || (n.args ?? []).some((x) => uses(x, k)));
+/**
+ * Parse a formula. `#self` means the rollup value with { allowSelf: true } (a rollup's formula, where #self.Col is an
+ * error) and this row with { allowRow: true } (a formula column: #self = the row title, #self.Col = a column of the row,
+ * #self.id / #self.title). With neither, both are errors. Returns { ok, ast } or { ok: false, error }.
+ */
+export function check(src, { allowSelf = false, allowRow = false } = {}) {
   try {
     const ast = parse(src);
-    if (!allowSelf && usesSelf(ast)) throw err("#ERROR!", "#self is only valid in a rollup formula");
+    if (allowSelf && uses(ast, "selfcol")) throw err("#ERROR!", "#self.Column is not valid in a rollup formula: use [Column] for this row's columns (#self is the rollup value)");
+    if (!allowSelf && !allowRow && (uses(ast, "self") || uses(ast, "selfcol"))) throw err("#ERROR!", "#self is only valid in a rollup or formula column");
     return { ok: true, ast };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -311,6 +332,22 @@ function formatText(v, fmt) {
   return t + (pct ? "%" : "");
 }
 const lazy = new Set(["IF", "IFS", "IFERROR", "IFNA", "SWITCH", "AND", "OR"]);
+/** Validate FORMATNUMBER's format arguments (blank = default) and return the numberFormat `format` object; throws a formula error. */
+function numberFormatArgs(d, prefix, suffix, thousands) {
+  const text = (v, what) => {
+    const t = isBlank(v) ? "" : typeof v === "string" ? v : (() => { throw err("#VALUE!", `${what} must be text`); })();
+    if ([...t].length > 8) throw err("#VALUE!", `${what} is at most 8 characters`);
+    return t;
+  };
+  let decimals = "auto";
+  if (!(isBlank(d) || (typeof d === "string" && d.trim().toLowerCase() === "auto"))) {
+    if (typeof d !== "number" || !Number.isInteger(d) || d < 0 || d > 10) throw err("#NUM!", "decimals must be a whole number from 0 to 10, or auto");
+    decimals = d;
+  }
+  const sep = text(thousands, "thousands");
+  if (sep !== "" && ![",", ".", " ", "'"].includes(sep)) throw err("#VALUE!", 'thousands must be "", ",", ".", " " or "\'"');
+  return { decimals, prefix: text(prefix, "prefix"), suffix: text(suffix, "suffix"), thousands: sep === "" ? "none" : sep };
+}
 export const FUNCTIONS = {
   // math
   SUM: (...a) => numsStrict(a).reduce((x, y) => x + y, 0),
@@ -458,22 +495,12 @@ export const FUNCTIONS = {
   EXACT: (a, b) => toStr(a) === toStr(b),
   VALUE: (s) => toNum(s),
   TEXT: (v, f) => formatText(v, f),
-  // FORMATNUMBER(number, [decimals], [prefix], [suffix], [thousands]): a number as a Number column shows it (text)
+  // FORMATNUMBER(number, [decimals], [prefix], [suffix], [thousands]): the number itself (arguments are validated);
+  // the display format applies only when it is the outermost call of a formula / rollup formula (displayFormatOf)
   FORMATNUMBER: (x, d, prefix, suffix, thousands) => {
     if (typeof x !== "number" || !Number.isFinite(x)) throw err("#VALUE!", "FORMATNUMBER needs a number");
-    const text = (v, what) => {
-      const t = isBlank(v) ? "" : typeof v === "string" ? v : (() => { throw err("#VALUE!", `${what} must be text`); })();
-      if ([...t].length > 8) throw err("#VALUE!", `${what} is at most 8 characters`);
-      return t;
-    };
-    let decimals = "auto";
-    if (!(isBlank(d) || (typeof d === "string" && d.trim().toLowerCase() === "auto"))) {
-      if (typeof d !== "number" || !Number.isInteger(d) || d < 0 || d > 10) throw err("#NUM!", "decimals must be a whole number from 0 to 10, or auto");
-      decimals = d;
-    }
-    const sep = text(thousands, "thousands");
-    if (sep !== "" && ![",", ".", " ", "'"].includes(sep)) throw err("#VALUE!", 'thousands must be "", ",", ".", " " or "\'"');
-    return formatNumber(x, { decimals, prefix: text(prefix, "prefix"), suffix: text(suffix, "suffix"), thousands: sep === "" ? "none" : sep });
+    numberFormatArgs(d, prefix, suffix, thousands);
+    return x;
   },
   // dates
   TODAY: () => {
@@ -553,8 +580,13 @@ function evalNode(n, ctx) {
     case "blank":
       return null;
     case "self":
-      if (!ctx.hasSelf) throw err("#ERROR!", "#self is only valid in a rollup formula");
-      return ctx.self;
+      if (ctx.hasSelf) return ctx.self;
+      if (!ctx.selfRow) throw err("#ERROR!", "#self is only valid in a rollup or formula column");
+      return ctx.selfRow(null);
+    case "selfcol":
+      if (ctx.hasSelf) throw err("#ERROR!", "#self.Column is not valid in a rollup formula: use [Column]");
+      if (!ctx.selfRow) throw err("#ERROR!", "#self is only valid in a rollup or formula column");
+      return ctx.selfRow(n.name);
     case "ref":
       return ctx.get(n.name);
     case "name": {
@@ -744,8 +776,14 @@ const constantsFor = (rows) => {
     return void 0;
   }
 };
+// Row title when the caller gives none: the first text column (callers with the database pass relations.rowTitle).
+const defaultTitle = (columns, row) => {
+  const c = columns.find((x) => x.type === "text");
+  const t = c ? String(row.values?.[c.id] ?? "").trim() : "";
+  return t || "Untitled";
+};
 // A relation cell reads as the related rows' titles (a list, like an array column); other cells as stored.
-function contextFor(columns, rows, index, cache = new Map(), memo = null, constant = constantsFor(rows), titles = relationTitles, selfBox = null) {
+function contextFor(columns, rows, index, cache = new Map(), memo = null, constant = constantsFor(rows), titles = relationTitles, selfBox = null, titleOf = null) {
   const row = rows[index];
   const col = (name) => {
     const c = findColumn(columns, name);
@@ -776,6 +814,16 @@ function contextFor(columns, rows, index, cache = new Map(), memo = null, consta
       if (v === null) throw err("#REF!", target);
       return v;
     },
+    // #self in a formula column: name null = the row title, else a column of this row (a real column wins over id / title)
+    selfRow: (name) => {
+      if (name === null) return titleOf ? titleOf(row) : defaultTitle(columns, row);
+      const c = findColumn(columns, name);
+      if (c) return val(row, c);
+      const k = norm(name);
+      if (k === "id") return row.id ?? null;
+      if (k === "title") return titleOf ? titleOf(row) : defaultTitle(columns, row);
+      throw err("#NAME?", `#self.${name}`);
+    },
     row: index + 1,
     rows: rows.length,
     memo,
@@ -786,7 +834,7 @@ function contextFor(columns, rows, index, cache = new Map(), memo = null, consta
 export function applyFormulas(columns, rows, opts = {}) {
   const fcols = columns.filter((c) => c.type === "formula");
   if (!fcols.length || !rows.length) return [];
-  const parsed = new Map(fcols.map((c) => [c.id, check(c.config?.expr ?? "")]));
+  const parsed = new Map(fcols.map((c) => [c.id, check(c.config?.expr ?? "", { allowRow: true })]));
   const changed = new Set();
   const memo = new Map();
   const cache = new Map();
@@ -797,7 +845,7 @@ export function applyFormulas(columns, rows, opts = {}) {
     for (const c of fcols) {
       const p = parsed.get(c.id);
       rows.forEach((row, i) => {
-        const v = p.ok ? evaluate(p.ast, contextFor(columns, rows, i, cache, memo, constant, titles)) : "#ERROR!";
+        const v = p.ok ? evaluate(p.ast, contextFor(columns, rows, i, cache, memo, constant, titles, null, opts.title)) : "#ERROR!";
         const old = row.values[c.id];
         if (old !== v && !(old === void 0 && v === null)) {
           row.values[c.id] = v;
@@ -820,12 +868,52 @@ export function evalRollupExpr(p, columns, rows, index, self, shared = {}, opts 
   if (!p.ok) return "#ERROR!";
   return evaluate(p.ast, contextFor(columns, rows, index, shared.cache ?? new Map(), shared.memo ?? null, opts.constants ?? constantsFor(rows), opts.relationTitles ?? relationTitles, { v: self }));
 }
-export function previewFormula(expr, columns, rows, index = 0, { self } = {}) {
-  const p = check(expr, { allowSelf: self !== void 0 });
+export function previewFormula(expr, columns, rows, index = 0, { self, title } = {}) {
+  const p = check(expr, self !== void 0 ? { allowSelf: true } : { allowRow: true });
   if (!p.ok) return { ok: false, error: p.error };
   if (!rows.length) return { ok: true, value: null, note: "No rows to preview with yet." };
-  const v = evaluate(p.ast, contextFor(columns, rows, index, new Map(), null, constantsFor(rows), relationTitles, self !== void 0 ? { v: self } : null));
+  const v = evaluate(p.ast, contextFor(columns, rows, index, new Map(), null, constantsFor(rows), relationTitles, self !== void 0 ? { v: self } : null, title));
   return { ok: true, value: v };
+}
+// ---------- display format of FORMATNUMBER ----------
+const constArg = (a) => !a || a.k === "blank" ? null : a.k === "num" || a.k === "str" || a.k === "bool" ? a.v : a.k === "neg" && a.a.k === "num" ? -a.a.v : void 0;
+const displayCache = new Map();
+/**
+ * The name of the outermost call of a formula ("FORMATNUMBER", "SUM", ...), or null (not a call, or does not parse).
+ */
+export function outerCall(expr) {
+  try {
+    const ast = parse(expr ?? "");
+    return ast.k === "call" ? ast.name : null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * The numberFormat `format` ({ decimals, prefix, suffix, thousands }) a formula cell is shown with: only when FORMATNUMBER is
+ * the outermost call and every argument after the number is a constant (literal or blank); else null (plain number).
+ */
+export function displayFormatOf(expr) {
+  const src = String(expr ?? "");
+  if (displayCache.has(src)) return displayCache.get(src);
+  let out = null;
+  try {
+    const ast = parse(src);
+    if (ast.k === "call" && ast.name === "FORMATNUMBER" && ast.args.length >= 1 && ast.args.length <= 5) {
+      const a = ast.args.slice(1).map(constArg);
+      if (!a.includes(void 0)) out = numberFormatArgs(a[0], a[1], a[2], a[3]);
+    }
+  } catch {
+    out = null;
+  }
+  if (displayCache.size > 500) displayCache.clear();
+  displayCache.set(src, out);
+  return out;
+}
+/** A formula / rollup-formula result as a cell shows it: a number under a constant FORMATNUMBER is formatted, else formatResult. */
+export function formulaShown(expr, v) {
+  const f = typeof v === "number" ? displayFormatOf(expr) : null;
+  return f ? formatNumber(v, f) : formatResult(v);
 }
 export const formatResult = (v) => v === null || v === void 0 ? "" : typeof v === "boolean" ? v ? "TRUE" : "FALSE" : String(v);
 export function renameColumnRefs(expr, oldName, newName) {
@@ -841,6 +929,16 @@ export function renameColumnRefs(expr, oldName, newName) {
       out += src.slice(i, j + 1);
       i = j + 1;
       continue;
+    }
+    if (ch === "#") {
+      // #self.Old and #self.[Old] name a column of this row too
+      const m = /^#self\.(?:\[([^\]]*)\]|([A-Za-z_][A-Za-z0-9_]*))/i.exec(src.slice(i));
+      if (m) {
+        const hit = norm(m[1] ?? m[2]) === want;
+        out += !hit ? m[0] : m[1] !== void 0 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName) ? `#self.[${newName}]` : `#self.${newName}`;
+        i += m[0].length;
+        continue;
+      }
     }
     if (ch === "[") {
       const j = src.indexOf("]", i);

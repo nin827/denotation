@@ -1,6 +1,6 @@
-import { applyFormulas, formatResult, isErrorValue, renameColumnRefs } from "../formula.js";
-import { validate, describe, typeLabel, rollupText, rollupErrorTitle, rollupTitle } from "../schema.js";
-import { applyRollups, loadRelated, hasRelations } from "../relations.js";
+import { applyFormulas, formulaShown, isErrorValue, renameColumnRefs } from "../formula.js";
+import { validate, describe, typeLabel, rollupShown, rollupErrorTitle, rollupTitle } from "../schema.js";
+import { applyRollups, loadRelated, hasRelations, rowTitle } from "../relations.js";
 import { refreshRelated } from "../formulaRefresh.js";
 import {
   ensureViews,
@@ -155,7 +155,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     // rollups first (formulas can read them); a self relation reads the live rows
     if (related.has(data.id)) related.set(data.id, { db: data, rows, byId: new Map(rows.map((r) => [r.id, r])) });
     const changedRows = new Set(applyRollups(db.columns, rows, related));
-    for (const r of applyFormulas(db.columns, rows)) changedRows.add(r);
+    for (const r of applyFormulas(db.columns, rows, { title: (r) => rowTitle(db, r) })) changedRows.add(r);
     const ch = [...changedRows];
     if (ch.length > 1 && ws.saveRows) saveRowsQueued(ch).catch(() => {});
     else for (const r of ch) saveRow(r).catch(() => {});
@@ -169,7 +169,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       const row = byId.get(el.dataset.frow);
       const v = row?.values?.[el.dataset.fcol];
       const col = colById.get(el.dataset.fcol);
-      el.textContent = col?.type === "rollup" ? rollupText(col, v) : formatResult(v);
+      el.textContent = col?.type === "rollup" ? rollupShown(col, v) : formulaShown(col?.config?.expr, v);
       // keep the rollup's error explanation in step with its value (cellEditors.rollupCell sets the first one)
       if (col?.type === "rollup") el.title = isErrorValue(v) ? rollupErrorTitle(col, v) : rollupTitle(col);
       el.classList.toggle("f-err", isErrorValue(v));
