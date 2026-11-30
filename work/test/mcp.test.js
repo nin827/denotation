@@ -90,7 +90,7 @@ test("initialize, ping, tools/list and protocol errors", async (t) => {
   s.send({ jsonrpc: "2.0", method: "notifications/initialized" });
   assert.deepEqual((await s.request("ping")).result, {});
   const names = (await s.request("tools/list")).result.tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ["add_row", "create_page", "delete_page", "delete_row", "list_pages", "read_page", "search", "update_page", "update_row"]);
+  assert.deepEqual(names, ["add_row", "create_page", "delete_page", "delete_row", "evaluate_formula", "export", "get_links", "get_reference", "list_pages", "read_page", "search", "update_page", "update_row"]);
   for (const tool of (await s.request("tools/list")).result.tools) assert.equal(tool.inputSchema.type, "object");
   assert.equal((await s.request("nope/method")).error.code, -32601);
   assert.equal((await s.request("tools/call", { name: "rm_rf" })).error.code, -32602);
@@ -277,7 +277,7 @@ test("--read-only hides and refuses write tools", async (t) => {
   const s = startServer(dir, ["--read-only"]);
   t.after(() => s.stop());
   const names = (await s.request("tools/list")).result.tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ["list_pages", "read_page", "search"]);
+  assert.deepEqual(names, ["evaluate_formula", "export", "get_links", "get_reference", "list_pages", "read_page", "search"]);
   const r = await s.request("tools/call", { name: "update_page", arguments: { id: "doc-shared", title: "x" } });
   assert.ok(r.error);
   assert.equal((await s.call("read_page", { id: "doc-diary" })).data.title, "Diary");

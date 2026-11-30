@@ -4,7 +4,7 @@
 import crypto from "node:crypto";
 import { makeResolver } from "../app/js/permissions.js";
 import { isTrashed, isArchived, descendantIds } from "../app/js/workspace.js";
-import { blocksToMarkdown, markdownToBlocks } from "../app/js/blocks/markdown.js";
+import { markdownToBlocks } from "../app/js/blocks/markdown.js";
 import { newBlock, plainText, walk } from "../app/js/blocks/model.js";
 import { validate, defaultValue, isComputed, rollupText } from "../app/js/schema.js";
 import { applyRollups, rowTitle as relRowTitle } from "../app/js/relations.js";
@@ -12,49 +12,22 @@ import { splitOptions } from "../app/js/dbviews.js";
 import { applyFormulas } from "../app/js/formula.js";
 import { toText } from "../app/js/dbviews.js";
 import { propsSearchText } from "../app/js/pageProps.js";
-import { ID_RE } from "./folder-store.mjs";
+import { ToolError, fail, isObj, json, str, id, int, bool, oneOf, idList } from "./util.mjs";
+import { NO_ACCESS, toMarkdown, repoFor, referenceOf, linksOf, evalOnDatabase, formulaEnv } from "./render.mjs";
+import { collect, buildFiles, inlinePage, writeFiles, INLINE_DEFAULT, INLINE_MAX } from "./export.mjs";
+import { findRepo, constantResolver } from "../app/js/constants.js";
+import { setConstantsProvider, evalExpression, formatResult, formulaShown } from "../app/js/formula.js";
+import { rollupShown } from "../app/js/schema.js";
+import { formatNumber } from "../app/js/numberFormat.js";
+import { cleanProps, propText } from "../app/js/pageProps.js";
 import { withColumnNames, colLabel, isColumnName, toColumnName, uniqueName, LABEL_MAX } from "../app/js/columnNames.js";
 
-export class ToolError extends Error {}
-const fail = (msg) => {
-  throw new ToolError(msg);
-};
+export { ToolError };
 
-const TITLE_MAX = 500;
 const MD_MAX = 200 * 1024;
 const NEW_COL_TYPES = ["text", "number", "checkbox", "date", "select", "multiSelect"];
 const newId = () => crypto.randomUUID();
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-
-// ---------- argument checks ----------
-const str = (args, key, { required = false, max = TITLE_MAX } = {}) => {
-  const v = args?.[key];
-  if (v == null) {
-    if (required) fail(`Missing "${key}".`);
-    return undefined;
-  }
-  if (typeof v !== "string") fail(`"${key}" must be a string.`);
-  if (v.length > max) fail(`"${key}" is too long (max ${max} characters).`);
-  return v;
-};
-const id = (args, key, opts = {}) => {
-  const v = str(args, key, { ...opts, max: 100 });
-  if (v !== undefined && !ID_RE.test(v)) fail(`"${key}" is not a valid Denotation id.`);
-  return v;
-};
-const int = (args, key, def, lo, hi) => {
-  const v = args?.[key];
-  if (v == null) return def;
-  if (!Number.isInteger(v) || v < lo || v > hi) fail(`"${key}" must be a whole number from ${lo} to ${hi}.`);
-  return v;
-};
 const md = (args, key) => str(args, key, { max: MD_MAX });
-const bool = (args, key) => {
-  const v = args?.[key];
-  if (v == null) return false;
-  if (typeof v !== "boolean") fail(`"${key}" must be true or false.`);
-  return v;
-};
 
 // ---------- snapshot ----------
 async function snapshot(store) {
@@ -112,7 +85,6 @@ async function snapshot(store) {
   // Does a relation cell of `row` reach a live row the assistant cannot read? Rollups over it, and the row's formulas
   // (which can read [Relation] as titles), were computed from that row, so they are withheld.
   const hidesRow = (col, row) => relatedRows(col, row?.values?.[col.id], false).some((r) => !allowed(r.id, "read"));
-  const NO_ACCESS = "(no access)";
   /** A cell as the tools show it: relation -> [{ id, title }] of readable rows; computed values built from unreadable rows are withheld. */
   const cellOut = (db, col, row) => {
     const v = row?.values?.[col.id];
@@ -133,19 +105,33 @@ async function snapshot(store) {
     if (col.type === "rollup") return rollupText(col, out);
     return toText(col, out);
   };
-  return { pages, rows, pageMap, rawPage, rowMap, perms, can, allowed, readable, isLive, livePage, label, need, titleOf, rowTitle, rowsOf, archived, targetDb, relatedRows, relTitles, related, cellOut, cellText };
+  const readablePages = pages.filter((p) => livePage(p) && allowed(p.id, "read"));
+  /** A copy of a row without what it shows from unreadable rows: relation ids of unreadable rows dropped, withheld computed cells blank. */
+  const safeRow = (db, r) => {
+    const values = { ...(r.values ?? {}) };
+    for (const c of db?.columns ?? []) {
+      if (c.type === "relation" && Array.isArray(values[c.id])) values[c.id] = values[c.id].filter((x) => !rowMap.has(x) || allowed(x, "read"));
+      else if (isComputed(c) && cellOut(db, c, r) === NO_ACCESS) values[c.id] = null;
+    }
+    return { ...r, values };
+  };
+  const safeCache = new Map();
+  /** Readable rows of a database (redacted copies; cached per snapshot, do not mutate). */
+  const safeRows = (dbId) => {
+    if (!safeCache.has(dbId)) {
+      const db = pageMap.get(dbId);
+      safeCache.set(dbId, rowsOf(dbId).filter((r) => allowed(r.id, "read")).map((r) => safeRow(db, r)));
+    }
+    return safeCache.get(dbId);
+  };
+  // Database formulas resolve constants through the database's repository, as the app does (installFormulaConstants).
+  setConstantsProvider((dbId) => {
+    const repo = findRepo(pages, dbId);
+    return repo ? constantResolver(repo) : null;
+  });
+  return { pages, rows, pageMap, rawPage, rowMap, perms, can, allowed, readable, isLive, livePage, label, need, titleOf, rowTitle, rowsOf, archived, targetDb, relatedRows, relTitles, related, cellOut, cellText, readablePages, safeRow, safeRows };
 }
 
-const mdCtx = (s) => ({
-  pageTitle: (ref) => (s.readable(ref) ? s.titleOf(ref) : "(no access)"),
-  syncBlocks: (ref) => {
-    const p = s.pageMap.get(ref);
-    return p && !p.trashedAt && s.allowed(ref, "read") ? (p.blocks ?? []).filter((b) => b.type !== "synced") : [];
-  },
-  // Embedded images are large data URLs: show a short reference that update_page/update_row map back.
-  imageSrc: (b) => (String(b.src ?? "").startsWith("data:") ? `embedded:${b.id}` : b.src || "")
-});
-const toMd = (s, blocks) => blocksToMarkdown(blocks ?? [], mdCtx(s)).trim();
 /** Markdown -> blocks; `![..](embedded:<blockId>)` lines get the image of that block in `old` back. */
 const blocksFrom = (text, old = []) => {
   const images = new Map();
@@ -156,19 +142,55 @@ const blocksFrom = (text, old = []) => {
   const blocks = src.trim() ? markdownToBlocks(src) : [];
   return blocks.length ? blocks : [newBlock("p")];
 };
-const json = (v) => JSON.stringify(v, null, 2);
 
 function columnKeyMap(columns) {
   const counts = new Map();
   for (const c of columns) counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
   return new Map(columns.map((c) => [c.id, counts.get(c.name) > 1 ? `${c.name} (${c.id})` : c.name]));
 }
-const describeColumn = (c) => ({
-  id: c.id, name: c.name, label: colLabel(c), type: c.type,
-  ...(c.type === "select" || c.type === "multiSelect" ? { options: c.config?.options ?? [] } : {}),
-  ...(c.type === "relation" ? { target: c.config?.target ?? null, limit: c.config?.limit === 1 ? 1 : null } : {}),
-  ...(c.type === "rollup" ? { relation: c.config?.relation ?? null, target: c.config?.target ?? null, fn: c.config?.fn ?? null, ...(c.config?.expr ? { expr: c.config.expr } : {}) } : {})
-});
+const describeColumn = (c, details = false) => {
+  const cfg = isObj(c.config) ? c.config : {};
+  return {
+    id: c.id, name: c.name, label: colLabel(c), type: c.type,
+    ...(typeof c.description === "string" && c.description.trim() ? { description: c.description.trim() } : {}),
+    ...(c.type === "select" || c.type === "multiSelect" ? { options: cfg.options ?? [] } : {}),
+    ...(c.type === "relation" ? { target: cfg.target ?? null, limit: cfg.limit === 1 ? 1 : null } : {}),
+    ...(c.type === "rollup" ? { relation: cfg.relation ?? null, target: cfg.target ?? null, fn: cfg.fn ?? null, ...(cfg.expr ? { expr: cfg.expr } : {}) } : {}),
+    ...(c.type === "formula" ? { expr: cfg.expr ?? "" } : {}),
+    ...(c.type === "number" && (cfg.format || cfg.min != null || cfg.max != null) ? { number: { ...(cfg.min != null ? { min: cfg.min } : {}), ...(cfg.max != null ? { max: cfg.max } : {}), ...(cfg.rangeMode ? { rangeMode: cfg.rangeMode } : {}), ...(cfg.format ? { format: cfg.format } : {}) } } : {}),
+    ...(c.type === "json" && c.typeText ? { typeText: c.typeText } : {}),
+    // details: the whole stored column config (option styles, structured layout, number visuals, display mode, icon)
+    ...(details ? { config: cfg, ...(c.display ? { display: c.display } : {}), ...(c.icon ? { icon: c.icon } : {}) } : {})
+  };
+};
+/** A cell as the app shows it (FORMATNUMBER / number formats applied, choices as labels, relations as readable titles). */
+const shownText = (s, db, col, row) => {
+  const v = s.cellOut(db, col, row);
+  if (v === NO_ACCESS) return NO_ACCESS;
+  if (v == null) return "";
+  if (col.type === "relation") return v.map((x) => x.title).join(", ");
+  if (col.type === "formula") return formulaShown(col.config?.expr, v);
+  if (col.type === "rollup") return rollupShown(col, v);
+  if (col.type === "number" && typeof v === "number" && col.config?.format) return formatNumber(v, col.config.format);
+  return toText(col, v);
+};
+/** Page metadata: properties (page-type values as readable titles), icon, flags and times. */
+const pageMeta = (s, p) => {
+  const props = Array.isArray(p.props) ? cleanProps(p.props) : [];
+  const titleOf = (x) => (s.readable(x) ? s.titleOf(x) : NO_ACCESS);
+  return {
+    ...(typeof p.icon === "string" && p.icon ? { icon: p.icon } : {}),
+    ...(p.iconFile?.name ? { iconFile: { name: p.iconFile.name, type: p.iconFile.type ?? null } } : {}),
+    ...(p.createdAt ? { createdAt: p.createdAt } : {}),
+    ...(p.updatedAt ? { updatedAt: p.updatedAt } : {}),
+    ...(s.archived(p) ? { archived: true, ...(p.archivedAt ? { archivedAt: p.archivedAt } : {}) } : {}),
+    ...(p.hidden === true ? { hidden: true } : {}),
+    ...(p.favorite === true ? { favorite: true } : {}),
+    ...(p.template ? { template: true, ...(p.templateFor ? { templateFor: p.templateFor } : {}) } : {}),
+    ...(props.length ? { props: props.map((x) => ({ name: x.name, type: x.type, value: x.type === "page" && x.value && !s.readable(x.value) ? null : x.value, text: propText(x, titleOf), ...(x.options?.length ? { options: x.options } : {}) })) } : {})
+  };
+};
+
 
 /**
  * Relation input: row ids or titles (a list, or one string; titles may be comma-separated) of readable live rows of the
@@ -248,8 +270,15 @@ export const TOOLS = [
   },
   {
     name: "read_page",
-    description: "Read one page: a doc as Markdown; a database as its columns and rows; a row as its values and body.",
-    inputSchema: obj({ id: ID, offset: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 1, maximum: 2000 } }, ["id"]),
+    description: "Read one page: a doc as Markdown; a database as its columns and rows; a row as its values and body. Chips (links, constants, statuses, Terms, @@ block references, value lookups, inline formulas) read as their text; pass raw: true for the stored tokens (use that when you will rewrite the body with update_page / update_row). Pages carry their properties, icon, flags (archived, hidden, template, favorite) and times. details: true adds database views, column groups, full column config, presets and automatic callout rules. valuesAs: \"text\" gives cells as the app shows them (number formats, FORMATNUMBER) instead of raw values.",
+    inputSchema: obj({
+      id: ID,
+      offset: { type: "integer", minimum: 0 },
+      limit: { type: "integer", minimum: 1, maximum: 2000 },
+      raw: { type: "boolean", description: "Markdown with the stored chip tokens ({{link:id}}, {{const:id}}, ...) instead of their text." },
+      details: { type: "boolean", description: "Databases: views, column groups, full column config, presets. Pages: automatic callout rules." },
+      valuesAs: { type: "string", enum: ["raw", "text"], description: "Cell values as stored (raw, default) or as the app shows them (text)." }
+    }, ["id"]),
     annotations: { readOnlyHint: true },
     write: false
   },
@@ -258,6 +287,47 @@ export const TOOLS = [
     description: "Search page titles, page text, page properties and database rows the assistant may read. Archived pages are left out unless includeArchived is true.",
     inputSchema: obj({ query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 }, includeArchived: { type: "boolean" } }, ["query"]),
     annotations: { readOnlyHint: true },
+    write: false
+  },
+  {
+    name: "get_reference",
+    description: "Reference data of a repository: constants (value and formatted text), statuses, Terms (abbreviation, label, definition, category, subcategory, branch parentId, level, groups with members) and term categories. Give a repository id, or any page or row id to use its repository; leave id out for every readable repository. Needs read on the repository.",
+    inputSchema: obj({ id: ID }),
+    annotations: { readOnlyHint: true },
+    write: false
+  },
+  {
+    name: "get_links",
+    description: "Links of a page or row: outgoing links and embeds (with titles of readable targets), sub-pages, backlinks from readable pages and rows, headings (ids for embeds) and block aliases (for @@ references).",
+    inputSchema: obj({ id: ID }, ["id"]),
+    annotations: { readOnlyHint: true },
+    write: false
+  },
+  {
+    name: "evaluate_formula",
+    description: "Evaluate a Denotation formula without saving anything. With databaseId (and optionally rowId) it runs like a formula column on that row (default the first readable row): [Column], #self, ALL(...), constants of the repository. Without a database it runs like an inline formula: constants (pageId picks the repository), VALUE(db, key, col) and PRESET(name, key) over readable databases. Only readable rows take part. Needs read on the database (or page).",
+    inputSchema: obj({
+      expression: { type: "string", description: "The formula, without a leading =." },
+      databaseId: ID, rowId: ID, pageId: ID
+    }, ["expression"]),
+    annotations: { readOnlyHint: true },
+    write: false
+  },
+  {
+    name: "export",
+    description: "Export many pages at once. scope: workspace (default, everything readable), subtree (id: a repository, page or database and everything under it) or ids (exactly these pages, databases and rows). format: markdown (pages as Markdown with front matter, databases as CSV, like the app's Markdown export), json (Denotation records, like the app's JSON export; re-importable) or csv (databases only). Without outDir the files come back inline, paged by maxBytes; pass nextCursor as cursor for the next page. With outDir (an absolute path outside the workspace; new, empty or an earlier export folder) the files are written there. Items the assistant may not read are skipped and counted.",
+    inputSchema: obj({
+      scope: { type: "string", enum: ["workspace", "subtree", "ids", "repository", "database"], description: "repository and database are subtree with a check of the id's type." },
+      id: ID,
+      ids: { type: "array", items: { type: "string" }, maxItems: 1000 },
+      format: { type: "string", enum: ["markdown", "json", "csv"] },
+      includeArchived: { type: "boolean", description: "Also export archived pages (default false; an archived subtree root implies it)." },
+      outDir: { type: "string", description: "Absolute folder path to write to, outside the workspace folder." },
+      overwrite: { type: "boolean", description: "Replace files an earlier export wrote in outDir." },
+      cursor: { type: "string", description: "nextCursor from the previous inline page." },
+      maxBytes: { type: "integer", minimum: 16384, maximum: INLINE_MAX, description: "Inline page size (default 262144)." }
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     write: false
   },
   {
@@ -333,7 +403,7 @@ const handlers = {
     const walk = (key, depth) => {
       for (const p of kids.get(key) ?? []) {
         const can = Object.fromEntries(["create", "edit", "delete"].map((a) => [a, s.allowed(p.id, a)]));
-        out.push({ id: p.id, title: p.title || "Untitled", type: p.type, parentId: p.parentId ?? null, depth, can, ...(s.archived(p) ? { archived: true } : {}), ...(p.template ? { template: true } : {}) });
+        out.push({ id: p.id, title: p.title || "Untitled", type: p.type, parentId: p.parentId ?? null, depth, can, ...(s.archived(p) ? { archived: true } : {}), ...(p.template ? { template: true } : {}), ...(p.hidden === true ? { hidden: true } : {}) });
         if (out.length < 5000) walk(p.id, depth + 1);
       }
     };
@@ -345,23 +415,32 @@ const handlers = {
     const target = id(args, "id", { required: true });
     const offset = int(args, "offset", 0, 0, 1e6);
     const limit = int(args, "limit", 200, 1, 2000);
+    const raw = bool(args, "raw");
+    const details = bool(args, "details");
+    const valuesAs = oneOf(args, "valuesAs", ["raw", "text"], "raw");
     const s = await snapshot(store);
     if (!s.isLive(target)) fail(`Denotation: no page or row with id ${target}.`);
     s.need(target, "read");
+    const cell = (db, c, r) => (valuesAs === "text" ? shownText(s, db, c, r) : s.cellOut(db, c, r));
     const row = !s.pageMap.has(target) ? s.rowMap.get(target) : null;
     if (row) {
       const db = s.pageMap.get(row.dbId);
       const names = columnKeyMap(db.columns);
       return json({
         kind: "row", id: row.id, databaseId: db.id, database: s.readable(db.id) ? db.title || "Untitled" : undefined, title: s.rowTitle(row),
-        values: Object.fromEntries(db.columns.map((c) => [names.get(c.id), s.cellOut(db, c, row)])),
-        markdown: toMd(s, row.blocks)
+        ...(typeof row.icon === "string" && row.icon ? { icon: row.icon } : {}),
+        ...(row.createdAt ? { createdAt: row.createdAt } : {}),
+        ...(row.updatedAt ? { updatedAt: row.updatedAt } : {}),
+        values: Object.fromEntries(db.columns.map((c) => [names.get(c.id), cell(db, c, row)])),
+        markdown: toMarkdown(s, row.blocks, row.id, { raw })
       });
     }
     const page = s.pageMap.get(target);
     const children = s.pages.filter((p) => p.parentId === page.id && s.livePage(p) && s.allowed(p.id, "read")).map((p) => ({ id: p.id, title: p.title || "Untitled", type: p.type }));
+    const head = { kind: page.type, id: page.id, title: page.title || "Untitled", parentId: page.parentId ?? null, ...pageMeta(s, page) };
     if (page.type !== "database") {
-      return json({ kind: page.type, id: page.id, title: page.title || "Untitled", parentId: page.parentId ?? null, markdown: toMd(s, page.blocks), children });
+      const extra = details && Array.isArray(page.autoCallouts) && page.autoCallouts.length ? { autoCallouts: page.autoCallouts } : {};
+      return json({ ...head, ...extra, markdown: toMarkdown(s, page.blocks, page.id, { raw }), children });
     }
     let src = page;
     if (page.sourceId) {
@@ -373,13 +452,24 @@ const handlers = {
     const all = s.rowsOf(src.id).filter((r) => s.allowed(r.id, "read"));
     const rows = all.slice(offset, offset + limit).map((r) => ({
       id: r.id,
-      values: Object.fromEntries(src.columns.map((c) => [names.get(c.id), s.cellOut(src, c, r)])),
+      values: Object.fromEntries(src.columns.map((c) => [names.get(c.id), cell(src, c, r)])),
       hasBody: !!plainText(r.blocks ?? []).trim()
     }));
+    // details: views (filters, sorts, groups, layout) of this page, column groups, key / preset settings
+    const more = details ? {
+      views: Array.isArray(page.views) ? page.views : [],
+      ...(Array.isArray(src.columnGroups) && src.columnGroups.length ? { columnGroups: src.columnGroups } : {}),
+      ...(src.primaryKey ? { primaryKey: src.primaryKey } : {}),
+      ...(Array.isArray(src.previewPresets) && src.previewPresets.length ? { previewPresets: src.previewPresets } : {}),
+      ...(Array.isArray(src.chipPresets) && src.chipPresets.length ? { chipPresets: src.chipPresets } : {}),
+      ...(src.rowPages === false ? { rowPages: false } : {}),
+      ...(Array.isArray(page.autoCallouts) && page.autoCallouts.length ? { autoCallouts: page.autoCallouts } : {}),
+      ...(page.dataSource ? { dataSource: page.dataSource } : {})
+    } : {};
     return json({
-      kind: "database", id: page.id, title: page.title || "Untitled", parentId: page.parentId ?? null,
+      ...head,
       ...(page.sourceId ? { linkedTo: src.id } : {}),
-      columns: src.columns.map(describeColumn), totalRows: all.length, offset, rows, children
+      columns: src.columns.map((c) => describeColumn(c, details)), ...more, totalRows: all.length, offset, rows, children
     });
   },
 
@@ -417,6 +507,100 @@ const handlers = {
       }
     }
     return json({ results: hits.sort((a, b) => a.rank - b.rank).slice(0, limit).map(({ rank, ...h }) => h) });
+  },
+
+  async get_reference(store, args) {
+    const target = id(args, "id");
+    const s = await snapshot(store);
+    if (target === undefined) {
+      return json({ repositories: s.readablePages.filter((p) => p.type === "repo" && !s.archived(p)).map(referenceOf) });
+    }
+    if (!s.isLive(target)) fail(`Denotation: no page or row with id ${target}.`);
+    s.need(target, "read");
+    const at = s.pageMap.has(target) ? target : s.rowMap.get(target).dbId;
+    let repo = s.pageMap.get(at);
+    for (let n = 0; repo && repo.type !== "repo" && n < 1000; n++) repo = s.pageMap.get(repo.parentId);
+    if (!repo || repo.type !== "repo" || !s.livePage(repo)) fail("Denotation: that page is not inside a repository.");
+    s.need(repo.id, "read");
+    return json(referenceOf(repo));
+  },
+
+  async get_links(store, args) {
+    const target = id(args, "id", { required: true });
+    const s = await snapshot(store);
+    if (!s.isLive(target)) fail(`Denotation: no page or row with id ${target}.`);
+    s.need(target, "read");
+    return json(linksOf(s, target));
+  },
+
+  async evaluate_formula(store, args) {
+    const expr = str(args, "expression", { required: true, max: 2000 }).replace(/^\s*=/, "");
+    let dbId = id(args, "databaseId");
+    const rowId = id(args, "rowId");
+    const pageId = id(args, "pageId");
+    if (!expr.trim()) fail("Give an expression.");
+    const s = await snapshot(store);
+    if (rowId) {
+      if (s.pageMap.has(rowId) || !s.rowMap.has(rowId) || !s.isLive(rowId)) fail(`Denotation: no row with id ${rowId}.`);
+      s.need(rowId, "read");
+      const own = s.rowMap.get(rowId).dbId;
+      if (dbId && dbId !== own && s.pageMap.get(dbId)?.sourceId !== own) fail("That row is not in that database.");
+      dbId ??= own;
+    }
+    if (dbId) {
+      const page = s.pageMap.get(dbId);
+      if (!page || !s.livePage(page) || page.type !== "database") fail(`Denotation: no database with id ${dbId}.`);
+      s.need(dbId, "read");
+      const db = page.sourceId ? s.pageMap.get(page.sourceId) : page;
+      if (!db || !s.livePage(db)) fail("Denotation: the source of this linked database is missing.");
+      s.need(db.id, "read");
+      const rows = s.safeRows(db.id);
+      const index = rowId ? rows.findIndex((r) => r.id === rowId) : 0;
+      return json(evalOnDatabase(s, db, rows, Math.max(0, index), expr));
+    }
+    let repo = null;
+    if (pageId) {
+      if (!s.isLive(pageId)) fail(`Denotation: no page or row with id ${pageId}.`);
+      s.need(pageId, "read");
+      repo = repoFor(s, pageId);
+    }
+    const r = evalExpression(expr, formulaEnv(s, repo));
+    return json(r.ok ? { ok: true, value: r.value ?? null, shown: formatResult(r.value) } : { ok: false, error: r.error, detail: r.detail });
+  },
+
+  async export(store, args) {
+    let scope = oneOf(args, "scope", ["workspace", "subtree", "ids", "repository", "database"], undefined);
+    const rootId = id(args, "id");
+    const ids = idList(args, "ids");
+    const format = oneOf(args, "format", ["markdown", "json", "csv"], "markdown");
+    const includeArchived = bool(args, "includeArchived");
+    const outDir = str(args, "outDir", { max: 4096 });
+    const overwrite = bool(args, "overwrite");
+    const cursor = str(args, "cursor", { max: 100 });
+    const maxBytes = int(args, "maxBytes", INLINE_DEFAULT, 16384, INLINE_MAX);
+    scope ??= ids ? "ids" : rootId ? "subtree" : "workspace";
+    if (outDir !== undefined && cursor !== undefined) fail('"cursor" is only for inline exports (without outDir).');
+    const s = await snapshot(store);
+    if (scope === "repository" || scope === "database") {
+      if (!rootId) fail(`Give the ${scope}'s id.`);
+      const p = s.pageMap.get(rootId);
+      const want = scope === "repository" ? "repo" : "database";
+      if (!p || !s.livePage(p) || p.type !== want) fail(`Denotation: no ${scope} with id ${rootId}.`);
+      scope = "subtree";
+    }
+    if (scope === "subtree" && !rootId) fail('scope "subtree" needs "id".');
+    if (scope === "ids" && !ids) fail('scope "ids" needs "ids".');
+    if (scope === "workspace" && (rootId || ids)) fail('scope "workspace" takes no id or ids.');
+    const picked = collect(s, { scope, rootId, ids, includeArchived });
+    const files = buildFiles(s, picked, format);
+    const summary = {
+      format, scope,
+      exported: { ...picked.counts, files: files.length },
+      ...(picked.skipped ? { skipped: picked.skipped, note: `${picked.skipped} item(s) skipped: no permission.` } : {}),
+      ...(picked.notFound ? { notFound: picked.notFound } : {})
+    };
+    if (outDir !== undefined) return json({ ...summary, ...(await writeFiles(store, files, { outDir, overwrite, format })) });
+    return json({ ...summary, ...inlinePage(files, { cursor, maxBytes }) });
   },
 
   async create_page(store, args) {

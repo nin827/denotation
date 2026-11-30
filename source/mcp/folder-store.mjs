@@ -29,10 +29,11 @@ export const TOMBS_DIR = "tombstones";
 export const MANIFEST_FILE = "denotation.json";
 
 export class FolderStore {
-  constructor(folder, { readOnly = false, permissionsPath = null } = {}) {
+  constructor(folder, { readOnly = false, permissionsPath = null, exportRoot = null } = {}) {
     this.folder = path.resolve(String(folder));
     this.readOnly = !!readOnly;
     this.permissionsPath = permissionsPath ? path.resolve(String(permissionsPath)) : null;
+    this.exportRoot = exportRoot ? path.resolve(String(exportRoot)) : null; // export outDir must be inside it when set
     this.root = null;
     this.writer = `mcp-${crypto.randomBytes(5).toString("hex")}`; // this server process's writer id for the stamp
   }

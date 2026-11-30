@@ -3,7 +3,7 @@
 // Denotation workspace stored in a connected local folder, within the permissions set in the app.
 // Model Context Protocol, JSON-RPC 2.0, newline-delimited over stdio. Node built-ins only.
 //
-//   node source/mcp/denotation-mcp.mjs --folder <workspace folder> [--read-only] [--permissions <file>]
+//   node source/mcp/denotation-mcp.mjs --folder <workspace folder> [--read-only] [--permissions <file>] [--export-root <folder>]
 //
 // stdout carries protocol messages only; logs go to stderr.
 import { createInterface } from "node:readline";
@@ -16,14 +16,15 @@ export const SERVER_INFO = { name: "denotation", title: "Denotation", version: "
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const LINE_MAX = 8 * 1024 * 1024;
 const INSTRUCTIONS = "Denotation is a personal notes workspace (repositories > pages, databases with rows). " +
-  "Start with list_pages or search. What you can read, create, edit and delete is set by the owner in the app " +
+  "Start with list_pages or search; get_reference gives a repository's constants, statuses and Terms, get_links a page's links " +
+  "and backlinks, export many pages at once (inline or to a folder). What you can read, create, edit and delete is set by the owner in the app " +
   "(AI access); a 'permission denied' result means the owner has not allowed that action, so do not retry it. " +
   "Changes appear in the app on its next folder sync (it also syncs when its window regains focus).";
 
 const log = (...a) => process.stderr.write(`[denotation-mcp] ${a.join(" ")}\n`);
 
 function parseArgs(argv) {
-  const opts = { folder: process.env.DENOTATION_FOLDER || null, readOnly: false, permissions: null };
+  const opts = { folder: process.env.DENOTATION_FOLDER || null, readOnly: false, permissions: null, exportRoot: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--folder") opts.folder = argv[++i];
@@ -31,6 +32,8 @@ function parseArgs(argv) {
     else if (a === "--read-only") opts.readOnly = true;
     else if (a === "--permissions") opts.permissions = argv[++i];
     else if (a.startsWith("--permissions=")) opts.permissions = a.slice(14);
+    else if (a === "--export-root") opts.exportRoot = argv[++i];
+    else if (a.startsWith("--export-root=")) opts.exportRoot = a.slice(14);
     else if (a === "--help" || a === "-h") opts.help = true;
     else throw new Error(`Unknown option: ${a}`);
   }
@@ -91,10 +94,10 @@ async function main() {
     process.exit(2);
   }
   if (opts.help || !opts.folder) {
-    process.stderr.write("Usage: node source/mcp/denotation-mcp.mjs --folder <workspace folder> [--read-only] [--permissions <file>]\n");
+    process.stderr.write("Usage: node source/mcp/denotation-mcp.mjs --folder <workspace folder> [--read-only] [--permissions <file>] [--export-root <folder>]\n");
     process.exit(opts.help ? 0 : 2);
   }
-  const store = new FolderStore(opts.folder, { readOnly: opts.readOnly, permissionsPath: opts.permissions });
+  const store = new FolderStore(opts.folder, { readOnly: opts.readOnly, permissionsPath: opts.permissions, exportRoot: opts.exportRoot });
   try {
     await store.init();
   } catch (e) {

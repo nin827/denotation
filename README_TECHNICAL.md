@@ -301,7 +301,7 @@ All storage goes through `js/store.js`. Each adapter has the same small interfac
 
 `source/mcp/denotation-mcp.mjs` speaks MCP (JSON-RPC 2.0 over stdio) and works directly on a connected folder (or an
 extracted Denotation JSON export with `--read-only`). Tools: `list_pages`, `read_page`, `search`, `create_page`,
-`update_page`, `delete_page`, `add_row`, `update_row`, `delete_row`. Every call re-reads `permissions.json` (written by
+`update_page`, `delete_page`, `add_row`, `update_row`, `delete_row`. Read tools also include `get_reference` (repository constants, statuses, Terms, categories; gated on read of the repository), `get_links` (links, backlinks, headings, aliases), `evaluate_formula` (sandboxed engine, readable rows only) and `export` (workspace / subtree / ids → markdown / json / csv via `vault.js`; inline with a fingerprinted cursor, or to an `outDir` outside the workspace that is new, empty or carries `.denotation-export`; `--export-root` confines it). `read_page` options `raw`, `details`, `valuesAs`. Modules `tools.mjs`, `render.mjs`, `export.mjs`, `util.mjs`. Exports redact relation ids, computed cells and preview snapshots that come from unreadable records. A constants provider is installed per call. Tests: `mcp-read-export.test.js`. Every call re-reads `permissions.json` (written by
 the app from **AI access** settings; the server never writes it) and checks it with `source/app/js/permissions.js`. The
 server writes only `pages/`, `rows/` and delete markers, via temp file + rename, never follows symlinks, and hides
 unreadable titles. The app keeps a browser copy of the permissions in `localStorage["denotion:ai-permissions"]`.
