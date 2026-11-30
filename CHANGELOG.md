@@ -13,7 +13,7 @@
 - **Linked from** titles follow the Long titles setting (marquee or wrap); hints say to type `@` to link a page.
 - **Sidebar page menu** (right-click) is shorter: Add sub-page, then Rename / Duplicate / favourite, a **Move:** submenu (up, down, **Move to:**), rarely used items under **Other:** (ID, Hide from sidebar, Archive, AI access…, repository settings, Data source) and Move to trash last. **Open in new tab** in the installed app.
 - **Tabs in the installed app:** an installed window gets its own tab strip (Ctrl/Cmd+click or middle-click opens a new tab, Ctrl+Page Down / Up switches, tabs are remembered). Nothing changes in a browser tab.
-- **Page ID and alias:** right-click a page (or page ⋯) → **ID** to copy its ID or reference, or set a short **alias**. Type `@@alias` (or the ID, or the title with `_` for spaces) and a space to link the page; `x@@alias` makes a hidden link.
+- **Page ID and alias:** right-click a page (or page ⋯) → **ID** to copy its ID or set a short **alias** (copy-only ID and reference, the alias always editable). Type `@@alias` (or the ID, or the title with `_` for spaces) and a space to link the page; `x@@alias` makes a hidden link.
 - **Shared page properties:** a property can be **Only this page** (default), **Linked pages** (some pages share it) or **Repo-wide** (every page in the repository). Renaming, retyping or editing options on one page changes it everywhere; each page keeps its own value.
 - **Duplicate** asks how to copy properties: **Duplicate Property Unique** (stay linked to the original) or **Duplicate Property Break** (independent, the default); values are copied either way. A property's menu has **Copy to pages…** with the same choice.
 

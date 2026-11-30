@@ -1,11 +1,11 @@
-// Page ID dialog: the page's ID, Copy ID / Copy reference, and its alias. Plain pages keep `page.alias`; repositories and
-// databases already have an identifier `name`, which is shown as the alias and edited with their own Rename dialog.
+// Page ID dialog: the page's ID and reference (copy-only), and its alias (edited in place). Plain pages keep `page.alias`;
+// repositories and databases already have an identifier `name`, which is shown and edited as the alias.
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { toast } from "./dialogs.js";
-import { openRepoRename } from "./repoRename.js";
-import { openDbRename } from "./dbRename.js";
+import { NAME_MAX, REPO_NAME_RULE, repoNameProblem } from "../repoNames.js";
+import { DB_NAME_RULE, dbNameProblem } from "../dbNames.js";
 import { pageAliasProblem } from "../workspace.js";
 
 /** Repositories and databases (not linked views) are named by their `name`, not by `alias`. */
@@ -24,84 +24,80 @@ async function copyText(text, done) {
   }
 }
 
-function aliasDialog(env, p) {
+/** A copy-only field: selectable, not editable, styled apart from editable inputs. */
+const copyOnly = (value, label) => h("input", {
+  type: "text", class: "copy-only", readonly: true, value, "aria-label": label, spellcheck: false,
+  onFocus: (e) => e.target.select(), onClick: (e) => e.target.select()
+});
+
+/** Open the ID dialog for page `p` (not a database row). `env` = the app environment (pages, ws, persistence, refresh, rerender).
+ * Repositories and databases edit their identifier `name` here, with the same rules as their Rename dialog. */
+export function openPageId(env, p) {
+  const named = hasNameIdent(p);
+  const isRepo = p.type === "repo";
+  const refBox = copyOnly(pageRef(p), "Reference");
   const note = h("span", { class: "field-note", role: "status", "aria-live": "polite" });
-  const input = h("input", { type: "text", value: p.alias ?? "", maxlength: 32, placeholder: "For example: intro", "aria-label": "Page alias", style: "font-size:16px", autocomplete: "off", autocapitalize: "off", spellcheck: false });
+  const input = h("input", {
+    type: "text", class: "page-alias-input", value: aliasOf(p), maxlength: named ? NAME_MAX : 32, placeholder: named ? "" : "None (for example: intro)",
+    "aria-label": named ? "Alias (name)" : "Alias", style: "font-size:16px", autocomplete: "off", autocapitalize: "off", spellcheck: false
+  });
+  const value = () => input.value.trim();
   const problem = () => {
-    const v = input.value.trim();
+    const v = value();
+    if (isRepo) return repoNameProblem(v, env.pages(), p.id);
+    if (named) return dbNameProblem(v, env.pages(), p.id);
     return v ? pageAliasProblem(v, env.pages(), p.id) : null;
   };
+  const rule = isRepo ? `${REPO_NAME_RULE}. Unique among repositories.`
+    : named ? `${DB_NAME_RULE}. Unique among databases.`
+    : "Optional. A letter first, then letters, digits, - or _ (up to 32). Unique among pages.";
   const check = () => {
     const bad = problem();
     note.classList.toggle("bad", !!bad);
-    note.replaceChildren(...(bad ? [ico("triangle-exclamation-point"), ` ${bad}.`] : [ico("circle-check"), " A letter first, then letters, digits, - or _ (up to 32). Unique among pages."]));
-    const btn = document.querySelector(".modal-actions button.page-alias-ok");
+    note.replaceChildren(...(bad ? [ico("triangle-exclamation-point"), ` ${bad}.`] : [ico("circle-check"), ` ${rule}`]));
+    refBox.value = `@@${value() || p.id}`;
+    const btn = document.querySelector(".modal-actions button.page-id-save");
     if (btn) btn.disabled = !!bad;
   };
   input.addEventListener("input", check);
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      document.querySelector(".modal-actions button.page-alias-ok")?.click();
+      document.querySelector(".modal-actions button.page-id-save")?.click();
     }
   });
-  const save = async (value) => {
+  const save = async () => {
+    const bad = problem();
+    if (bad) throw new Error(`${bad}.`);
+    const v = value();
+    if (v === aliasOf(p)) return;
     await env.persistence.flush();
-    await env.ws.setPageAlias(p.id, value);
+    if (isRepo) await env.ws.renameRepo(p.id, { label: p.title || "", name: v });
+    else if (named) await env.ws.renameDatabase(p.id, { label: p.title || "", name: v });
+    else await env.ws.setPageAlias(p.id, v);
     await env.refresh();
     env.rerender();
   };
   openModal({
-    title: "Page alias",
+    title: "Page ID",
     content: h(
       "div",
-      {},
-      h("p", { class: "hint" }, "A short name for this page. Type @@alias to link to it, @@alias.block to point at one of its blocks, or !@@alias to embed it. It also shows in the sidebar under Show: File ID."),
-      h("label", {}, "Alias", input, note)
+      { class: "page-id" },
+      h("label", {}, "ID", copyOnly(p.id, "ID")),
+      h("label", {}, named ? "Alias (name)" : "Alias", input, note),
+      h("label", {}, "Reference", refBox),
+      h("p", { class: "hint" }, "Type the reference to link to it, add .block to point at one of its blocks, or put ! in front to embed it. ",
+        isRepo ? "" : named ? "Formulas that use the old name follow the change." : "Leave the alias empty to remove it.")
     ),
     actions: [
+      { label: "Copy ID", class: "page-id-copy", run: () => (copyText(p.id, "ID copied."), false) },
       { label: "Cancel" },
-      ...(p.alias ? [{ label: "Remove alias", run: () => save("") }] : []),
-      { label: "Save", class: "primary page-alias-ok", run: async () => {
-        const bad = problem();
-        if (bad) throw new Error(`${bad}.`);
-        await save(input.value);
-      } }
+      { label: "Save", class: "primary page-id-save", run: save }
     ]
   });
   check();
   input.focus();
   input.select();
-}
-
-/** Open the ID dialog for page `p` (not a database row). `env` = the app environment (pages, ws, persistence, refresh, rerender). */
-export function openPageId(env, p) {
-  const named = hasNameIdent(p);
-  const alias = aliasOf(p);
-  const box = (label, value) => h("label", {}, label, h("input", { type: "text", readonly: true, value, style: "font-size:16px;font-family:var(--font-mono, monospace)", onFocus: (e) => e.target.select() }));
-  const changeAlias = () => setTimeout(() => (p.type === "repo" ? openRepoRename(env, p) : named ? openDbRename(env, p) : aliasDialog(env, p)), 0);
-  openModal({
-    title: "Page ID",
-    content: h(
-      "div",
-      {},
-      box("ID", p.id),
-      alias ? box(named ? "Alias (name)" : "Alias", alias) : h("p", { class: "hint" }, "No alias yet. An alias is a short name you can use instead of the ID."),
-      box("Reference", pageRef(p))
-    ),
-    actions: [
-      { label: "Close" },
-      { label: alias ? "Change alias…" : "Set alias…", run: changeAlias },
-      ...(alias && !named ? [{ label: "Remove alias", run: async () => {
-        await env.persistence.flush();
-        await env.ws.setPageAlias(p.id, "");
-        await env.refresh();
-        env.rerender();
-      } }] : []),
-      { label: "Copy reference", run: () => copyText(pageRef(p), "Reference copied.") },
-      { label: "Copy ID", class: "primary", run: () => copyText(p.id, "ID copied.") }
-    ]
-  });
 }
 
 /** Menu item for page `p`: shows its alias or a short ID; opens the ID dialog. Rows (database records) have none. */

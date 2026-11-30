@@ -1230,6 +1230,9 @@ a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--bl
 .col-icon-color { max-width: 100%; }
 /* a small grey note under a field (standard for "applies to…" style remarks) */
 .field-note { font-size: var(--fs-sm); color: var(--muted); line-height: 1.35; }
+/* Copy-only fields (Page ID dialog): selectable, not editable; a dashed border and muted text set them apart from editable fields. */
+.modal label input.copy-only { font-family: var(--font-mono, ui-monospace, monospace); font-size: 16px; background: var(--bg-soft); border: 1px dashed var(--border); color: var(--muted); cursor: text; }
+.modal label input.copy-only:focus { outline: 2px solid var(--accent-soft); outline-offset: 0; color: var(--text); }
 .modal label > select, .modal label > input, .modal label > textarea { min-width: 0; max-width: 100%; }
 .col-icon-face { display: inline-flex; min-width: 1.4em; justify-content: center; font-size: 1.2em; }
 .st-h { margin: var(--sp-8) 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
