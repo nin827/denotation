@@ -1,5 +1,5 @@
 import { previewFormula, formatResult, FUNCTIONS } from "../formula.js";
-import { choicePairs, COLUMN_TYPES, SCALAR_TYPES, ROLLUP_FNS, validateColumn } from "../schema.js";
+import { choicePairs, COLUMN_TYPES, COLUMN_TYPE_LABELS, SCALAR_TYPES, ROLLUP_FNS, validateColumn } from "../schema.js";
 import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
@@ -33,7 +33,6 @@ const defaultConfig = (type) => structuredClone({
   structured: { lines: [{ id: "l1", header: "Thing", sep: "|", item: { type: "text" } }], extra: false },
   formula: { expr: "" }
 }[type] || {});
-const TYPE_LABEL = { json: "Custom (JSON)", structured: "Structured", multiSelect: "Choice", relation: "Relation", rollup: "Rollup" };
 /** Rollup functions that suit a target column type (a hint only: any function can be picked). */
 const ROLLUP_SUITS = {
   number: "sum, average, min, max, range",
@@ -41,7 +40,7 @@ const ROLLUP_SUITS = {
   checkbox: "count checked, count unchecked, percent checked",
   formula: "sum or average for numbers, earliest or latest for dates"
 };
-const typeOptions = (types) => types.map((t) => h("option", { value: t }, TYPE_LABEL[t] ?? t));
+const typeOptions = (types) => types.map((t) => h("option", { value: t }, COLUMN_TYPE_LABELS[t] ?? t));
 const JSON_EXAMPLES = [
   ["Fields", "Dictionary{name: String, level: int(1..99), stats: Dictionary{hp: int, sp: int}}"],
   ["Choice", '("low", "mid", "high")'],
@@ -225,7 +224,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
               } },
               h("option", { value: "" }, "Choose a column…"),
               c.target && !tcol ? h("option", { value: c.target }, "(missing column)") : null,
-              targetCols.filter((x) => x.id !== draft.id).map((x) => h("option", { value: x.id }, `${x.name || "Untitled"} (${TYPE_LABEL[x.type] ?? x.type})`))
+              targetCols.filter((x) => x.id !== draft.id).map((x) => h("option", { value: x.id }, `${x.name || "Untitled"} (${COLUMN_TYPE_LABELS[x.type] ?? x.type})`))
             )
           ));
         }
@@ -242,7 +241,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           )
         ));
         const suits = tcol && ROLLUP_SUITS[tcol.type];
-        if (suits) parts.push(h("p", { class: "hint" }, `Suits ${TYPE_LABEL[tcol.type] ?? tcol.type}: ${suits}.`));
+        if (suits) parts.push(h("p", { class: "hint" }, `Suits ${(COLUMN_TYPE_LABELS[tcol.type] ?? tcol.type).toLowerCase()} columns: ${suits}.`));
       }
     }
     if (draft.type === "select" || draft.type === "multiSelect") {

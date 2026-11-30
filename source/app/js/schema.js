@@ -9,6 +9,13 @@ import { validateStructured, configProblem as structuredProblem, summaryStructur
 
 export const SCALAR_TYPES = ["text", "number", "checkbox", "date"];
 export const COLUMN_TYPES = [...SCALAR_TYPES, "select", "multiSelect", "relation", "rollup", "dictionary", "array", "json", "structured", "formula"];
+/** Display names of column types (sentence case), for pickers and descriptions. */
+export const COLUMN_TYPE_LABELS = {
+  text: "Text", number: "Number", checkbox: "Checkbox", date: "Date", select: "Select", multiSelect: "Choice",
+  relation: "Relation", rollup: "Rollup", dictionary: "Dictionary", array: "Array", json: "Custom (JSON)",
+  structured: "Structured", formula: "Formula"
+};
+export const columnTypeName = (type) => COLUMN_TYPE_LABELS[type] ?? String(type ?? "");
 /** Columns whose value is structured (edited in a dialog, shown as a summary). */
 export const isComposite = (col) => col?.type === "array" || col?.type === "dictionary" || col?.type === "json";
 /** Columns whose value is computed (formula, rollup): cached in row.values, never typed in. */
@@ -463,5 +470,5 @@ export function describe(col) {
   if (col.type === "structured") return `Structured: ${(cfg.lines || []).map((l) => l.header).filter(Boolean).join(", ") || "(no lines)"}`;
   if (col.type === "relation") return `Relation${cfg.limit === 1 ? " (one row)" : ""}: rows of another database`;
   if (col.type === "rollup") return `Rollup: ${rollupFnLabel(cfg.fn)} of a related column`;
-  return col.type;
+  return columnTypeName(col.type);
 }
