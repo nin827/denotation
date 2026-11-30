@@ -12,7 +12,7 @@ import { toText, isEmpty } from "./dbviews.js";
 import { newId } from "./ids.js";
 import { toColumnName, uniqueName, LABEL_MAX } from "./columnNames.js";
 import { primaryKeyColumns } from "./dbNames.js";
-import { check, evalRollupExpr } from "./formula.js";
+import { check, evalRollupExpr, isRowLocalFormula } from "./formula.js";
 import { setTitles, titleEntry, indexedDbs, forgetTitles, relationTitles, isRelLike, setBackBroken } from "./relationIndex.js";
 
 const SHOW_MAX = 1000;
@@ -38,14 +38,23 @@ function trashed(page, byId) {
 export function indexRows(db, rows, id = db?.id) {
   const col = db ? titleColumn(db) : null;
   const titles = new Map();
-  if (db) for (const r of rows ?? []) if (r && typeof r.id === "string") titles.set(r.id, titleText(col, r));
-  setTitles(id, col, titles, db ? { columns: db.columns ?? [], rows: new Map((rows ?? []).filter((r) => r && typeof r.id === "string").map((r) => [r.id, r])), title: db.title ?? "" } : null);
+  const byId = new Map();
+  if (db) {
+    for (const r of rows ?? []) {
+      if (!r || typeof r.id !== "string") continue;
+      titles.set(r.id, titleText(col, r));
+      byId.set(r.id, r);
+    }
+  }
+  setTitles(id, col, titles, db ? { columns: db.columns ?? [], rows: byId, title: db.title ?? "" } : null);
 }
 /** Keep the title index current after a row was saved through the workspace. */
 export function noteRow(row) {
   const e = row && titleEntry(row.dbId);
   if (e && typeof row.id === "string") {
-    e.titles.set(row.id, titleText(e.col, row));
+    const t = titleText(e.col, row);
+    if (e.titles.get(row.id) !== t) e.by = null; // the title -> id lookup (relationIndex.idsForTitles) is rebuilt on next use
+    e.titles.set(row.id, t);
     e.data?.rows.set(row.id, row);
   }
 }
@@ -53,7 +62,7 @@ export function noteRow(row) {
 export function noteRowRemoved(id) {
   for (const dbId of indexedDbs()) {
     const e = titleEntry(dbId);
-    e?.titles.delete(id);
+    if (e?.titles.delete(id)) e.by = null;
     e?.data?.rows.delete(id);
   }
 }
@@ -154,38 +163,53 @@ const blank = (v) => v === null || v === undefined || v === "";
  */
 export function computeRollup(fn, tc, related, titles = relationTitles) {
   const per = related.map((r) => r?.values?.[tc.id]);
-  const vals = [];
-  for (const v of per) for (const x of valuesOf(tc, v, titles)) if (!blank(x)) vals.push(x);
-  const nums = vals.filter((x) => typeof x === "number" && Number.isFinite(x));
-  const dates = vals.filter(isDate).sort();
+  // derived lists are built only for the functions that read them (count, empty and the checkbox counts read none: most rollups of a big database)
+  let vs = null;
+  let ns = null;
+  let ds = null;
+  const lists = {
+    get vals() {
+      if (!vs) {
+        vs = [];
+        for (const v of per) for (const x of valuesOf(tc, v, titles)) if (!blank(x)) vs.push(x);
+      }
+      return vs;
+    },
+    get nums() {
+      return (ns ??= this.vals.filter((x) => typeof x === "number" && Number.isFinite(x)));
+    },
+    get dates() {
+      return (ds ??= this.vals.filter(isDate).sort());
+    }
+  };
   switch (fn) {
     case "show":
-      return vals.slice(0, SHOW_MAX);
+      return lists.vals.slice(0, SHOW_MAX);
     case "count":
       return related.length;
     case "countValues":
-      return vals.length;
+      return lists.vals.length;
     case "countUnique":
-      return new Set(vals.map((x) => `${typeof x}:${x}`)).size;
+      return new Set(lists.vals.map((x) => `${typeof x}:${x}`)).size;
     case "empty":
       return per.filter((v) => tc.type !== "checkbox" && (isRelLike(tc) ? !titles(tc, Array.isArray(v) ? v : []).length : isEmpty(tc, v))).length;
     case "notEmpty":
       return related.length - computeRollup("empty", tc, related, titles);
     case "sum":
-      return round(nums.reduce((a, b) => a + b, 0));
+      return round(lists.nums.reduce((a, b) => a + b, 0));
     case "average":
-      return nums.length ? round(nums.reduce((a, b) => a + b, 0) / nums.length) : null;
+      return lists.nums.length ? round(lists.nums.reduce((a, b) => a + b, 0) / lists.nums.length) : null;
     case "min":
-      return nums.length ? Math.min(...nums) : dates[0] ?? null;
+      return lists.nums.length ? Math.min(...lists.nums) : lists.dates[0] ?? null;
     case "max":
-      return nums.length ? Math.max(...nums) : dates.at(-1) ?? null;
+      return lists.nums.length ? Math.max(...lists.nums) : lists.dates.at(-1) ?? null;
     case "range":
-      if (nums.length) return round(Math.max(...nums) - Math.min(...nums));
-      return dates.length ? dayOf(dates.at(-1)) - dayOf(dates[0]) : null;
+      if (lists.nums.length) return round(Math.max(...lists.nums) - Math.min(...lists.nums));
+      return lists.dates.length ? dayOf(lists.dates.at(-1)) - dayOf(lists.dates[0]) : null;
     case "earliest":
-      return dates[0] ?? null;
+      return lists.dates[0] ?? null;
     case "latest":
-      return dates.at(-1) ?? null;
+      return lists.dates.at(-1) ?? null;
     case "checked":
       return per.filter((v) => v === true).length;
     case "unchecked":
@@ -319,4 +343,21 @@ export function applyRollups(columns, rows, related, opts = {}) {
     }
   }
   return [...changed];
+}
+
+/**
+ * Can the computed columns (rollups, then formulas) of a database be recomputed for just the rows that were edited?
+ * Yes when no column reads other rows of this database: no backlink columns, no relation back to the database itself
+ * (a related row's cached values would change), and no formula or rollup formula using ALL / ROW / ROWS / VALUE / #column /
+ * #row. Then a row's computed cells depend on that row alone, so recomputing the edited rows gives the same result as
+ * recomputing every row.
+ */
+export function rowLocalColumns(columns, dbId) {
+  for (const c of columns ?? []) {
+    if (c?.type === "backlink") return false;
+    if (c?.type === "relation" && c.config?.target === dbId) return false;
+    if (c?.type === "formula" && !isRowLocalFormula(c.config?.expr)) return false;
+    if (c?.type === "rollup" && c.config?.expr && !isRowLocalFormula(c.config.expr, { allowSelf: true })) return false;
+  }
+  return true;
 }

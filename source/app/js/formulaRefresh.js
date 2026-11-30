@@ -81,9 +81,11 @@ async function recompute(ws, pages, db, { schedule, isStale, cache, constants })
  * formulas read it (#column.<db>.<col>, #row.<db>.<row>),
  * so their caches (read by other views and the MCP server) stay current. One level: databases that roll those up are
  * refreshed when they are opened. Returns the number of rows saved; a newer call can cancel through `isStale()`.
+ * `known` (optional) = Map(dbId -> { db, rows, byId }) of databases the caller holds in memory, so a big one is not listed again.
  */
-export async function refreshRelated(ws, pages, dbId, { schedule = whenIdle, isStale = () => false } = {}) {
-  const cache = new Map();
+export async function refreshRelated(ws, pages, dbId, { schedule = whenIdle, isStale = () => false, known = null } = {}) {
+  // known: dbId -> { db, rows, byId } the caller already holds (the open view's own rows): not read from storage again
+  const cache = new Map(known ?? []);
   let saved = 0;
   for (const db of pages) {
     if (db.id === dbId || !computes(db)) continue;

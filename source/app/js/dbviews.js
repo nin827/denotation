@@ -231,6 +231,16 @@ function compareValues(col, a, b) {
       return collator.compare(String(a), String(b));
   }
 }
+// the text compareValues compares for these column types (formula: a number against a number compares as numbers)
+const SORT_TEXT = {
+  multiSelect: listText,
+  relation: listText,
+  backlink: listText,
+  rollup: (col, v) => rollupText(col, v),
+  structured: (col, v) => toText(col, v),
+  json: (col, v) => jsonText(jsonView(col).toNames(v)),
+  formula: (col, v) => String(v)
+};
 function applySorts(rows, columns, sorts) {
   const keys = (sorts || []).map((s) => {
     let col = columns.find((c) => c.id === s.col);
@@ -241,6 +251,11 @@ function applySorts(rows, columns, sorts) {
   // read each sort value and its emptiness once per row, not once per comparison
   const vals = keys.map(({ src, path }) => rows.map((r) => ruleValue(src, r.values, path)));
   const empty = keys.map(({ col }, k) => vals[k].map((v) => isEmpty(col, v)));
+  // columns compared as text: the text of each cell is built once per row, not on every comparison (a relation title list costs a join each time)
+  const strs = keys.map(({ col }, k) => {
+    const of = SORT_TEXT[col.type];
+    return of ? vals[k].map((v, i) => (empty[k][i] ? null : of(col, v))) : null;
+  });
   const order = Array.from(rows, (_, i) => i);
   order.sort((ia, ib) => {
     for (let k = 0; k < keys.length; k++) {
@@ -250,7 +265,11 @@ function applySorts(rows, columns, sorts) {
         if (ea && eb) continue;
         return ea ? 1 : -1;
       }
-      const c = compareValues(keys[k].col, vals[k][ia], vals[k][ib]) * keys[k].dir;
+      const sk = strs[k];
+      const t = keys[k].col.type;
+      const va = vals[k][ia];
+      const vb = vals[k][ib];
+      const c = (sk ? ((t === "rollup" || t === "formula") && typeof va === "number" && typeof vb === "number" ? va - vb : collator.compare(sk[ia], sk[ib])) : compareValues(keys[k].col, va, vb)) * keys[k].dir;
       if (c) return c;
     }
     return ia - ib;

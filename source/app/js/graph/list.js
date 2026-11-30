@@ -43,6 +43,8 @@ export function createGraphList(container, opts = {}) {
     return out;
   };
   const dirText = { both: "linked both ways", out: "linked from this page", in: "links to this page" };
+  const relText = { both: "related both ways", out: "relation from this one", in: "relation to this one" }; // relation column edges
+  const noteOf = (e, dir) => (g.edgeClass?.[e] === 2 ? "database and its row" : g.edgeClass?.[e] === 1 ? relText[dir] : dirText[dir]) || "linked";
 
   function row(i) {
     const p = g.nodes[i], deg = g.degree[i];
@@ -59,7 +61,7 @@ export function createGraphList(container, opts = {}) {
           for (const [j, dir, e] of neighboursOf(i)) {
             // opts.onRemove(edge) adds a "Remove link" button (shown by the host only in Link mode)
             sub.append(el("li", {}, el("button", { type: "button", class: "graph-list-neighbour", onclick: () => opts.onOpen?.(j), onfocus: () => opts.onFocusNode?.(j) },
-              el("span", { text: title(g.nodes[j]) }), el("span", { class: "graph-list-meta", text: ` (${dirText[dir] || "linked"})` })),
+              el("span", { text: title(g.nodes[j]) }), el("span", { class: "graph-list-meta", text: ` (${noteOf(e, dir)})` })),
             opts.onRemove ? el("button", { type: "button", class: "graph-list-rm", onclick: () => opts.onRemove(e), "aria-label": `Remove link to ${title(g.nodes[j])}`, text: "Remove link" }) : null));
           }
         }
@@ -109,7 +111,7 @@ export function createGraphList(container, opts = {}) {
     setGraph(graph) {
       g = graph; order = null; shown = 0;
       ul.replaceChildren();
-      summary.textContent = `${g.nodes.length} node${g.nodes.length === 1 ? "" : "s"}, ${g.edgeCount} link${g.edgeCount === 1 ? "" : "s"}`;
+      summary.textContent = `${g.nodes.length} node${g.nodes.length === 1 ? "" : "s"}, ${g.edgeCount} connection${g.edgeCount === 1 ? "" : "s"}`;
       renderChunk();
     },
     destroy() { root.remove(); }

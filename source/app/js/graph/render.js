@@ -31,6 +31,7 @@ export function readTheme(el) {
   };
   probe.remove();
   t.dark = luminance(t.bg) < 0.4;
+  t.relation = t.dark ? "#fb923c" : "#c2410c"; // relation edges: dashed, orange (never colour alone)
   return t;
 }
 function luminance(css) {
@@ -220,11 +221,19 @@ export function createRenderer(canvas, opts = {}) {
     let ve = 0;
     const arrows = opts.arrows !== false && k * 34 > 22;
     const EK = g.edgeKind || null; // optional per-edge style: 1 = dashed (second relation column of a database graph)
-    for (let pass = 0; pass < (EK ? 2 : 1); pass++) {
-      if (EK) ctx.setLineDash(pass ? [6 / k, 4 / k] : []);
+    const EC = g.edgeClass || null; // optional edge class: 0 link, 1 relation (dashed, own colour), 2 database contains row (faint)
+    const baseAlpha = ctx.globalAlpha, baseWidth = ctx.lineWidth;
+    for (let pass = 0; pass < (EC ? 3 : EK ? 2 : 1); pass++) {
+      if (EC) {
+        ctx.setLineDash(pass === 1 ? [6 / k, 4 / k] : []);
+        ctx.strokeStyle = pass === 1 ? theme.relation || "#c2410c" : theme.muted;
+        ctx.globalAlpha = pass === 1 ? (dim ? 0.3 : 0.95) : pass === 2 ? baseAlpha * 0.4 : baseAlpha;
+        ctx.lineWidth = pass === 1 ? Math.max(baseWidth, 1.4 / (k * dpr)) : baseWidth;
+      } else if (EK) ctx.setLineDash(pass ? [6 / k, 4 / k] : []);
       ctx.beginPath();
       for (let e = 0; e < E; e++) {
-        if (EK && (EK[e] ? 1 : 0) !== pass) continue;
+        if (EC && EC[e] !== pass) continue;
+        if (!EC && EK && (EK[e] ? 1 : 0) !== pass) continue;
         const s = S[e], t = T[e];
         const ax = xy[2 * s], ay = xy[2 * s + 1], bx = xy[2 * t], by = xy[2 * t + 1];
         if ((ax < wx0 && bx < wx0) || (ax > wx1 && bx > wx1) || (ay < wy0 && by < wy0) || (ay > wy1 && by > wy1)) continue;
@@ -234,7 +243,8 @@ export function createRenderer(canvas, opts = {}) {
       }
       ctx.stroke();
     }
-    if (EK) ctx.setLineDash([]);
+    if (EK || EC) ctx.setLineDash([]);
+    if (EC) { ctx.globalAlpha = baseAlpha; ctx.strokeStyle = theme.muted; }
     if (arrows) drawArrows(wx0, wy0, wx1, wy1, dim ? hl : -1, false);
     const tEdges = performance.now();
     if (dim) {

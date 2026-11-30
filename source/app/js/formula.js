@@ -1815,3 +1815,20 @@ const TRIG = {
   ATAN2: (y, x) => Math.atan2(trigArg(y), trigArg(x))
 };
 for (const [name, fn] of Object.entries(TRIG)) if (!Object.hasOwn(FUNCTIONS, name)) FUNCTIONS[name] = fn;
+
+// ---------- row-local formulas (incremental recompute) ----------
+const OTHER_ROWS = new Set(["ALL", "ROW", "ROWS", "VALUE", "PRESET"]); // calls that read other rows, the row number or other databases' rows
+/**
+ * True when the formula's value for a row depends only on that row's own cells (and on constants / other databases through
+ * LOOKUP, which an edit here never changes): no ALL(), ROW(), ROWS(), VALUE(...), #column or #row references. An unparsable
+ * formula counts as local (it is "#ERROR!" for every row). With `allowSelf` the formula is a rollup's.
+ */
+export function isRowLocalFormula(src, { allowSelf = false } = {}) {
+  const p = check(src ?? "", allowSelf ? { allowSelf: true } : { allowRow: true });
+  if (!p.ok) return true;
+  let local = true;
+  walk(p.ast, (n) => {
+    if (n.k === "column" || n.k === "row" || (n.k === "call" && OTHER_ROWS.has(String(n.name).toUpperCase()))) local = false;
+  });
+  return local;
+}

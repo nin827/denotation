@@ -51,6 +51,11 @@ function positionsCache(key) {
   };
 }
 
+// how many database rows one graph draws: 1500 by default, raised step by step (0 = all)
+const ROW_CAPS = [1500, 5000, 20000, 0];
+const capLabel = (c) => (c ? `${c.toLocaleString("en")} rows` : "All rows");
+const nextCap = (c) => ROW_CAPS[Math.min(ROW_CAPS.length - 1, Math.max(0, ROW_CAPS.indexOf(c)) + 1)];
+
 /** Graph data for the live workspace: node records (pages + rows) and the link index. Rows are listed once per call. */
 async function loadData(ws, pages) {
   let rows = [];
@@ -89,9 +94,29 @@ function mountGraph(host, src, opts) {
     const gs = f.repo ? repos[0]?.graphSize : null;
     return { rules: repoRules(repos), sizeMode: gs === "fixed" || gs === "letters" ? gs : "links" };
   };
+  // legend over the canvas: line styles are named, never colour alone; the "showing N of M rows" note carries the raise-cap button
+  const legend = h("div", { class: "graph-legend", role: "group", "aria-label": "Graph legend", hidden: true });
+  host.append(legend);
+  const key = (cls, text) => h("span", { class: "graph-key" }, h("i", { class: `graph-key-line ${cls}`, "aria-hidden": "true" }), text);
   const count = () => {
     const g = ctl.view?.graph;
-    if (g) opts.onCount?.(`${g.nodes.length} ${g.nodes.length === 1 ? "page" : "pages"}, ${g.edgeCount} ${g.edgeCount === 1 ? "link" : "links"}`);
+    if (!g) return;
+    let rel = 0, has = 0;
+    const EC = g.edgeClass;
+    if (EC) for (let e = 0; e < g.edgeCount; e++) { if (EC[e] === 1) rel++; else if (EC[e] === 2) has++; }
+    const links = g.edgeCount - rel - has;
+    const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+    opts.onCount?.(`${plural(g.nodes.length, "page", "pages")}, ${plural(links, "link", "links")}${rel ? `, ${plural(rel, "relation", "relations")}` : ""}`);
+    const info = g.rowInfo;
+    const parts = [];
+    if (links) parts.push(key("graph-key-link", "Link (@ or [[)"));
+    if (rel) { parts.push(key("graph-key-rel", "Relation (database column)")); ctl.view?.renderer?.theme && legend.style.setProperty("--graph-rel", ctl.view.renderer.theme.relation || "#c2410c"); }
+    if (has) parts.push(key("graph-key-has", "Database contains row"));
+    if (info?.capped) {
+      parts.push(h("span", { class: "graph-cap-note" }, `Showing ${info.shown} of ${info.shown + info.capped} rows`, opts.onRaiseCap ? h("button", { type: "button", onClick: () => opts.onRaiseCap() }, "Show more") : null));
+    }
+    legend.replaceChildren(...parts.filter(Boolean));
+    legend.hidden = !parts.length || !(rel || has || info?.capped);
   };
   const start = async () => {
     const pages = src.pages();
@@ -196,9 +221,11 @@ export function renderGraphPage(main, env, { repoId = null } = {}) {
     search: "",
     orphans: prefs.orphans !== false,
     includeDbs: Array.isArray(prefs.includeDbs) ? prefs.includeDbs : [],
+    relations: prefs.relations !== false,
+    rowCap: ROW_CAPS.includes(prefs.rowCap) ? prefs.rowCap : ROW_CAPS[0],
     mode: prefs.mode === "list" ? "list" : "canvas"
   };
-  const filter = () => ({ repo: state.repo, search: state.search, orphans: state.orphans, includeDbs: state.includeDbs });
+  const filter = () => ({ repo: state.repo, search: state.search, orphans: state.orphans, includeDbs: state.includeDbs, relations: state.relations, rowCap: state.rowCap });
   const countEl = h("span", { class: "graph-count", role: "status", "aria-live": "polite" }, "Loading…");
   const stage = h("div", { class: "graph-stage" });
   const repoSel = h("select", { class: "graph-repo", "aria-label": "Repository", onChange: (e) => {
@@ -219,6 +246,17 @@ export function renderGraphPage(main, env, { repoId = null } = {}) {
     saveUi({ orphans: state.orphans });
     g.setFilter(filter());
   } }), h("span", {}, "Unlinked pages"));
+  const relations = h("label", { class: "graph-check", title: "Draw database relation columns as dashed edges" }, h("input", { type: "checkbox", checked: state.relations, onChange: (e) => {
+    state.relations = e.target.checked;
+    saveUi({ relations: state.relations });
+    g.setFilter(filter());
+  } }), h("span", {}, "Relations"));
+  const capSel = h("select", { "aria-label": "Most rows to draw", onChange: (e) => {
+    state.rowCap = Number(e.target.value);
+    saveUi({ rowCap: state.rowCap });
+    g.setFilter(filter());
+  } }, ROW_CAPS.map((c) => h("option", { value: String(c), selected: c === state.rowCap }, capLabel(c))));
+  capSel.value = String(state.rowCap);
   const dbs = all.filter((p) => p.type === "database" && !p.sourceId && !isHidden(all, p));
   const dbSummary = h("span", {});
   const setDbLabel = () => dbSummary.replaceChildren(ico("table-properties"), ` Rows${state.includeDbs.length ? ` (${state.includeDbs.length})` : ""}`);
@@ -226,13 +264,14 @@ export function renderGraphPage(main, env, { repoId = null } = {}) {
   const dbBox = h("details", { class: "graph-dbs" }, h("summary", { title: "Show every row of chosen databases (rows linked from or to pages always show)" }, dbSummary), h(
     "div",
     { class: "graph-dbs-list" },
-    h("p", { class: "hint" }, "Rows linked to or from pages always show. Also show every row of:"),
+    h("p", { class: "hint" }, "Rows linked to or from pages always show, and so do rows that relation columns point at. Also show every row of:"),
     dbs.length ? dbs.map((d) => h("label", { class: "graph-check" }, h("input", { type: "checkbox", checked: state.includeDbs.includes(d.id), onChange: (e) => {
       state.includeDbs = e.target.checked ? [...state.includeDbs, d.id] : state.includeDbs.filter((x) => x !== d.id);
       saveUi({ includeDbs: state.includeDbs });
       setDbLabel();
       g.setFilter(filter());
-    } }), h("span", {}, d.title || "Untitled"))) : h("p", { class: "hint" }, "No databases.")
+    } }), h("span", {}, d.title || "Untitled"))) : h("p", { class: "hint" }, "No databases."),
+    h("label", { class: "graph-field" }, h("span", { class: "graph-field-label" }, "Draw at most"), capSel)
   ));
   const rulesBtn = h("button", { type: "button", class: "graph-rules-btn", disabled: !state.repo, title: state.repo ? "Style rules for this repository" : "Choose a repository to edit its style rules", onClick: () => {
     const repo = env.pages().find((p) => p.id === state.repo);
@@ -243,7 +282,7 @@ export function renderGraphPage(main, env, { repoId = null } = {}) {
     "header",
     { class: "graph-head" },
     h("div", { class: "graph-title" }, h("h1", {}, ico("waypoints"), " Graph"), countEl),
-    h("div", { class: "graph-tools", role: "toolbar", "aria-label": "Graph filters" }, repoSel, search, orphans, dbBox, modeToggle(state.mode, (m) => {
+    h("div", { class: "graph-tools", role: "toolbar", "aria-label": "Graph filters" }, repoSel, search, orphans, relations, dbBox, modeToggle(state.mode, (m) => {
       state.mode = m;
       saveUi({ mode: m });
       g.setMode(m);
@@ -256,13 +295,19 @@ export function renderGraphPage(main, env, { repoId = null } = {}) {
     key: state.repo ? `repo:${state.repo}` : "workspace",
     filter,
     mode: state.mode,
-    onCount: (t) => (countEl.textContent = t)
+    onCount: (t) => (countEl.textContent = t),
+    onRaiseCap: () => {
+      state.rowCap = nextCap(state.rowCap);
+      capSel.value = String(state.rowCap);
+      saveUi({ rowCap: state.rowCap });
+      g.setFilter(filter());
+    }
   });
   return g;
 }
 
 // ---------- local graph side panel ----------
-let panel = null; // { el, g, pageId, depth }
+let panel = null; // { el, g, pageId, depth, relations, rowCap }
 export const localGraphOpen = () => !!panel;
 export function closeLocalGraph() {
   if (!panel) return;
@@ -277,6 +322,8 @@ export function toggleLocalGraph(env, pageId) {
   const prefs = uiPrefs();
   const depth = [1, 2, 3].includes(prefs.depth) ? prefs.depth : 1;
   const mode = prefs.localMode === "list" ? "list" : "canvas";
+  const relations = prefs.relations !== false;
+  const rowCap = ROW_CAPS.includes(prefs.rowCap) ? prefs.rowCap : ROW_CAPS[0];
   const stage = h("div", { class: "graph-stage" });
   const depthSel = h("select", { "aria-label": "Depth", onChange: (e) => {
     panel.depth = Number(e.target.value);
@@ -284,6 +331,12 @@ export function toggleLocalGraph(env, pageId) {
     panel.g.setLocal({ focusId: panel.pageId, depth: panel.depth });
   } }, [1, 2, 3].map((d) => h("option", { value: String(d), selected: d === depth }, `${d} step${d === 1 ? "" : "s"}`)));
   depthSel.value = String(depth);
+  const relBox = h("label", { class: "graph-check", title: "Draw database relation columns as dashed edges" }, h("input", { type: "checkbox", checked: relations, onChange: (e) => {
+    panel.relations = e.target.checked;
+    saveUi({ relations: panel.relations });
+    panel.g.setFilter(localFilter());
+  } }), h("span", {}, "Relations"));
+  const localFilter = () => ({ relations: panel?.relations ?? relations, rowCap: panel?.rowCap ?? rowCap });
   const countEl = h("span", { class: "graph-count", role: "status", "aria-live": "polite" });
   const el = h(
     "aside",
@@ -292,15 +345,20 @@ export function toggleLocalGraph(env, pageId) {
       saveUi({ localMode: m });
       panel.g.setMode(m);
     }), h("button", { type: "button", class: "icon graph-panel-close", title: "Close local graph", "aria-label": "Close local graph", onClick: closeLocalGraph }, ico("x"))),
-    countEl,
+    h("div", { class: "graph-panel-opts" }, relBox, countEl),
     stage
   );
   document.body.append(el);
   document.documentElement.classList.add("has-graph-panel");
-  panel = { el, pageId, depth, g: null };
+  panel = { el, pageId, depth, relations, rowCap, g: null };
   panel.g = mountGraph(stage, { ws: env.ws, pages: env.pages, open: openNode(env) }, {
     key: "local",
-    filter: () => ({}),
+    filter: localFilter,
+    onRaiseCap: () => {
+      panel.rowCap = nextCap(panel.rowCap);
+      saveUi({ rowCap: panel.rowCap });
+      panel.g.setFilter(localFilter());
+    },
     local: () => ({ focusId: panel?.pageId ?? pageId, depth: panel?.depth ?? depth }),
     mode,
     onCount: (t) => (countEl.textContent = t)

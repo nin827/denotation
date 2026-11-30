@@ -23,7 +23,7 @@ const reduced = () => !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce
 function signature(g) {
   let h = g.nodes.length * 2654435761 >>> 0, c = 0;
   const hs = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; };
-  for (let e = 0; e < g.edgeCount; e++) { h = (h + hs(g.nodes[g.source[e]].id + ">" + g.nodes[g.target[e]].id)) >>> 0; c++; }
+  for (let e = 0; e < g.edgeCount; e++) { h = (h + hs(g.nodes[g.source[e]].id + ">" + g.nodes[g.target[e]].id + (g.edgeClass?.[e] ? "#" + g.edgeClass[e] : ""))) >>> 0; c++; }
   for (const p of g.nodes) h = (h + hs(String(p.id))) >>> 0;
   return h + ":" + c;
 }
@@ -137,7 +137,7 @@ export function createGraphView(container, options = {}) {
     lastSig = sig;
     runner?.stop();
     wrap.dataset.state = "layout";
-    canvas.setAttribute("aria-label", `Graph of ${g.nodes.length} pages and ${g.edgeCount} links. The list view lists them for keyboard and screen reader use.`);
+    canvas.setAttribute("aria-label", `Graph of ${g.nodes.length} pages and ${g.edgeCount} connections. The list view lists them for keyboard and screen reader use.`);
     const allKnown = warm.count === g.nodes.length;
     renderer.setGraph(g, style, allKnown && g.nodes.length ? warm.positions : null);
     list.setGraph(g);

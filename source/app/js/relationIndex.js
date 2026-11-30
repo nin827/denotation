@@ -59,10 +59,15 @@ export const relationTitles = (col, ids) => relationItems(col, ids).map((x) => x
 export function idsForTitles(col, titles) {
   const entry = index.get(col?.config?.target);
   if (!entry) return [];
-  const by = new Map();
-  for (const [id, t] of entry.titles) {
-    const k = String(t).trim().toLowerCase();
-    if (k && !by.has(k)) by.set(k, id);
+  // lower-cased title -> row id, built once per entry (a paste of many cells asks for it per cell) and dropped when a title changes
+  let by = entry.by;
+  if (!by) {
+    by = new Map();
+    for (const [id, t] of entry.titles) {
+      const k = String(t).trim().toLowerCase();
+      if (k && !by.has(k)) by.set(k, id);
+    }
+    entry.by = by;
   }
   const out = [];
   for (const t of titles ?? []) {

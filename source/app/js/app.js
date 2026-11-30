@@ -442,7 +442,7 @@ async function route() {
     mainEl.replaceChildren(header, body);
     // an archived (or trashed) database is read-only until restored
     const frozen = isHidden(pages, page);
-    await renderDatabase(body, ws, page, { onOpenRow: (id) => env.openRow(id), onOpenPage: (id) => env.open(id), frozen });
+    await renderDatabase(body, ws, page, { onOpenRow: (id) => env.openRow(id), onOpenPage: (id) => env.open(id), frozen, pageEnv: env });
   } else {
     renderDocPage(mainEl, env, page);
     if (target?.box) showBox(target.box, page.id);

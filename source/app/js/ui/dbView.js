@@ -1,7 +1,8 @@
 import { colLabel } from "../columnNames.js";
+import { databaseMenuItems } from "./dbPageMenu.js";
 import { applyFormulas, formulaShown, isErrorValue, renameColumnRefs } from "../formula.js";
 import { validate, describe, typeLabel, rollupShown, rollupErrorTitle, rollupTitle } from "../schema.js";
-import { applyRollups, loadRelated, hasRelations, rowTitle, titleColumn } from "../relations.js";
+import { applyRollups, loadRelated, hasRelations, rowTitle, titleColumn, rowLocalColumns } from "../relations.js";
 import { refreshRelated, loadFormulaEnv } from "../formulaRefresh.js";
 import {
   ensureViews,
@@ -70,7 +71,7 @@ const activeView = new Map();
  *   save     async (link) => ..., stores the views instead of ws.savePage(link) (a custom view lives in the block)
  *   readOnly rows, columns and views of a virtual table source cannot be edited
  */
-export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpenPage, embed = null, frozen = false } = {}) {
+export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpenPage, embed = null, frozen = false, pageEnv = null } = {}) {
   // frozen: an archived or trashed database page, shown read-only (rows can still be opened)
   const readOnly = !!embed?.readOnly || frozen;
   const onOpenRow = embed?.readOnly ? null : openRow;
@@ -100,17 +101,21 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       else delete data.columnGroups;
     }, enumerable: true }
   });
-  let rows = await ws.listRows(data.id);
+  let rows = null;
   // related databases (relation titles, rollup sources): loaded fresh on every open and reload, once each
   let related = new Map();
   let formulaDbs = [];
   const loadRel = async () => {
     const pages = ws.listPages ? await ws.listPages().catch(() => null) : null;
-    related = hasRelations(data.columns) ? await loadRelated(ws, data.columns, { pages, self: { db: data, rows } }).catch(() => new Map()) : new Map();
+    related = hasRelations(data.columns) ? await loadRelated(ws, data.columns, { pages, self: rows ? { db: data, rows } : null }).catch(() => new Map()) : new Map();
     // the other databases that #column.<db>.<col> / #row.<db>.<row> formulas read
     formulaDbs = pages ? await loadFormulaEnv(ws, pages, data).catch(() => []) : [];
   };
-  await loadRel();
+  // this database's rows and the databases it relates to are read at the same time, unless a relation points back at itself (it then needs its own rows first)
+  if (data.columns.some((c) => (c.type === "relation" || c.type === "backlink") && c.config?.target === data.id)) {
+    rows = await ws.listRows(data.id);
+    await loadRel();
+  } else [rows] = await Promise.all([ws.listRows(data.id), loadRel()]);
   const rowPages = data.rowPages !== false;
   const openLabel = rowPages ? "Open as page" : "Open properties";
   // row templates of this database ("New row from template")
@@ -160,32 +165,45 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     const gen = ++depGen;
     depTimer = setTimeout(async () => {
       try {
-        await refreshRelated(ws, await ws.listPages(), data.id, { isStale: () => gen !== depGen });
+        await refreshRelated(ws, await ws.listPages(), data.id, { isStale: () => gen !== depGen, known: new Map([[data.id, { db: data, rows, byId: rowById() }]]) });
       } catch {
       }
     }, 1500);
   };
-  const settle = () => {
-    noteNumberStats(db.columns, rows);
+  // id -> row, rebuilt only when the rows array changed (settle runs after every edit: not an O(rows) allocation each time)
+  let byIdMemo = null;
+  const rowById = () => (byIdMemo?.rows === rows && byIdMemo.n === rows.length ? byIdMemo.map : (byIdMemo = { rows, n: rows.length, map: new Map(rows.map((r) => [r.id, r])) }).map);
+  // Computed columns that read only their own row (see rowLocalColumns) are recomputed for the edited rows alone: the
+  // same result as a full pass, without touching every row of a big database on each edit.
+  let localMemo = null;
+  const rowLocal = () => {
+    const sig = db.columns.map((c) => `${c.id}|${c.type}|${c.config?.expr ?? ""}|${c.config?.target ?? ""}`).join("\u0001");
+    if (localMemo?.sig !== sig) localMemo = { sig, local: rowLocalColumns(db.columns, data.id) };
+    return localMemo.local;
+  };
+  /** Recompute rollups and formulas, then repaint the computed cells that are drawn. `only` = the rows just edited: when given and safe, only those are recomputed. */
+  const settle = (only = null) => {
+    const part = only && settled && rowLocal() ? only.filter((r) => r?.values) : null;
+    const target = part ?? rows;
+    if (!part || db.columns.some((c) => c.type === "number" && c.config?.visual)) noteNumberStats(db.columns, rows);
     // rollups first (formulas can read them); a self relation reads the live rows
     if (related.has(data.id)) related.set(data.id, { db: data, rows, byId: new Map(rows.map((r) => [r.id, r])) });
-    const changedRows = new Set(applyRollups(db.columns, rows, related, { db: data, databases: formulaDbs }));
-    for (const r of applyFormulas(db.columns, rows, { db: data, databases: formulaDbs, title: (r) => rowTitle(db, r) })) changedRows.add(r);
+    const changedRows = new Set(applyRollups(db.columns, target, related, { db: data, databases: formulaDbs }));
+    for (const r of applyFormulas(db.columns, target, { db: data, databases: formulaDbs, title: (r) => rowTitle(db, r) })) changedRows.add(r);
     const ch = [...changedRows];
     if (ch.length > 1 && ws.saveRows) saveRowsQueued(ch).catch(() => {});
     else for (const r of ch) saveRow(r).catch(() => {});
     if (settled) refreshDependents();
     settled = true;
     // back-reference cells repaint from the freshly computed ids (a self relation changes them when a row is edited)
-    let backById = null;
     for (const el of root.querySelectorAll("[data-brow]")) {
       const col = db.columns.find((c) => c.id === el.dataset.bcol);
-      const row = (backById ??= new Map(rows.map((r) => [r.id, r]))).get(el.dataset.brow);
+      const row = rowById().get(el.dataset.brow);
       if (col && row) el.replaceWith(backlinkCell(col, row.values?.[col.id], { rowId: row.id, wrap: el.classList.contains("wrap") }));
     }
     const els = root.querySelectorAll("[data-frow]");
     if (!els.length) return;
-    const byId = new Map(rows.map((r) => [r.id, r]));
+    const byId = rowById();
     const colById = new Map(db.columns.map((c) => [c.id, c]));
     for (const el of els) {
       const row = byId.get(el.dataset.frow);
@@ -274,14 +292,14 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         if (readOnly) throw new Error(noWrite().error);
         const row = await ws.createRow(data, patch);
         rows.push(row);
-        settle();
+        settle([row]);
         return row;
       },
       async removeRow(row) {
         if (readOnly) return;
         await ws.deleteRow(row.id);
         rows = rows.filter((r) => r.id !== row.id);
-        settle();
+        settle([]);
       },
       /** Validates a raw input for one cell and saves it. Returns { ok, error }.
        *  `defer` skips the save and the formula pass: the caller then hands every touched row to commitRows once. */
@@ -292,7 +310,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         row.values[col.id] = r.value;
         if (!defer) {
           saveRow(row).catch((e) => toast(e.message, "error"));
-          settle();
+          settle([row]);
         }
         return r;
       },
@@ -301,7 +319,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         const uniq = [...new Set(list)];
         if (uniq.length > 1 && ws.saveRows) saveRowsQueued(uniq).catch((e) => toast(e.message, "error"));
         else for (const row of uniq) saveRow(row).catch((e) => toast(e.message, "error"));
-        settle();
+        settle(uniq);
       }
     };
   };
@@ -535,7 +553,9 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
           await saveViews();
           draw();
         }, redraw: drawBody }) }, ico("sliders-horizontal"), toolLabel("Properties"), badge(view.hidden.length)),
-        h("button", { class: "icon tool-more", title: "More: layout, row height, CSV", "aria-label": "More", "aria-haspopup": "menu", onClick: (e) => openMenu(e.currentTarget, [
+        h("button", { class: "icon tool-more", title: "More: database, layout, row height, CSV", "aria-label": "More", "aria-haspopup": "menu", onClick: (e) => openMenu(e.currentTarget, [
+          pageEnv ? { label: "Database:", icon: ico("database"), items: databaseMenuItems(pageEnv, link, { locked: frozen }) } : null,
+          pageEnv ? { separator: true } : null,
           ["table", "sheet"].includes(view.type) ? { label: "Layout\u2026", icon: ico("move-horizontal"), onSelect: () => openLayoutMenu(e.currentTarget, api()) } : null,
           ["table", "sheet"].includes(view.type) ? { label: "Row height\u2026", icon: ico("rows-3"), onSelect: () => openRowHeight() } : null,
           ["table", "sheet"].includes(view.type) ? { separator: true } : null,
@@ -646,7 +666,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         { class: `${frozenClass(a, i)}${wrapClass(a, col)}${displayClass(a, col)}`.trim(), style: cellStyle(a, col, i) },
         ...(col.stub ? [h("button", { class: "stub-cell", tabindex: -1, title: `${colLabel(col)}: click to expand`, "aria-label": `Expand ${colLabel(col)}`, onClick: () => a.toggleGroup(col.groupId) })] : withRowIcon(a, col, row, renderCell(col, row.values[col.id], (v) => {
           row.values[col.id] = v;
-          settle();
+          settle([row]);
           saveRow(row).catch((e) => toast(e.message, "error"));
           keys.refresh(table); // key columns: recompute over all rows and repaint
         }, { display: a.displayOf(col), rowId: row.id, readOnly, dbId: data.id })))

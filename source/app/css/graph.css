@@ -166,3 +166,17 @@
 /* the rules dialog is wider than the default modal so each rule fits on two rows */
 .modal:has(.graph-rules-box) { width: min(640px, calc(100vw - 24px)); max-width: none; }
 .graph-rule-then .graph-icon-field button { min-height: 32px; }
+
+/* ---------- legend and row-cap note over the graph canvas ---------- */
+.graph-legend { position: absolute; z-index: 2; left: var(--sp-8); bottom: var(--sp-8); max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-12); padding: 4px 8px; font-size: var(--fs-sm); color: var(--text); background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--border); border-radius: var(--radius); }
+.graph-legend[hidden] { display: none; }
+.graph-key { display: inline-flex; align-items: center; gap: var(--sp-6); white-space: nowrap; }
+.graph-key-line { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--muted); }
+.graph-key-rel { border-top: 2px dashed var(--graph-rel, #c2410c); }
+.graph-key-has { border-top-color: var(--border); opacity: .7; }
+.graph-cap-note { display: inline-flex; align-items: center; gap: var(--sp-8); }
+.graph-cap-note button { min-height: 28px; padding: 2px 8px; }
+.graph-panel-opts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-4) var(--sp-12); }
+.graph-dbs-list .graph-field { margin-top: 6px; }
+.graph-dbs-list select { min-height: 32px; }
+@media (max-width: 700px) { .graph-dbs-list select { font-size: 16px; } }

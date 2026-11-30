@@ -9,7 +9,7 @@ import { createLayout, importPositions, rng } from "../../source/app/js/graph/la
 const P = (id, extra = {}) => ({ id, title: id.toUpperCase(), kind: "page", repo: "r1", ...extra });
 const edgesOf = (g) => {
   const out = [];
-  for (let e = 0; e < g.edgeCount; e++) out.push(`${g.nodes[g.source[e]].id}${g.twoWay[e] ? "<->" : "->"}${g.nodes[g.target[e]].id}`);
+  for (let e = 0; e < g.edgeCount; e++) if (!g.edgeClass[e]) out.push(`${g.nodes[g.source[e]].id}${g.twoWay[e] ? "<->" : "->"}${g.nodes[g.target[e]].id}`);
   return out.sort();
 };
 const ids = (g) => g.nodes.map((p) => p.id).sort();
@@ -120,7 +120,7 @@ test("link index: update returns false when nothing changed and bumps version ot
 });
 
 test("normalizeFilter defaults", () => {
-  assert.deepEqual(normalizeFilter(), { repo: null, includeDbs: [], orphans: true, search: "", kinds: null, where: [], focus: null, depth: 1 });
+  assert.deepEqual(normalizeFilter(), { repo: null, includeDbs: [], orphans: true, search: "", kinds: null, where: [], focus: null, depth: 1, relations: true, rowCap: 1500 });
   assert.equal(normalizeFilter({ depth: 99 }).depth, 10);
 });
 

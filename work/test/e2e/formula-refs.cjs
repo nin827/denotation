@@ -59,6 +59,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     await page.waitForSelector(".db-table");
     const menu = async (label) => {
       await page.locator("button[aria-label='Page options']").click();
+      await page.locator(".menu-item", { hasText: /^Database:/ }).click();
       await page.locator(".menu-item", { hasText: label }).first().click();
     };
     await menu("Rename");

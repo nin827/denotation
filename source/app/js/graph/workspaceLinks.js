@@ -120,6 +120,8 @@ export function graphNodes(pages, rows = []) {
   };
   const out = [];
   const dbs = new Map();
+  // a relation is two-way when its target database has a back column mirroring it
+  const hasBack = (col, dbId) => (byId.get(col.config.target)?.columns || []).some((c) => c?.type === "backlink" && c.config?.target === dbId && c.config?.relation === col.id);
   for (const p of byId.values()) {
     const s = info(p);
     if (s.hidden) continue;
@@ -138,10 +140,19 @@ export function graphNodes(pages, rows = []) {
     const cols = db.page.columns || [];
     const props = {};
     for (const c of cols) if (c && typeof c.name === "string") props[c.name] = r.values?.[c.id];
+    // relation columns: the related row ids (graph/model.js draws one edge per value; a back column on the target makes it two-way)
+    let rels = null;
+    for (const c of cols) {
+      if (c?.type !== "relation" || typeof c.config?.target !== "string") continue;
+      const v = r.values?.[c.id];
+      const to = Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+      if (to.length) (rels ??= []).push({ two: hasBack(c, r.dbId), to });
+    }
     // labels too, so graph rules can name a column as it is shown (a name wins over a label)
     for (const c of cols) if (c && typeof c.label === "string" && c.label.trim() && !Object.hasOwn(props, c.label.trim())) props[c.label.trim()] = r.values?.[c.id];
     const title = rowText(r.values?.[cols[0]?.id]).trim() || "Untitled";
     const node = { id: r.id, title, kind: "row", repo: db.repo, db: r.dbId, props };
+    if (rels) node.rels = rels;
     if (r.icon) node.icon = r.icon;
     if (r.graph && typeof r.graph === "object") node.graph = r.graph;
     out.push(node);

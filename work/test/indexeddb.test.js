@@ -548,3 +548,18 @@ test("dbidx: rows written around the adapter (a script, an older app version) ar
   assert.equal((await dump(fake, "dbidx")).size, 3);
   b.close();
 });
+test("dbidx: a database owning many rows (range read) and a small one (index reads) give the same rows as a full scan", async () => {
+  const fake = createFakeIndexedDB();
+  const a = await open(fake);
+  const list = [];
+  for (let i = 0; i < 60; i++) list.push(row(i, i < 40 ? "big" : i < 43 ? "small" : "mid" + (i % 3)));
+  await a.setMany("rows", list);
+  const plain = await open(fake, memStorage(), { useIndex: false });
+  for (const db of ["big", "small", "mid0", "mid1", "mid2", "none"]) {
+    assert.deepEqual(ids(await a.list("rows", { dbId: db })), ids(await plain.list("rows", { dbId: db })), db);
+  }
+  assert.equal((await a.list("rows", { dbId: "big" })).length, 40);
+  assert.equal((await a.list("rows", { dbId: "small" })).length, 3);
+  a.close();
+  plain.close();
+});

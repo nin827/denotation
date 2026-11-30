@@ -135,6 +135,7 @@ async function enableCreate(col, entry, dlg) {
     const patch = { [tcol.id]: r.value };
     const row = own && own.dbId === target ? await own.addRow(patch) : await ws.createRow(db, patch);
     entry.titles.set(row.id, text);
+    entry.by = null;
     return { id: row.id, label: text, remove: () => (own && own.dbId === target ? own.removeRow(row) : ws.deleteRow(row.id)) };
   });
 }

@@ -15,20 +15,18 @@ import { descBlock, colIcon } from "./colDesc.js";
 import { pickIcon } from "./rowIcon.js";
 import { createBlockEditor } from "./blockEditor.js";
 import { inlineResolver, blockTexts } from "./inlineChips.js";
-import { setDataSource } from "../sources.js";
 import { propsPanel } from "./propsPanel.js";
-import { autoCalloutsBox, openRulesEditor } from "./autoCalloutsUi.js";
+import { autoCalloutsBox } from "./autoCalloutsUi.js";
 import { propMap, rowPropMap } from "../autoCallouts.js";
 import { frontMatter, cleanProps } from "../pageProps.js";
 import { applyPreset } from "../blocks/callout.js";
-import { openModal } from "./modal.js";
 import { exportCtx } from "../links.js";
 import { backlinksBox } from "./backlinks.js";
 import { toggleLocalGraph, localGraphOpen, openAppearance } from "./graphView.js";
 import { renderRepoBody } from "./workspaceViews.js";
 import { repoHomeOf, setRepoHome } from "../repoNames.js";
 import { openRepoRename } from "./repoRename.js";
-import { openDbRename, openPrimaryKey } from "./dbRename.js";
+import { databaseMenuItems, editRules, useTemplate } from "./dbPageMenu.js";
 import { refsChanged } from "./termsUi.js";
 
 const COVERS = {
@@ -389,22 +387,6 @@ function templateBanner(env, page) {
     !page.templateFor || db ? h("button", { class: "tpl-use", onClick: () => useTemplate(env, page) }, ico("plus"), db ? " New row from this template" : " New page from this template") : null
   );
 }
-/** A page (or, for a row template, a row) made from this template. */
-async function useTemplate(env, t) {
-  await env.persistence.flush();
-  if (t.templateFor) {
-    const db = env.pages().find((p) => p.id === t.templateFor && p.type === "database");
-    if (!db) return toast("The database of this row template is gone.", "error");
-    const row = await env.ws.createRowFromTemplate(db, t.id);
-    await env.refresh();
-    toast("Row added from template");
-    return db.rowPages === false ? env.open(db.id) : env.openRow(row.id);
-  }
-  const pages = env.pages();
-  const parent = pages.find((p) => p.id === t.parentId && ["doc", "repo"].includes(p.type) && !isHidden(pages, p) && !inTemplate(pages, p));
-  const repo = ancestors(pages, t.id).find((p) => p.type === "repo");
-  return env.create("template", parent?.id ?? repo?.id ?? null, { templateId: t.id });
-}
 async function deleteForever(env, page) {
   const ok = await confirmDialog(`Permanently delete "${page.title || "Untitled"}" and everything inside it? This can't be undone.`, { title: "Delete forever", confirmLabel: "Delete forever" });
   if (!ok) return;
@@ -425,69 +407,6 @@ export async function archiveWithConfirm(env, page) {
     env.open(page.id);
   } }, sticky: false });
   return true;
-}
-/**
- * Row pages on/off for a database. Turning it off when rows have written bodies asks where those bodies go:
- * Move to Archive or Delete (to Trash). Nothing changes on Cancel.
- */
-async function toggleRowPages(env, db) {
-  const { ws } = env;
-  await env.persistence.flush();
-  const on = db.rowPages === false;
-  if (on) {
-    await ws.setRowPages(db.id, true);
-    toast("Row pages are on: each row opens as a page.");
-    await env.refresh();
-    return env.rerender();
-  }
-  const written = await ws.rowsWithBodies(db.id);
-  let bodies = null;
-  if (written.length) {
-    bodies = await new Promise((resolve) => {
-      let picked = null;
-      openModal({
-        title: "Turn off row pages",
-        content: h("div", {}, h("p", {}, `${written.length} row${written.length === 1 ? " has" : "s have"} written content in ${written.length === 1 ? "its" : "their"} page body. Where should ${written.length === 1 ? "it" : "they"} go?`),
-          h("p", { class: "hint" }, "Each body becomes a page titled after its row, with the row's values as properties. Move to Archive keeps them read-only in the Archive; Delete moves them to the Trash. The rows and their values stay in the database.")),
-        actions: [
-          { label: "Cancel" },
-          { label: "Delete", class: "danger rp-trash", run: () => {
-            picked = "trash";
-          } },
-          { label: "Move to Archive", class: "primary rp-archive", run: () => {
-            picked = "archive";
-          } }
-        ],
-        onClose: () => resolve(picked)
-      });
-    });
-    if (!bodies) return;
-  }
-  const r = await ws.setRowPages(db.id, false, { bodies });
-  if (!r.ok) return toast("Row pages could not be turned off.", "error");
-  toast(r.moved ? `Row pages are off. ${r.moved} row bod${r.moved === 1 ? "y" : "ies"} moved to ${bodies === "trash" ? "the Trash" : "the Archive"}.` : "Row pages are off: rows are data only.");
-  await env.refresh();
-  env.rerender();
-}
-/** Rules editor for a page or database; `holder` is saved with the cleaned list. */
-function editRules(env, holder) {
-  const isDb = holder.type === "database";
-  const all = env.pages();
-  const names = isDb ? (holder.sourceId ? all.find((p) => p.id === holder.sourceId)?.columns ?? [] : holder.columns ?? []).map((c) => c.name)
-    : [...(holder.props ?? []).map((p) => p.name), ...all.filter((p) => p.parentId === holder.id).flatMap((p) => (p.props ?? []).map((x) => x.name)), "Title"];
-  openRulesEditor({
-    rules: holder.autoCallouts,
-    propNames: names,
-    where: isDb ? "These rules apply to the row pages of this database (column names)." : holder.template ? "Pages made from this template get a copy of these rules." : "These rules apply to this page and its sub-pages (unless a nearer page has its own).",
-    onSave: async (list) => {
-      if (list.length) holder.autoCallouts = list;
-      else delete holder.autoCallouts;
-      await env.persistence.flush();
-      await env.ws.savePage(holder);
-      toast(list.length ? `${list.length} automatic callout rule${list.length === 1 ? "" : "s"} saved` : "Automatic callouts removed");
-      env.rerender();
-    }
-  });
 }
 function pageMenuItems(env, target, opts) {
   const { ws } = env;
@@ -512,27 +431,13 @@ function pageMenuItems(env, target, opts) {
   const items = [{ label: target.icon || target.iconFile ? "Change icon" : "Add icon", icon: ico("shapes"), onSelect: () => pickIcon(env, ws, target, isRow, document.querySelector(".page-title")) }];
   if (!isRow) {
     if (opts.addProperty) items.push({ label: "Add a property", icon: ico("list-plus"), onSelect: () => opts.addProperty() });
-    if (["doc", "database"].includes(target.type) && !opts.locked) {
+    if (target.type === "doc" && !opts.locked) {
       const n = target.autoCallouts?.length ?? 0;
       items.push({ label: "Automatic callouts…", icon: ico("wand-sparkles"), hint: n ? `${n} rule${n === 1 ? "" : "s"}` : null, onSelect: () => editRules(env, target) });
     }
-    if (target.type === "database" && !target.sourceId) {
-      items.push({
-        label: target.dataSource ? "Data source (on)" : "Data source",
-        icon: ico("database-zap"),
-        hint: target.dataSource ? "listed first in pickers" : null,
-        onSelect: async () => {
-          setDataSource(target, !target.dataSource);
-          await ws.savePage(target);
-          await env.refresh();
-          env.rerender();
-        }
-      });
-      const on = target.rowPages !== false;
-      items.push({ label: on ? "Row pages (on)" : "Row pages (off)", icon: ico(on ? "square-check" : "square"), hint: on ? "rows open as pages" : "rows are data only", onSelect: () => toggleRowPages(env, target) });
-      const rowTemplates = all.filter((p) => p.template && p.templateFor === target.id && !isHidden(all, p));
-      items.push({ label: "New row template", icon: ico("layout-template"), onSelect: () => newRowTemplate(env, target) });
-      if (rowTemplates.length) items.push({ label: "New row from template:", icon: ico("copy-plus"), items: rowTemplates.map((t) => ({ label: t.title || "Untitled", icon: pageIcon(t), onSelect: () => useTemplate(env, t) })) });
+    if (target.type === "database") {
+      const dbItems = databaseMenuItems(env, target, { locked: opts.locked });
+      if (dbItems.length) items.push({ label: "Database:", icon: ico("database"), items: dbItems });
     }
     if (target.type === "doc") {
       items.push({ label: target.template ? "Template (on)" : "Template", icon: ico("layout-template"), hint: target.template ? "listed under Templates" : null, onSelect: async () => {
@@ -559,8 +464,9 @@ function pageMenuItems(env, target, opts) {
       }
     }
     if (target.type !== "repo" && target.type !== "sync") {
-      items.push({ label: localGraphOpen() ? "Local graph (on)" : "Local graph", icon: ico("waypoints"), hint: localGraphOpen() ? "close" : null, onSelect: () => toggleLocalGraph(env, target.id) });
-      if (!opts.locked) items.push({ label: "Graph appearance\u2026", icon: ico("palette"), hint: target.graph ? "custom" : null, onSelect: () => openAppearance(env, target) });
+      const graphItems = [{ label: "Local graph", icon: ico("waypoints"), checked: localGraphOpen(), hint: localGraphOpen() ? "close" : null, onSelect: () => toggleLocalGraph(env, target.id) }];
+      if (!opts.locked) graphItems.push({ label: "Graph appearance…", icon: ico("palette"), hint: target.graph ? "custom" : null, onSelect: () => openAppearance(env, target) });
+      items.push({ label: "Graph:", icon: ico("waypoints"), items: graphItems });
     }
     if (target.type === "repo") {
       const home = repoHomeOf(target);
@@ -582,23 +488,11 @@ function pageMenuItems(env, target, opts) {
         ] }
       );
     }
-    if (target.type === "database" && !target.sourceId) {
-      items.push(
-        { label: "Rename\u2026", icon: ico("pencil"), hint: "label and name", onSelect: async () => {
-          await env.persistence.flush();
-          openDbRename(env, target);
-        } },
-        { label: "Primary key\u2026", icon: ico("key-round"), hint: target.primaryKey ? "custom" : "first text column", onSelect: async () => {
-          await env.persistence.flush();
-          openPrimaryKey(env, target);
-        } }
-      );
-    }
-    items.push(
-      { label: target.fullWidth ? "Full width (on)" : "Full width", icon: ico("maximize-2"), onSelect: () => pick("fullWidth") },
-      { label: target.smallText ? "Small text (on)" : "Small text", icon: ico("a-large-small"), onSelect: () => pick("smallText") },
-      { label: target.locked ? "Lock page (on)" : "Lock page", icon: ico("lock"), onSelect: () => pick("locked") }
-    );
+    items.push({ label: "Display:", icon: ico("monitor"), items: [
+      { label: "Full width", icon: ico("maximize-2"), checked: !!target.fullWidth, onSelect: () => pick("fullWidth") },
+      { label: "Small text", icon: ico("a-large-small"), checked: !!target.smallText, onSelect: () => pick("smallText") },
+      { label: "Lock page", icon: ico("lock"), checked: !!target.locked, onSelect: () => pick("locked") }
+    ] });
     if (target.type !== "repo") items.push(
       { label: target.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(target.hidden ? "eye" : "eye-off"), hint: target.hidden ? "now hidden" : null, onSelect: () => setHiddenFlag(env, target, !target.hidden) },
       { label: "Duplicate", icon: ico("copy"), onSelect: async () => {
@@ -638,25 +532,6 @@ function pageMenuItems(env, target, opts) {
     env.leave([target.id]);
   } });
   return items;
-}
-/** A new row template for `db`: a template page with one property per column, next to the database. */
-async function newRowTemplate(env, db) {
-  await env.persistence.flush();
-  const { ws } = env;
-  const all = env.pages();
-  const parent = all.find((p) => p.id === db.parentId && ["doc", "repo"].includes(p.type));
-  const t = await ws.createPage({ type: "doc", title: `${db.title || "Untitled"} row`, parentId: parent?.id ?? db.parentId ?? null });
-  const src = db.sourceId ? all.find((p) => p.id === db.sourceId) ?? db : db;
-  const typeOf = (c) => (["text", "number", "checkbox", "date", "select"].includes(c.type) ? c.type : c.type === "multiSelect" ? "multi" : "text");
-  // computed and relation columns have no page-property equivalent
-  t.props = cleanProps(src.columns.slice(1).filter((c) => !["formula", "rollup", "relation"].includes(c.type)).map((c) => ({ name: c.name, type: typeOf(c), options: c.config?.options ?? [], value: null })));
-  if (!t.props.length) delete t.props;
-  t.template = true;
-  t.templateFor = src.id;
-  await ws.savePage(t);
-  await env.refresh();
-  toast("Row template created: fill in its properties and body.");
-  env.open(t.id);
 }
 function applyLayout(root, page) {
   root.classList.toggle("doc-wide", !!page.fullWidth);

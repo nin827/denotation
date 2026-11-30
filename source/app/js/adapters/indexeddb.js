@@ -180,6 +180,7 @@ function connection(idb, name) {
 }
 
 const rangeOf = (KeyRange, col) => KeyRange.bound(`${col}:`, `${col};`, false, true); // every key starting "<col>:"
+const SCAN_SHARE = 4; // read the whole rows range when the database owns at least 1/SCAN_SHARE of the rows
 
 /**
  * One-time move of the localStorage records (denotion:<pages|rows|tombstones>:<id>) into IndexedDB.
@@ -548,11 +549,21 @@ export function createIndexedDbAdapter({ conn, KeyRange, keyring = null, Channel
       let pair = viaIndex
         ? await conn.run([RECORDS, DBIDX], "readonly", (s) => {
           // the rows of this database (index) plus the encrypted rows (their dbId is only known once opened); one snapshot
-          const out = { keys: [], vals: [] };
+          const out = { keys: [], vals: [], scan: null };
           const nRows = s[RECORDS].count(rangeOf(KeyRange, "rows"));
           const nIdx = s[DBIDX].count();
+          const nDb = s[DBIDX].index("dbId").count(KeyRange.only(filter.dbId));
           const byDb = s[DBIDX].index("dbId").getAllKeys(KeyRange.only(filter.dbId));
+          nDb.onsuccess = () => {
+            // a database that owns a big share of the rows is read with one range read: a get() per key costs about
+            // four times more per row than reading the whole range (measured in Chromium), so the index only pays for small databases
+            if (nRows.result !== nIdx.result || nDb.result * SCAN_SHARE < nRows.result) return;
+            const range = rangeOf(KeyRange, "rows");
+            if (typeof s[RECORDS].getAllRecords === "function") out.scan = s[RECORDS].getAllRecords({ query: range });
+            else out.scan = [s[RECORDS].getAllKeys(range), s[RECORDS].getAll(range)];
+          };
           byDb.onsuccess = () => {
+            if (out.scan) return;
             const enc = s[DBIDX].index("enc").getAllKeys(KeyRange.only(1));
             enc.onsuccess = () => {
               for (const k of new Set([...byDb.result, ...enc.result])) {
@@ -564,6 +575,10 @@ export function createIndexedDbAdapter({ conn, KeyRange, keyring = null, Channel
           };
           return () => {
             if (nRows.result !== nIdx.result) return null; // the index is short (rows written around it): read everything
+            if (out.scan) {
+              const sc = out.scan;
+              return Array.isArray(sc) ? [sc[0].result, sc[1].result] : [sc.result.map((x) => x.key), sc.result.map((x) => x.value)];
+            }
             const live = out.keys.map((k, i) => [k, out.vals[i]]).filter(([, v]) => v !== undefined);
             return [live.map((x) => x[0]), live.map((x) => x[1])];
           };

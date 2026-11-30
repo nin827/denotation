@@ -127,6 +127,7 @@ async function flow(browser, { phone = false } = {}) {
   // 7. local graph panel
   await check("page menu opens the local graph", async () => {
     await page.locator(".page-actions button[aria-label='Page options']").click();
+    await page.locator(".menu-item", { hasText: /^Graph:/ }).click();
     await page.locator(".menu-item", { hasText: "Local graph" }).click();
     await page.waitForSelector(".graph-panel canvas.graph-canvas");
     await page.waitForFunction(() => /^[2-9]\d* pages/.test(document.querySelector(".graph-panel .graph-count")?.textContent || ""));
@@ -141,6 +142,7 @@ async function flow(browser, { phone = false } = {}) {
   // 8. graph appearance
   await check("graph appearance saves a colour", async () => {
     await page.locator(".page-actions button[aria-label='Page options']").click();
+    await page.locator(".menu-item", { hasText: /^Graph:/ }).click();
     await page.locator(".menu-item", { hasText: "Graph appearance" }).click();
     await page.locator(".graph-swatch[aria-label='Green']").click();
     if ((await page.locator(".graph-swatch[aria-label='Green']").getAttribute("aria-pressed")) !== "true") throw new Error("swatch not pressed");

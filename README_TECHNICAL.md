@@ -197,6 +197,7 @@ source/app/
     typeTree.js         Custom (JSON) type trees with stable ids; values <-> names <-> ids (pure)
     typeLibrary.js      per-repository type library (repo.types), linked columns, conversion, usage (pure)
     dbNames.js          database name / label, primary keys, findDbByRef (pure; Node imports it)
+    (perf) adapters/indexeddb.js reads a database's rows with one range read when it owns ≥ 1/4 of all rows (SCAN_SHARE); dbView settle(onlyRows) recomputes only edited rows when relations.rowLocalColumns says every computed column reads its own row; formulaRefresh.refreshRelated takes `known` databases to skip re-listing. Benchmark: work/tools/bench-large-db.mjs.
     keyCheck.js         key columns (col.key, text/number): blank / duplicate detection (pure; marked by ui/dbCols.js keyState)
     sidebarSort.js      sidebar multi-sort (prefs.sidebarSort) and File Name / File ID row labels (pure)
     renameFollow.js     rename follow-ups: formulas, callout rules, graph rules, view-block filters (pure)
