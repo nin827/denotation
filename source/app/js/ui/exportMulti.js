@@ -50,7 +50,7 @@ export function planOf(src, items, opts, now = new Date()) {
  * label "Renamed", aria-pressed and a tooltip with the name when it has its own. Click opens a small anchored prompt (a
  * bottom sheet on phones): Enter confirms, Esc cancels (and keeps the Export window), an empty Confirm clears the name.
  */
-function renameButton(item, placeholder, label, onChange) {
+function renameButton(item, placeholder, label, exts, onChange) {
   const named = !!item.name;
   const input = h("input", { type: "text", class: "ex-rename-input", value: item.name || "", maxlength: 120, spellcheck: "false", autocomplete: "off", placeholder, "aria-label": `File name for ${label}` });
   const btn = h("button", {
@@ -60,14 +60,15 @@ function renameButton(item, placeholder, label, onChange) {
       input.value = item.name || "";
       let ed;
       const confirm = () => {
-        const v = input.value.trim();
+        let v = input.value.trim();
+        for (const x of exts) if (v.length > x.length + 1 && v.toLowerCase().endsWith(`.${x}`)) v = v.slice(0, -(x.length + 1)).trim(); // the app adds the extension itself
         if (v) item.name = v;
         else delete item.name;
         onChange();
       };
       ed = openAnchoredEditor({
         anchor: btn, title: `File name for ${label}`, width: 320,
-        content: h("div", { class: "ex-rename" }, input, h("p", { class: "hint" }, "Empty: use the File name pattern. Tokens such as {date} work.")),
+        content: h("div", { class: "ex-rename" }, input),
         actions: [{ label: "Cancel" }, { label: "Confirm", class: "primary", run: confirm }]
       });
       const keys = (e) => {
@@ -109,10 +110,12 @@ export function itemsEditor(src, state, onChange, opts, onPreview = () => {}) {
       } },
       h("option", { value: "", title: "All rows and columns" }, "All"),
       d.host.views.map((v) => h("option", { value: v.id, selected: item.viewId === v.id }, v.name || "View")))
-      : d.host ? h("span", { class: "hint ex-item-view", title: "All rows and columns" }, "All") : null;
+      : d.host ? h("span", { class: "hint ex-item-view ex-item-view-fixed", title: "All rows and columns" }, "All") : h("span", { class: "ex-item-view ex-item-view-empty", "aria-hidden": "true" });
     const fmts = kind === "missing" ? null : formatsFor(kind, { ...item, name: "" }, opts, mixed);
-    const placeholder = fmts ? itemFileName({ ...item, name: "" }, opts, d.label, now, fmts[0], entries[i].viewName) : "";
-    const nameField = fmts ? renameButton(item, placeholder, d.label, onChange) : null;
+    const extOf = (f) => (f === "png" && opts.png?.jpeg ? "jpg" : f);
+    const exts = fmts ? fmts.map(extOf) : [];
+    const placeholder = fmts ? `${d.label}_{date}` : "";
+    const nameField = fmts ? renameButton(item, placeholder, d.label, exts, onChange) : null;
     const fmtSel = fmts ? h("select", { class: "ex-item-fmt", title: "Format of this item's file", "aria-label": `Format for ${d.label}`, onChange: (e) => {
       if (e.target.value) item.format = e.target.value;
       else delete item.format;
