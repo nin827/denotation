@@ -81,16 +81,16 @@ test("formatsFor: item format, Custom when mixed, export-wide otherwise; CSV onl
   const o = sanitizeOptions({ format: "csv", custom: { pages: "pdf", dbs: ["md", "csv"] } });
   assert.deepEqual(formatsFor("database", {}, o, false), ["csv"]);
   assert.deepEqual(formatsFor("page", {}, o, false), ["md"]);
-  assert.deepEqual(formatsFor("database", {}, o, true), ["md", "csv"]);
+  assert.deepEqual(formatsFor("database", {}, o, true), ["md"], "several stored entries keep the first");
   assert.deepEqual(formatsFor("page", {}, o, true), ["pdf"]);
   assert.deepEqual(formatsFor("database", { format: "pdf" }, o, true), ["pdf"]);
   assert.deepEqual(formatsFor("page", { format: "csv" }, o, true), ["pdf"]);
 });
 test("planFiles: custom expansion, per-item overrides and collisions", () => {
-  const o = sanitizeOptions({ name: "{title}", custom: { pages: "md", dbs: ["csv", "md"] } });
+  const o = sanitizeOptions({ name: "{title}", custom: { pages: "md", dbs: ["csv"] } });
   const plan = planFiles([ent("database", "Sales"), ent("page", "Notes"), ent("page", "Notes"), ent("database", "Old", { format: "pdf", name: "Archive" }), ent("missing", "Gone")], o, now);
-  assert.deepEqual(plan.map((f) => f.name), ["Sales.md", "Sales.csv", "Notes.md", "Notes (2).md", "Archive.pdf"]);
-  assert.deepEqual(plan.map((f) => f.index), [0, 0, 1, 2, 3]);
+  assert.deepEqual(plan.map((f) => f.name), ["Sales.csv", "Notes.md", "Notes (2).md", "Archive.pdf"]);
+  assert.deepEqual(plan.map((f) => f.index), [0, 1, 2, 3]);
   const plain = planFiles([ent("database", "A"), ent("database", "B")], sanitizeOptions({ format: "csv" }), now);
   assert.deepEqual(plain.map((f) => f.name), ["A.csv", "B.csv"]);
   const pages = planFiles([ent("page", "P")], sanitizeOptions({ format: "csv" }), now);

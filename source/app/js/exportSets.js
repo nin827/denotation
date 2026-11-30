@@ -61,6 +61,8 @@ export function selectView(data, view, rows) {
 
 /** True when the (live) item kinds include at least one database AND at least one page ("database" | "page" | "self"). */
 export const isMixed = (kinds) => kinds.includes("database") && kinds.some((k) => k === "page" || k === "self");
+/** Custom "Databases as" is single-select but stored as an array: the first entry (in format order), else ["csv"]. */
+export const customDbs = (dbs) => [ITEM_FORMATS.find((f) => Array.isArray(dbs) && dbs.includes(f)) ?? "csv"];
 /**
  * The formats one item is written in: its own choice (CSV only for databases), else, with mixed items, the Custom choice
  * (opts.custom = { pages, dbs[] }), else the export-wide format (CSV falls back to Markdown for a page).
@@ -69,6 +71,6 @@ export function formatsFor(kind, item, opts, mixed) {
   const db = kind === "database";
   const ok = (f) => ITEM_FORMATS.includes(f) && (f !== "csv" || db);
   if (ok(item?.format)) return [item.format];
-  if (mixed) return db ? [...(opts.custom?.dbs ?? ["csv"])] : [opts.custom?.pages ?? "md"];
+  if (mixed) return db ? customDbs(opts.custom?.dbs) : [opts.custom?.pages ?? "md"];
   return [ok(opts.format) ? opts.format : "md"];
 }

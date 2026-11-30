@@ -134,14 +134,15 @@ function unzip(buf) {
   check(await p2.locator(".ex-custom").count() === 1, "Custom section missing for mixed items");
   check(await p2.locator(".export-dialog .ex-formats button", { hasText: "MD" }).count() === 0, "format buttons should be hidden in Custom mode");
   check(await p2.locator("input[name='ex-custom-pages']").count() === 3, "Pages as: PDF / MD / PNG radios");
-  check(await p2.locator(".ex-custom input[type=checkbox]").count() === 4, "Databases as: four checkboxes");
+  check(await p2.locator(".ex-custom input[name='ex-custom-dbs']").count() === 4 && await p2.locator(".ex-custom input[type=checkbox]").count() === 0, "Databases as: four radios, no checkboxes");
+  check(await p2.locator("input[name='ex-custom-dbs']:checked").count() === 1 && await p2.locator("input[aria-label='Databases as CSV']").isChecked(), "Databases as: CSV selected by default");
   check(await p2.locator(".ex-group").count() === 2 && await p2.locator(".ex-csv").count() === 1 && await p2.locator(".ex-md").count() === 1, "only CSV and MD groups for csv + md output");
   check(await p2.locator(".ex-pdf, .ex-png").count() === 0, "no paper or image group without PDF/PNG");
-  await p2.locator("input[aria-label='Databases as CSV']").click();
-  check(await p2.locator("input[aria-label='Databases as CSV']").isChecked(), "at least one database format must stay ticked");
   await p2.locator("input[aria-label='Databases as MD']").check();
+  check(!(await p2.locator("input[aria-label='Databases as CSV']").isChecked()) && await p2.locator("input[name='ex-custom-dbs']:checked").count() === 1, "selecting MD replaces CSV (single choice)");
+  await p2.locator("input[aria-label='Databases as CSV']").check();
   const preview = await p2.locator(".ex-file").textContent();
-  check(/Column type demo\.csv/.test(preview) && /Column type demo\.md/.test(preview) && /Welcome.*\.md/.test(preview), `files preview: ${preview}`);
+  check(/Column type demo\.csv/.test(preview) && /Welcome.*\.md/.test(preview), `files preview: ${preview}`);
   // fixed widths: the selects and the Rename button keep their size when the option or label changes
   const widths = () => p2.evaluate(() => [...document.querySelectorAll(".ex-item")].map((r) => ["select.ex-item-view", "select.ex-item-fmt", ".ex-item-rename"].map((q) => r.querySelector(q)?.getBoundingClientRect().width ?? null)));
   const lefts = () => p2.evaluate(() => [...document.querySelectorAll(".ex-item")].map((r) => [".ex-item-fmt", ".ex-item-rename", ".ex-item-x"].map((q) => Math.round(r.querySelector(q).getBoundingClientRect().left))));
@@ -215,9 +216,9 @@ function unzip(buf) {
   files = unzip(fs.readFileSync(await dl.path()));
   names = Object.keys(files);
   check(names.some((n) => /^Column type demo/.test(n) && n.endsWith(".csv")), `zip files: ${names}`);
-  check(names.includes("Column type demo.csv") && names.includes("Column type demo.md"), `custom db files: ${names}`);
+  check(names.includes("Column type demo.csv") && !names.includes("Column type demo.md"), `custom db files: ${names}`);
   check(names.some((n) => /^Intro \d{4}-\d{2}-\d{2}\.md$/.test(n)), `per-item name: ${names}`);
-  check(names.length === 3, `3 files expected: ${names}`);
+  check(names.length === 2, `2 files expected: ${names}`);
   const demo = files["Column type demo.csv"] ?? "";
   check(/Name/.test(demo) && /Tags/.test(demo) && /Ada Lovelace/.test(demo), "csv content (all columns)");
   const openMixed = async () => {

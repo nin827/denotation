@@ -12,7 +12,7 @@ import {
   FORMATS, FORMAT_LABEL, PAPER, sanitizeOptions, fileName, printCss, loadStore, saveStore, withPreset, withoutPreset,
   MARGIN_UNITS, fromMm, marginMm, parseMargin, printSetupOf, cleanPrintSetup, samePrintSetup, repoForItems, applyPreset
 } from "../exportOpts.js";
-import { cleanItems, cleanOutput, SELF } from "../exportSets.js";
+import { cleanItems, cleanOutput, customDbs, SELF } from "../exportSets.js";
 import { folderSupported } from "../adapters/folder.js";
 import { sharedHandles } from "../adapters/locations.js";
 import { itemsEditor, outputControls, buildFiles, deliver, handleKey, pickExportFolder, planOf, PdfUnavailable } from "./exportMulti.js";
@@ -130,24 +130,17 @@ export function openExportDialog(src, { format = null } = {}) {
     draw();
   } }, MARGIN_UNITS.map((u) => h("option", { value: u, selected: opts.margin.unit === u }, u)));
   /** Mixed items (databases and pages): Custom replaces the three format buttons. */
-  const customSection = (redraw) => h("fieldset", { class: "ex-custom" }, h("legend", {}, "Custom"),
+  const customSection = (redraw) => (opts.custom.dbs = customDbs(opts.custom.dbs), h("fieldset", { class: "ex-custom" }, h("legend", {}, "Custom"),
     h("div", { class: "ex-custom-row", role: "radiogroup", "aria-label": "Pages as" }, h("span", {}, "Pages as:"),
       [["pdf", "PDF"], ["md", "MD"], ["png", "PNG"]].map(([v, l]) => h("label", { class: "set-check" }, h("input", { type: "radio", name: "ex-custom-pages", value: v, checked: opts.custom.pages === v, onChange: () => {
         opts.custom.pages = v;
         redraw();
       } }), ` ${l}`))),
-    h("div", { class: "ex-custom-row", role: "group", "aria-label": "Databases as" }, h("span", {}, "Databases as:"),
-      FORMATS.map((f) => h("label", { class: "set-check" }, h("input", { type: "checkbox", value: f, checked: opts.custom.dbs.includes(f), "aria-label": `Databases as ${FORMAT_LABEL[f]}`, onChange: (e) => {
-        const set = new Set(opts.custom.dbs);
-        if (e.target.checked) set.add(f);
-        else set.delete(f);
-        if (!set.size) {
-          e.target.checked = true; // at least one format stays ticked
-          return;
-        }
-        opts.custom.dbs = FORMATS.filter((x) => set.has(x));
+    h("div", { class: "ex-custom-row", role: "radiogroup", "aria-label": "Databases as" }, h("span", {}, "Databases as:"),
+      FORMATS.map((f) => h("label", { class: "set-check" }, h("input", { type: "radio", name: "ex-custom-dbs", value: f, checked: opts.custom.dbs[0] === f, "aria-label": `Databases as ${FORMAT_LABEL[f]}`, onChange: () => {
+        opts.custom.dbs = [f];
         redraw();
-      } }), ` ${FORMAT_LABEL[f]}`))),);
+      } }), ` ${FORMAT_LABEL[f]}`)))));
   const draw = () => {
     fixFormat();
     const preview = h("p", { class: "ex-file" }); // the resulting names, for screen readers; the item rows show them
