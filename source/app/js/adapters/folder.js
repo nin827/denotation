@@ -1149,7 +1149,16 @@ export function createFolderAdapter(cache, {
       return failed;
     },
     /** Write every backup now. */
-    backupNow: () => runBackups(),
+    /** Copy this browser to every backup now, or (with an id) to that one backup. Rejects if that backup fails. */
+    async backupNow(id) {
+      if (id == null) return runBackups();
+      const l = locs.find((x) => x.id === id);
+      if (!l || l.role !== "backup") throw new Error("That location is not a backup.");
+      if (!ready(l)) throw new Error(`"${l.name}" needs access first.`);
+      await adapter.flush();
+      await runBackup(l);
+      if (l.state === "error" || l.state === "needs-permission" || l.state === "locked") throw new Error(l.error || `Couldn't copy to "${l.name}".`);
+    },
     /**
      * Read a backup as vault JSON files for importFiles(). Records are restamped to now so they win
      * over newer copies on the next sync. Also returns the newest record date in the backup.

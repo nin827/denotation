@@ -596,6 +596,7 @@ In Chrome or Edge on a computer, **⋯ → Settings → Storage…** lets you ch
 - Deleting a page on one computer also deletes it on the others (unless someone edits it again afterwards).
 
 **Backups** (any number) are **copy-only**: Denotation copies your workspace into them after each sync, but never reads them on its own. Each backup has:
+- **Back up now**, which copies this browser to that backup right away instead of waiting for the next sync.
 - **Restore from this backup…**, which brings the backup's pages and rows back (after a warning). Pages created since the backup are kept.
 - **Make main**, which turns it into the main; the old main becomes a backup.
 

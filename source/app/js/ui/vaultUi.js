@@ -774,6 +774,11 @@ export function createVaultUi(ctx) {
     await store.removeLocation(loc.id);
     toast(`Removed "${loc.name}".`);
   });
+  const backupNowTo = (loc) => run("Back up", async () => {
+    await ctx.flush();
+    await store.backupNow(loc.id);
+    toast(`Copied to "${loc.name}".`);
+  });
   const restoreFrom = (loc) => run("Restore", async () => {
     await ctx.flush();
     const [b, localNewest] = await Promise.all([store.readBackup(loc.id), store.localNewest()]);
@@ -854,6 +859,7 @@ export function createVaultUi(ctx) {
         isMain && !needs ? btn(coolLabel("Pull"), "download", () => transfer("pull"), "", !!coolLeft()) : null,
         isMain && !needs ? btn(coolLabel("Push"), "upload", () => transfer("push"), "", !!coolLeft()) : null,
         !isMain ? btn("Make main", "folder-sync", () => makeMain(loc)) : null,
+        !isMain && !needs ? btn("Back up now", "upload", () => backupNowTo(loc), "loc-backup", loc.state === "syncing" || !!s.job) : null,
         !isMain && !needs ? btn("Restore from this backup…", "rotate-ccw", () => restoreFrom(loc)) : null,
         loc.type === "gdrive" ? btn("Change folder…", "folder-pen", () => changeFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
         !CLOUD[loc.type] && folderSupported() ? btn("Change folder…", "folder-pen", () => changeLocalFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,

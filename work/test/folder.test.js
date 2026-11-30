@@ -1383,3 +1383,15 @@ test("_temporary: files inside it are local only, never read, written or removed
   assert.equal((await cache.get("pages", "a")).title, "A edited");
   assert.equal(snap(), before, "_temporary is untouched");
 });
+
+test("backupNow(id) copies this browser to that backup only, on demand", async () => {
+  const cache = createMemoryAdapter();
+  const fs = createFolderAdapter(cache, { debounceMs: 5 });
+  const b1 = fakeDir("B1"), b2 = fakeDir("B2");
+  const one = await fs.addLocation(b1, { role: "backup" });
+  await fs.addLocation(b2, { role: "backup" });
+  await cache.set("pages", "n", page("n", "New", 500));
+  await fs.backupNow(one.id);
+  assert.equal(JSON.parse(b1.read("pages/n.json")).title, "New");
+  await assert.rejects(() => fs.backupNow("nope"), /not a backup/);
+});
