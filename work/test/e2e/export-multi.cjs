@@ -183,16 +183,16 @@ function unzip(buf) {
   else if (!outcome.err) check(false, `PDF: ${await p2.locator(".modal-error").textContent().catch(() => "?")}`);
   else check(outcome.err && /PDF/.test(await p2.locator(".toast.error").first().textContent()), "PDF neither produced a file nor showed the error");
   errs.splice(0, errs.length, ...errs.filter((e) => !/pdf\/export|404|Failed to load/.test(e)));
-  // PNG: image options, Compression disabled until Replace JPG is ticked; renders or shows the clear error
+  // PNG: image options, Compression disabled until Save as JPG is ticked; renders or shows the clear error
   await openMixed();
   await p2.locator("input[name='ex-custom-pages'][value='png']").check();
   check(await p2.locator(".ex-png").count() === 1 && await p2.locator(".ex-pdf").count() === 1, "PNG shows the Image and Paper groups");
   check(await p2.locator("select[aria-label='Image size']").inputValue() === "2", "image size default 2x");
-  check(await p2.locator("select[aria-label='Compression']").isDisabled(), "Compression should be disabled until Replace JPG");
-  await p2.locator("input[aria-label='Replace JPG']").check();
-  check(!(await p2.locator("select[aria-label='Compression']").isDisabled()), "Compression should enable with Replace JPG");
+  check(await p2.locator("select[aria-label='Compression']").isDisabled(), "Compression should be disabled until Save as JPG");
+  await p2.locator("input[aria-label='Save as JPG']").check();
+  check(!(await p2.locator("select[aria-label='Compression']").isDisabled()), "Compression should enable with Save as JPG");
   check(/Welcome.*\.jpg/.test(await p2.locator(".ex-file").textContent()), "JPG names in the preview");
-  await p2.locator("input[aria-label='Replace JPG']").uncheck();
+  await p2.locator("input[aria-label='Save as JPG']").uncheck();
   await p2.screenshot({ path: `${SHOTS}/export-png.png` });
   const pngOut = await Promise.race([
     p2.waitForEvent("download", { timeout: 15000 }).then((d) => ({ dl: d })),

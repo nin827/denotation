@@ -169,13 +169,13 @@ export function openExportDialog(src, { format = null } = {}) {
             h("label", {}, "Image size", h("select", { "aria-label": "Image size", onChange: (e) => {
               opts.png.scale = Number(e.target.value);
             } }, [1, 2, 3].map((n) => h("option", { value: String(n), selected: opts.png.scale === n }, `${n}\u00d7`)))),
-            h("label", {}, "Compression", h("select", { "aria-label": "Compression", disabled: !opts.png.jpeg, title: opts.png.jpeg ? "" : "Tick Replace JPG to set the JPEG quality.", onChange: (e) => {
+            h("label", {}, "Compression", h("select", { "aria-label": "Compression", disabled: !opts.png.jpeg, title: opts.png.jpeg ? "" : "Tick Save as JPG to set the JPEG quality.", onChange: (e) => {
               opts.png.quality = Number(e.target.value);
             } }, [50, 60, 70, 75, 80, 85, 90, 95, 100].map((n) => h("option", { value: String(n), selected: opts.png.quality === n }, `${n} %`))))),
-          h("label", { class: "set-check" }, h("input", { type: "checkbox", "aria-label": "Replace JPG", checked: opts.png.jpeg, onChange: (e) => {
+          h("label", { class: "set-check" }, h("input", { type: "checkbox", "aria-label": "Save as JPG", checked: opts.png.jpeg, onChange: (e) => {
             opts.png.jpeg = e.target.checked;
             draw();
-          } }), " Replace JPG (save JPEG files instead of PNG)"),
+          } }), " Save as JPG"),
           h("p", { class: "hint" }, "The image size follows the paper settings above. One image per page; several pages are numbered.")) : null,
         anyMd ? group("MD", "ex-md", h("label", { class: "set-check" },
           h("input", { type: "checkbox", checked: opts.md.frontMatter, onChange: (e) => {
