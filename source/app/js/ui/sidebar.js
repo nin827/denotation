@@ -119,7 +119,7 @@ export function renderSidebar(el, props) {
         p.type === "repo" ? { label: "Terms\u2026", icon: ico("book-a"), onSelect: () => onRepoSettings(p, "terms") } : null,
         p.type === "repo" ? { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(p.id) } : null,
         p.type === "database" && !p.sourceId ? { label: p.dataSource ? "Data source (on)" : "Data source", icon: ico("database-zap"), hint: p.dataSource ? "turn off" : null, onSelect: () => onDataSource(p) } : null,
-        p.type !== "repo" ? { label: p.favorite ? "Remove from favorites" : "Add to favorites", icon: ico("star"), onSelect: () => onFavorite(p) } : null,
+        p.type !== "repo" ? { label: p.favorite ? "Remove from favourites" : "Add to favourites", icon: ico("star"), onSelect: () => onFavorite(p) } : null,
         p.type !== "repo" ? { label: p.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(p.hidden ? "eye" : "eye-off"), onSelect: () => onHide(p) } : null,
         { label: "Duplicate", icon: ico("copy"), onSelect: () => onDuplicate(p) },
         { label: "AI access…", icon: ico("bot"), onSelect: () => {

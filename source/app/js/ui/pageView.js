@@ -260,7 +260,7 @@ export function renderHeader(env, target, opts = {}) {
   }));
   const fav = isRow ? null : h("button", {
     class: `icon fav${target.favorite ? " on" : ""}`,
-    title: target.favorite ? "Remove from favorites" : "Add to favorites",
+    title: target.favorite ? "Remove from favourites" : "Add to favourites",
     "aria-pressed": String(!!target.favorite),
     onClick: async () => {
       await ws.setFavorite(target.id, !target.favorite);

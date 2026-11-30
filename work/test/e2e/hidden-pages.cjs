@@ -25,7 +25,7 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     // favourite another page first: Favourites section sits above the tree
     const favTitle = (await page.locator(".side-list .side-item .side-text").allTextContents()).find((t) => t && t !== title);
     await row(favTitle).first().click({ button: "right" });
-    await page.locator(".menu-item", { hasText: "Add to favorites" }).click();
+    await page.locator(".menu-item", { hasText: "Add to favourites" }).click();
     await page.waitForSelector(".side-favs");
     const firstKid = await page.evaluate(() => document.querySelector(".side-list").firstElementChild.className);
     ok(/side-favs/.test(firstKid), `Favourites not first in the sidebar: ${firstKid}`);

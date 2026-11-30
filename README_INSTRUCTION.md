@@ -135,7 +135,7 @@ Press **Ctrl/Cmd + K** (or click **Search**) and start typing. It searches page 
 
 ### Favourites
 
-Star a page with the star at the top of the page, or choose **Add to favorites** from its menu. It then appears under **Favourites**, its own section at the very top of the sidebar, above the page tree (collapsible, remembered, hidden when empty). Repositories cannot be favourited. A hidden page you starred still shows here.
+Star a page with the star at the top of the page, or choose **Add to favourites** from its menu. It then appears under **Favourites**, its own section at the very top of the sidebar, above the page tree (collapsible, remembered, hidden when empty). Repositories cannot be favourited. A hidden page you starred still shows here.
 
 ### Hidden pages
 
