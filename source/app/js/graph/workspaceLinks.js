@@ -11,6 +11,7 @@
 //   graphNodes(pages, rows) -> page records for graph/model.js buildGraph
 
 import { extractLinks } from "../links.js";
+import { effectiveProps } from "../repoProps.js";
 import { createLinkIndex } from "./model.js";
 
 const stampOf = (r) => `${r?.updatedAt ?? r?.createdAt ?? 0}`;
@@ -125,7 +126,7 @@ export function graphNodes(pages, rows = []) {
   for (const p of byId.values()) {
     const s = info(p);
     if (s.hidden) continue;
-    const { props, tags } = propValues(p.props);
+    const { props, tags } = propValues(effectiveProps(p, s.repo ? byId.get(s.repo) : null));
     const node = { id: p.id, title: p.title || "Untitled", kind: kindOf(p), repo: s.repo, props };
     if (tags) node.tags = tags;
     if (p.icon) node.icon = p.icon;

@@ -53,8 +53,8 @@ export function sortPages(list, sort) {
   }).map((x) => x[0]);
 }
 
-/** The identifier of a page: its snake_case `name` (repositories, databases), else its id. */
-export const pageIdent = (p) => (p.type === "repo" || p.type === "database") && p.name ? p.name : p.id;
+/** The identifier of a page: its snake_case `name` (repositories, databases), else its alias (plain pages), else its id. */
+export const pageIdent = (p) => (p.type === "repo" || p.type === "database") && p.name ? p.name : p.alias || p.id;
 
 /** Sidebar row text: title, identifier, or "Title (identifier)". At least one flag counts as on (name wins). */
 export function rowLabel(p, showName = true, showId = false) {

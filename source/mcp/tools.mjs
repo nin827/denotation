@@ -24,6 +24,7 @@ import { rollupShown } from "../app/js/schema.js";
 import { jsonView, setTypesProvider, cleanTypes } from "../app/js/typeLibrary.js";
 import { formatNumber } from "../app/js/numberFormat.js";
 import { cleanProps, propText } from "../app/js/pageProps.js";
+import { effectiveProps } from "../app/js/repoProps.js";
 import { withRepoNames, findRepoByRef, repoLabel, newRepoName, repoNameProblem } from "../app/js/repoNames.js";
 import { withColumnNames, colLabel, isColumnName, toColumnName, uniqueName, LABEL_MAX } from "../app/js/columnNames.js";
 
@@ -246,7 +247,7 @@ const shownText = (s, db, col, row) => {
 };
 /** Page metadata: properties (page-type values as readable titles), icon, flags and times. */
 const pageMeta = (s, p) => {
-  const props = Array.isArray(p.props) ? cleanProps(p.props) : [];
+  const props = cleanProps(effectiveProps(p, findRepo(s.pages, p.id)));
   const titleOf = (x) => (s.readable(x) ? s.titleOf(x) : NO_ACCESS);
   return {
     ...(typeof p.icon === "string" && p.icon ? { icon: p.icon } : {}),
@@ -254,6 +255,7 @@ const pageMeta = (s, p) => {
     ...(p.createdAt ? { createdAt: p.createdAt } : {}),
     ...(p.updatedAt ? { updatedAt: p.updatedAt } : {}),
     ...(s.archived(p) ? { archived: true, ...(p.archivedAt ? { archivedAt: p.archivedAt } : {}) } : {}),
+    ...(typeof p.alias === "string" && p.alias ? { alias: p.alias } : {}),
     ...(p.hidden === true ? { hidden: true } : {}),
     ...(p.favorite === true ? { favorite: true } : {}),
     ...(p.template ? { template: true, ...(p.templateFor ? { templateFor: p.templateFor } : {}) } : {}),
@@ -583,7 +585,7 @@ const handlers = {
       if (arch && !withArchived) continue;
       if (s.allowed(p.id, "read")) {
         const inTitle = (p.title || "").toLowerCase().includes(query);
-        const props = propsSearchText(p.props);
+        const props = propsSearchText(effectiveProps(p, findRepo(s.pages, p.id)));
         const body = snip(`${props ? `${props}\n` : ""}${p.blocks ? plainText(p.blocks) : ""}`);
         if (inTitle || body) hits.push({ kind: p.type, id: p.id, title: p.title || "Untitled", snippet: inTitle ? undefined : body, rank: inTitle ? 0 : 1, ...(arch ? { archived: true } : {}) });
       }

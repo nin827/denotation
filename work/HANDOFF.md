@@ -14,7 +14,7 @@ tickets in `work/ticket/`.
 
 ## Built recently (newest first)
 
-- **0.3.1** (see CHANGELOG, ticket 034): key columns (`keyCheck.js`, table and sheet only), sidebar Sort: / Show: File Name / File ID (`sidebarSort.js`), compact graph rules, fixed-size Settings dialog, Title Case Settings buttons (`btnLabel()` in appearance.js title-cases link buttons from app.js), backlinks marquee/wrap (local copy of the sidebar marquee in backlinks.js).
+- **0.3.1** (see CHANGELOG, ticket 034): key columns (`keyCheck.js`, table and sheet only), sidebar Sort: / Show: File Name / File ID (`sidebarSort.js`), compact graph rules, fixed-size Settings dialog, Title Case Settings buttons (`btnLabel()` in appearance.js title-cases link buttons from app.js), backlinks marquee/wrap (local copy of the sidebar marquee in backlinks.js), page ID / alias (`ui/pageRefs.js`, bare `@@alias` links), shared page properties (`repoProps.js`, `ui/propsShare.js`; repo-wide / linked, Duplicate Property Unique / Break, Copy to pages), grouped sidebar page menu (**Other:** submenu), in-app tabs for the installed app (`tabsModel.js`, `ui/tabs.js`; `?tabs=1` forces them; window-controls-overlay padding untested). Open: `links.js` property tokens, `renameFollow.js`, `columnNames.js` and `ui/dbPageMenu.js` still read raw `page.props`.
 - **0.3** (see CHANGELOG, tickets 023–033): two-way relations (computed back columns), database graph view
   (`graph/dbModel.js`, `ui/dbGraph.js`), formulas `#column` / `#row` with database names and primary keys
   (`dbNames.js`), linked JSON types with stable ids (`typeTree.js`, `typeLibrary.js`, `ui/typesPanel.js`), term

@@ -32,7 +32,7 @@ test("prefs.sanitizePrefs: hostile objects give plain prefs and pollute nothing"
   await fuzz("proto-prefs", 1500, (r) => {
     const p = sanitizePrefs(asJsonObj(r, { mode: "dark", accent: r.pick(["random", "grey", 15, "__proto__"]), fontSize: r.pick([5, "16", NaN, 99]) }));
     assert.equal(Object.getPrototypeOf(p), Object.prototype);
-    assert.deepEqual(Object.keys(p).sort(), ["accent", "customFont", "favOpen", "font", "fontSize", "headingIntercept", "headingStep", "longTitles", "mode", "printMode", "remoteImages", "settingsTab", "showFileId", "showFileName", "showHidden", "sidebarLocked", "sidebarSort", "titleLines", "toolbarLabels", "tplOpen"]);
+    assert.deepEqual(Object.keys(p).sort(), ["accent", "customFont", "favOpen", "font", "fontSize", "headingIntercept", "headingStep", "longTitles", "mode", "printMode", "remoteImages", "settingsTab", "showFileId", "showFileName", "showHidden", "sidebarLocked", "sidebarSort", "tabs", "titleLines", "toolbarLabels", "tplOpen"]);
   });
   assertNoPollution(before, "prefs");
 });

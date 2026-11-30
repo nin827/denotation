@@ -16,6 +16,9 @@ import { pickIcon } from "./rowIcon.js";
 import { createBlockEditor } from "./blockEditor.js";
 import { inlineResolver, blockTexts } from "./inlineChips.js";
 import { propsPanel } from "./propsPanel.js";
+import { duplicateWithProps } from "./propsShare.js";
+import { effectiveProps } from "../repoProps.js";
+import { findRepo } from "../constants.js";
 import { autoCalloutsBox } from "./autoCalloutsUi.js";
 import { propMap, rowPropMap } from "../autoCallouts.js";
 import { frontMatter, cleanProps } from "../pageProps.js";
@@ -26,6 +29,7 @@ import { toggleLocalGraph, localGraphOpen, openAppearance } from "./graphView.js
 import { renderRepoBody } from "./workspaceViews.js";
 import { repoHomeOf, setRepoHome } from "../repoNames.js";
 import { openRepoRename } from "./repoRename.js";
+import { pageIdItem } from "./pageRefs.js";
 import { databaseMenuItems, editRules, useTemplate } from "./dbPageMenu.js";
 import { refsChanged } from "./termsUi.js";
 
@@ -188,7 +192,7 @@ const exportSource = (env, own = null) => ({
   pages: () => env.pages(),
   getPage: async (id) => (own && id === own.id ? own : await env.ws.getPage(id)),
   listRows: (dbId) => env.ws.listRows(dbId),
-  markdownOf: (page, o, att) => markdownFor(env, page.id, page.title, page.blocks || [], page.props, o.md, att)
+  markdownOf: (page, o, att) => markdownFor(env, page.id, page.title, page.blocks || [], effectiveProps(page, findRepo(env.pages(), page.id)), o.md, att)
 });
 /** Open the Export window (PDF, Markdown, CSV; items, presets and file name saved) for a page, row or database. */
 const exportDialog = (env, target, { isRow, titleValue }) => {
@@ -200,7 +204,7 @@ const exportDialog = (env, target, { isRow, titleValue }) => {
     selfPageId: isRow ? target.dbId : target.id,
     rowId: isRow ? target.id : null,
     items: [{ pageId: isRow ? "@self" : target.id, viewId: null }],
-    markdown: (o, att) => markdownFor(env, isRow ? target.dbId : target.id, title, target.blocks || [], isRow ? null : target.props, o.md, att)
+    markdown: (o, att) => markdownFor(env, isRow ? target.dbId : target.id, title, target.blocks || [], isRow ? null : effectiveProps(target, findRepo(env.pages(), target.id)), o.md, att)
   });
 };
 /** Workspace menu: Manage > Export\u2026, the same window with no items yet. */
@@ -286,6 +290,7 @@ export function renderHeader(env, target, opts = {}) {
     locked,
     pages: () => pickablePages(env),
     save: () => env.persistence.persist(target),
+    savePage: (p) => env.persistence.persist(p),
     onChange: () => {
       refsChanged();
       opts.onPropsChange?.();
@@ -430,6 +435,7 @@ function pageMenuItems(env, target, opts) {
   };
   const items = [{ label: target.icon || target.iconFile ? "Change icon" : "Add icon", icon: ico("shapes"), onSelect: () => pickIcon(env, ws, target, isRow, document.querySelector(".page-title")) }];
   if (!isRow) {
+    if (target.type !== "sync") items.push(pageIdItem(env, target));
     if (opts.addProperty) items.push({ label: "Add a property", icon: ico("list-plus"), onSelect: () => opts.addProperty() });
     if (target.type === "doc" && !opts.locked) {
       const n = target.autoCallouts?.length ?? 0;
@@ -496,7 +502,9 @@ function pageMenuItems(env, target, opts) {
     if (target.type !== "repo") items.push(
       { label: target.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(target.hidden ? "eye" : "eye-off"), hint: target.hidden ? "now hidden" : null, onSelect: () => setHiddenFlag(env, target, !target.hidden) },
       { label: "Duplicate", icon: ico("copy"), onSelect: async () => {
-        const c = await ws.duplicatePage(target.id);
+        await env.persistence.flush();
+        const c = await duplicateWithProps(ws, env.pages(), target.id);
+        if (!c) return;
         await env.refresh();
         toast("Page duplicated");
         env.open(c.id);
@@ -574,7 +582,7 @@ export function renderDocPage(root, env, page) {
   const editor = createBlockEditor(page, ctx);
   box = autoBox(env, {
     chain: () => [page, ...ancestors(env.pages(), page.id).reverse().slice(1)],
-    props: () => propMap(page.props, { title: page.title, titleOf }),
+    props: () => propMap(effectiveProps(page, findRepo(env.pages(), page.id)), { title: page.title, titleOf }),
     holder: page,
     editor,
     locked

@@ -105,6 +105,7 @@ export function cleanProp(p) {
     }
   }
   out.value = cleanValue(type, p.value, out.options);
+  if (p.repo === true) out.repo = true; // this entry only holds the page's value of a repo-wide property (repoProps.js)
   return out;
 }
 /** A whole props list cleaned: objects only, unique ids, at most PROPS_MAX. Returns [] for anything else. */

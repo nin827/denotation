@@ -7,9 +7,11 @@ import { iconFileKey } from "../iconFile.js";
 import { openMenu } from "./popover.js";
 import { newItems } from "./newMenu.js";
 import { toast } from "./dialogs.js";
+import { aliasOf } from "./pageRefs.js";
 import { currentInstallMode, promptInstall } from "../pwa.js";
 
 const collapsed = new Set();
+const aliasHint = (p) => aliasOf(p) || String(p.id).slice(0, 8);
 // The repository the sidebar shows: the one the open page belongs to, else the one picked last in the workspace menu, else the first.
 const REPO_KEY = "denotion:repo";
 let pickedRepo = null;
@@ -42,7 +44,7 @@ let built = null; // { el, sig, list } of the last full build
 const sigOf = (live, locked, repoId, showHidden, favOpen, tplOpen, labelSig, sort) => {
   const dates = sort.some((s) => s.key === "created" || s.key === "modified");
   let out = `${labelSig}|${sort.map((s) => s.key + s.dir).join(",")}|${locked ? 1 : 0}|${showHidden ? 1 : 0}|${favOpen ? 1 : 0}|${tplOpen ? 1 : 0}|${repoId ?? ""}|${matchMedia("(max-width: 700px)").matches ? 1 : 0}|${[...collapsed].sort().join(",")}`;
-  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}${iconFileKey(p.iconFile)}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}\u0001${p.hidden ? 1 : 0}\u0001${p.order ?? ""}\u0001${p.name ?? ""}${dates ? `\u0001${p.createdAt ?? ""}\u0001${p.updatedAt ?? ""}` : ""}`;
+  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}${iconFileKey(p.iconFile)}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}\u0001${p.hidden ? 1 : 0}\u0001${p.order ?? ""}\u0001${p.name ?? ""}\u0001${p.alias ?? ""}${dates ? `\u0001${p.createdAt ?? ""}\u0001${p.updatedAt ?? ""}` : ""}`;
   return out;
 };
 export function renderSidebar(el, props) {
@@ -72,6 +74,7 @@ export function renderSidebar(el, props) {
   const onSettings = call("onSettings");
   const onFeedback = call("onFeedback");
   const onPageAiAccess = call("onPageAiAccess");
+  const onPageId = call("onPageId");
   const onDataSource = call("onDataSource");
   const onRepoSettings = call("onRepoSettings");
   const onToggleLock = call("onToggleLock");
@@ -142,27 +145,41 @@ export function renderSidebar(el, props) {
       const rect = e.currentTarget.getBoundingClientRect();
       const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: rect.left + 24, y: rect.bottom };
       const canHold = p.type === "doc" || p.type === "repo";
-      openMenu(anchor ?? at, stepAside([
-        { label: "Open", icon: ico("arrow-up-right"), onSelect: () => onOpen(p.id) },
-        canHold ? { label: p.type === "repo" ? "Add page or database:" : "Add sub-page:", icon: ico("plus"), items: newItems({ pages: P.live, parentId: p.id, onCreate, onImportCsv, repoLevel: p.type === "repo" }) } : null,
-        { label: "Rename", icon: ico("pencil"), onSelect: () => onRename(p) },
-        p.type === "repo" ? { label: "Constants\u2026", icon: ico("variable"), onSelect: () => onRepoSettings(p, "constants") } : null,
-        p.type === "repo" ? { label: "Statuses\u2026", icon: ico("circle-dot"), onSelect: () => onRepoSettings(p, "statuses") } : null,
-        p.type === "repo" ? { label: "Terms\u2026", icon: ico("book-a"), onSelect: () => onRepoSettings(p, "terms") } : null,
-        p.type === "repo" ? { label: "Types\u2026", icon: ico("braces"), onSelect: () => onRepoSettings(p, "types") } : null,
-        p.type === "repo" ? { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(p.id) } : null,
-        p.type === "database" && !p.sourceId ? { label: p.dataSource ? "Data source (on)" : "Data source", icon: ico("database-zap"), hint: p.dataSource ? "turn off" : null, onSelect: () => onDataSource(p) } : null,
-        p.type !== "repo" ? { label: p.favorite ? "Remove from favourites" : "Add to favourites", icon: ico("star"), onSelect: () => onFavorite(p) } : null,
+      // Groups: go to / create, edit, organise, "Other" (rare or technical), then destructive. No empty groups.
+      const other = [
         p.type !== "repo" ? { label: p.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(p.hidden ? "eye" : "eye-off"), onSelect: () => onHide(p) } : null,
-        ...moveItems(p, tree),
-        { label: "Duplicate", icon: ico("copy"), onSelect: () => onDuplicate(p) },
+        p.type === "database" && !p.sourceId ? { label: p.dataSource ? "Data source (on)" : "Data source", icon: ico("database-zap"), hint: p.dataSource ? "turn off" : null, onSelect: () => onDataSource(p) } : null,
+        p.type === "repo" ? { label: "Constants…", icon: ico("variable"), onSelect: () => onRepoSettings(p, "constants") } : null,
+        p.type === "repo" ? { label: "Statuses…", icon: ico("circle-dot"), onSelect: () => onRepoSettings(p, "statuses") } : null,
+        p.type === "repo" ? { label: "Terms…", icon: ico("book-a"), onSelect: () => onRepoSettings(p, "terms") } : null,
+        p.type === "repo" ? { label: "Types…", icon: ico("braces"), onSelect: () => onRepoSettings(p, "types") } : null,
         { label: "AI access…", icon: ico("bot"), onSelect: () => {
           onClose();
           onPageAiAccess(p);
-        } },
-        p.type !== "repo" ? { label: "Archive", icon: ico("archive"), onSelect: () => onArchive(p) } : null,
-        { label: "Move to trash", icon: ico("trash"), danger: true, onSelect: () => onTrash(p) }
-      ].filter(Boolean)), { width: 230 });
+        } }
+      ].filter(Boolean);
+      const groups = [
+        [
+          { label: "Open", icon: ico("arrow-up-right"), onSelect: () => onOpen(p.id) },
+          canHold ? { label: p.type === "repo" ? "Add page or database:" : "Add sub-page:", icon: ico("plus"), items: newItems({ pages: P.live, parentId: p.id, onCreate, onImportCsv, repoLevel: p.type === "repo" }) } : null,
+          p.type === "repo" ? { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(p.id) } : null
+        ],
+        [
+          { label: "Rename", icon: ico("pencil"), onSelect: () => onRename(p) },
+          { label: "Duplicate", icon: ico("copy"), onSelect: () => onDuplicate(p) },
+          { label: "ID", icon: ico("at-sign"), hint: aliasHint(p), onSelect: () => onPageId(p) }
+        ],
+        [
+          p.type !== "repo" ? { label: p.favorite ? "Remove from favourites" : "Add to favourites", icon: ico("star"), onSelect: () => onFavorite(p) } : null,
+          ...moveItems(p, tree)
+        ],
+        [{ label: "Other:", icon: ico("ellipsis"), items: other }],
+        [
+          p.type !== "repo" ? { label: "Archive", icon: ico("archive"), onSelect: () => onArchive(p) } : null,
+          { label: "Move to trash", icon: ico("trash"), danger: true, onSelect: () => onTrash(p) }
+        ]
+      ].map((g) => g.filter(Boolean)).filter((g) => g.length);
+      openMenu(anchor ?? at, stepAside(groups.flatMap((g, i) => i ? [{ separator: true }, ...g] : g)), { width: 230 });
     };
     // where a dragged page would land on this row: before / after (same parent) or into (nest under a doc), else null
     const dropZone = (e) => {

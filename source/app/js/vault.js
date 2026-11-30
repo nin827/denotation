@@ -24,6 +24,8 @@ import { databaseToCsv } from "./csv.js";
 import { indexRows, applyBacklinks } from "./relations.js";
 import { toText } from "./dbviews.js";
 import { isHidden } from "./workspace.js";
+import { effectiveProps } from "./repoProps.js";
+import { findRepo } from "./constants.js";
 import { frontMatter, propsFromFrontMatter, cleanProps } from "./pageProps.js";
 import { exportCtx } from "./links.js";
 import { attachmentNamer, parseFileRef } from "./fileMeta.js";
@@ -301,7 +303,7 @@ export function toMarkdownFiles({ pages, rows }, { attachments = null } = {}) {
     } else if (p.type === "doc" || (p.blocks?.length && md(p.blocks, bodyCtx))) {
       const path = join(dir, `${base}.md`);
       target.set(p.id, path);
-      jobs.push({ path, title: p.title || "Untitled", blocks: p.blocks, props: p.props, hidden: p.hidden === true });
+      jobs.push({ path, title: p.title || "Untitled", blocks: p.blocks, props: effectiveProps(p, findRepo(pages, p.id)), hidden: p.hidden === true });
     }
     for (const c of kids.get(p.id) ?? []) place(c, folder);
     if (p.type === "database" && !p.sourceId) {

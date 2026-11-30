@@ -1,6 +1,7 @@
 import { sanitizeSort } from "./sidebarSort.js";
+import { sanitizeTabs } from "./tabsModel.js";
 export const MODES = Object.freeze(["neutral", "light", "dark", "adapt"]);
-export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2, showHidden: false, showFileName: true, showFileId: false, sidebarSort: [], printMode: false, favOpen: true, tplOpen: false, settingsTab: "appearance", toolbarLabels: false });
+export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2, showHidden: false, showFileName: true, showFileId: false, sidebarSort: [], printMode: false, favOpen: true, tplOpen: false, settingsTab: "appearance", toolbarLabels: false, tabs: Object.freeze({ list: [], active: 0 }) });
 // Sidebar titles too long for one line: roll as a marquee, or wrap onto up to `titleLines` (1-4) lines and cut off after.
 // Settings dialog sections, in nav order; prefs.settingsTab remembers the last one opened.
 export const SETTINGS_TABS = Object.freeze(["appearance", "privacy", "storage", "ai", "about"]);
@@ -115,7 +116,8 @@ export function sanitizePrefs(raw) {
     favOpen: r.favOpen !== false,
     tplOpen: r.tplOpen === true,
     settingsTab: SETTINGS_TABS.includes(r.settingsTab) ? r.settingsTab : DEFAULTS.settingsTab,
-    toolbarLabels: r.toolbarLabels === true
+    toolbarLabels: r.toolbarLabels === true,
+    tabs: sanitizeTabs(r.tabs)
   };
 }
 // Inline tokens set on <html>: the accent hex, its hue and the text colour on it; the CSS blocks keyed on data-mode derive

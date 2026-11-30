@@ -25,6 +25,7 @@
 //   [[Page#box]]                                a link to a flowchart box (a markdown link, only when no page has that whole title)
 //   ![[Title]]                                  a plain link too (the `!` is dropped)
 //   ![[Title][Heading text]]  ![[Title](blockId, blockId)]   embed of a heading section / of chosen blocks
+//   @@page  x@@page                             a link / hidden link to a page (alias, id or title with spaces as _ or -; unknown stays text)
 //   @@page.alias  @@page.alias.child  x@@...    block reference ({{bref}} / {{xbref}}); page = id or title with spaces as _ or -;
 //                                               each further .name steps into a block inside the previous one; `@@#self.alias` = this
 //                                               page (the older `@@.alias` still reads the same)
@@ -306,6 +307,16 @@ function scanWiki(s, resolveTitle = null, opts = {}) {
         i += (hidden ? 1 : 0) + m[0].length;
         continue;
       }
+      // a bare @@page (no .block): a link to the page; not glued to a word (a@@b)
+      const at = hidden ? i + 1 : i;
+      if (hidden || (!wordBefore(s, i) && s[i - 1] !== "!")) {
+        EPAGE_RE.lastIndex = at;
+        if ((m = EPAGE_RE.exec(s))) {
+          out.push({ start: i, end: at + m[0].length, form: hidden ? "xplink" : "plink", title: m[1], path: [] });
+          i = at + m[0].length;
+          continue;
+        }
+      }
     } else if (ch === "x" && s[i + 1] === "[" && s[i + 2] === "[" && !wordBefore(s, i)) {
       LINK_RE.lastIndex = i + 1;
       if ((m = LINK_RE.exec(s)) && !blank(m[1])) {
@@ -349,13 +360,18 @@ export function makeTitleResolver(pages) {
   return (title) => byTitle.get(normTitle(title)) ?? [];
 }
 /** The page a typed `@@page` / `!@@page` names (an id, a title, or `self` for an empty name), or null when unknown or ambiguous. */
-function resolvePageRef(w, resolveTitle, opts) {
+function resolvePageRef(w, resolveTitle, opts, needBlocks = true) {
   let page = null;
   if (w.title === "" || isSelfRef(w.title)) page = opts.self ?? null;
   else {
     const byId = opts.pageGet?.(w.title);
     if (isObj(byId)) page = byId;
     else {
+      const want = w.title.toLowerCase();
+      const byAlias = listOf(opts).filter((p) => isObj(p) && !p.trashedAt && typeof p.alias === "string" && p.alias.toLowerCase() === want);
+      if (byAlias.length === 1) page = byAlias[0];
+    }
+    if (!page) {
       for (const t of [w.title, w.title.replace(/[_-]+/g, " ")]) {
         const c = candidates(resolveTitle, t);
         if (c.length === 1) {
@@ -365,7 +381,7 @@ function resolvePageRef(w, resolveTitle, opts) {
       }
     }
   }
-  return isObj(page) && isTokenId(page.id) && Array.isArray(page.blocks) ? page : null;
+  return isObj(page) && isTokenId(page.id) && (!needBlocks || Array.isArray(page.blocks)) ? page : null;
 }
 /** [pageId, blockId] for a typed block reference, or null (page unknown or ambiguous, a name that matches no block). */
 function resolveBref(w, resolveTitle, opts) {
@@ -462,6 +478,14 @@ export function parseWikiSyntax(text, resolveTitle, opts = {}) {
         res.unresolved.push({ ...entry, what: w.form.endsWith("page") ? "page" : "block" });
         out += raw;
       }
+      continue;
+    }
+    if (w.form === "plink" || w.form === "xplink") {
+      const page = resolvePageRef(w, resolveTitle, opts, false);
+      if (page) {
+        out += buildToken(w.form === "xplink" ? "xlink" : "link", [page.id]);
+        res.replaced++;
+      } else out += raw; // an unknown name stays plain text
       continue;
     }
     if (w.form === "bref" || w.form === "xbref") {

@@ -4,6 +4,7 @@
 // never re-reads page content. Positions are cached per graph key (memory, plus a small bounded localStorage copy).
 import { setBlockMenu } from "./blockExtras.js";
 import { h } from "./dom.js";
+import { effectiveProps } from "../repoProps.js";
 import { ico, iconNode } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { toast } from "./dialogs.js";
@@ -573,7 +574,7 @@ function propNames(env, repo) {
   };
   for (const p of all) {
     if (!inRepo(p)) continue;
-    for (const pr of p.props || []) if (pr?.name) names.add(pr.name);
+    for (const pr of effectiveProps(p, repo)) if (pr?.name) names.add(pr.name);
     if (p.type === "database" && !p.sourceId) for (const c of p.columns || []) if (c?.name) names.add(c.name);
   }
   return [...names].sort((a, b) => a.localeCompare(b)).slice(0, 200);

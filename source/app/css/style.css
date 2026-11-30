@@ -1032,6 +1032,15 @@ th.d-hide .th-name, th.d-hide .type-tag { opacity: .55; }
 .pp-name:disabled { opacity: 1; cursor: default; }
 .pp-name .icon-svg { flex: none; width: 14px; height: 14px; }
 .pp-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-wide { display: inline-flex; flex: none; color: var(--accent-ink, var(--muted)); }
+.pp-wide .icon-svg { width: 12px; height: 12px; }
+.prop-scope select { width: 100%; }
+.share-dialog { display: grid; gap: var(--sp-8); min-width: min(420px, 100%); }
+.share-dialog input[type="search"] { width: 100%; }
+.share-list { max-height: 240px; overflow: auto; display: grid; gap: 2px; }
+.share-modes { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-8); display: grid; gap: var(--sp-6); }
+.share-mode { display: flex; gap: var(--sp-6); align-items: flex-start; }
+.share-mode .hint { display: block; }
 .pp-val { min-width: 0; }
 .pp-val > input[type=text], .pp-val > input[type=number], .pp-val > input[type=date], .pp-val > select, .prop-url > input, .prop-url > select { width: 100%; min-width: 0; }
 .pp-val > input[type=checkbox] { width: 18px; height: 18px; }

@@ -9,13 +9,24 @@ import { editorCell } from "./cellEditors.js";
 import { PROP_TYPES, typeLabel, hasOptions, newProp, convertProp, cleanProp, cleanValue, safeUrl, PROPS_MAX, remapPropOptions } from "../pageProps.js";
 import { diffOptions, optionEdit } from "../choice.js";
 import { askChoice, confirmRenames } from "./columnEditor.js";
+import { toast } from "./dialogs.js";
+import { pickPages } from "./propsShare.js";
+import { effectiveProps, repoDefs, setDefs, setValue, markRepoWide, unmarkRepoWide, editDef, removeDef, moveDef, adoptLocals, cleanOwn, appliesTo, linkedCount, copyPropTo } from "../repoProps.js";
+
+// Where the repository record comes from (set once by app.js; a panel's own `repo` / `saveRepo` options win).
+let host = { repoOf: () => null, saveRepo: () => {} };
+export const setPropsHost = (h) => {
+  host = { ...host, ...h };
+};
 
 const typeIcon = (type) => PROP_TYPES.find((t) => t.id === type)?.icon ?? "text-initial";
 
 /**
- * Add or edit a property. `onSave(prop)` gets the cleaned property. `prop` null = new.
+ * Add or edit a property. `onSave(prop, { scope })` gets the cleaned property and where it lives: "page" (only this page, the
+ * default), "linked" (shared by the pages it is linked to) or "repo" (every page). Return false to keep the dialog open.
+ * `prop` null = new. `scopes` shows the "Shared with" choice (needs a repository); it starts at `prop.scope` when `prop.repoWide`.
  */
-export function openPropDialog(prop, onSave, { taken = [] } = {}) {
+export function openPropDialog(prop, onSave, { taken = [], scopes = false } = {}) {
   const name = h("input", { type: "text", class: "prop-name-in", value: prop?.name ?? "", maxlength: 80, placeholder: "Status, Due date, Tags…", "aria-label": "Property name" });
   const type = h("select", { class: "prop-type-in", value: prop?.type ?? "text", "aria-label": "Property type" }, PROP_TYPES.map((t) => h("option", { value: t.id }, t.label)));
   type.value = prop?.type ?? "text";
@@ -27,9 +38,12 @@ export function openPropDialog(prop, onSave, { taken = [] } = {}) {
   };
   type.addEventListener("change", sync);
   sync();
+  const scope = scopes ? h("select", { class: "prop-scope-in", "aria-label": "Shared with" }, [["page", "Only this page"], ["linked", "Linked pages (shared by some pages)"], ["repo", "Repo-wide (every page in this repository)"]].map(([v, l]) => h("option", { value: v }, l))) : null;
+  if (scope) scope.value = prop?.repoWide ? prop.scope : "page";
+  const scopeWrap = scope ? h("label", { class: "prop-scope" }, "Shared with", scope) : null;
   openModal({
     title: prop ? "Edit property" : "Add a property",
-    content: h("div", { class: "prop-dialog" }, h("label", {}, "Name", name), h("label", {}, "Type", type), optWrap),
+    content: h("div", { class: "prop-dialog" }, h("label", {}, "Name", name), h("label", {}, "Type", type), optWrap, scopeWrap),
     actions: [{ label: "Cancel" }, { label: prop ? "Save" : "Add", class: "primary prop-save", run: async () => {
       const n = name.value.trim();
       if (!n) throw new Error("Give the property a name.");
@@ -63,7 +77,7 @@ export function openPropDialog(prop, onSave, { taken = [] } = {}) {
         if (hasOptions(type.value)) next.options = [...new Set([...opts])];
         next = cleanProp(next);
       }
-      onSave(next);
+      if (await onSave(next, { scope: scope?.value ?? "page" }) === false) return false;
     } }]
   });
   name.focus();
@@ -151,45 +165,130 @@ function valueEditor(prop, { locked, pages, commit, openPage }) {
  * The properties panel of a page. `save()` stores the page; `onChange()` runs after any change (automatic callouts).
  * Returns the element; it redraws itself.
  */
-export function propsPanel(page, { locked = false, pages = () => [], save, onChange = () => {}, openPage = () => {} }) {
+export function propsPanel(page, { locked = false, pages = () => [], save, onChange = () => {}, openPage = () => {}, repo: repoOpt = null, saveRepo: saveRepoOpt = null, savePage = null }) {
   const root = h("section", { class: "page-props", "aria-label": "Properties" });
+  const repo = () => (appliesTo(page) ? (repoOpt ? repoOpt() : host.repoOf(page)) : null);
+  const saveRepo = (r) => (saveRepoOpt ?? host.saveRepo)(r);
+  const canWide = () => !!repo();
+  const sameRepo = (p) => (repoOpt ? true : host.repoOf(p)?.id === repo()?.id);
+  const members = (id) => linkedCount([page, ...pages().filter((p) => p.id !== page.id)], id);
+  const scopeOf = (p) => (p.repoWide ? p.scope : "page");
+  // tidy-up on open: local props matching a repo-wide one take its id (value kept); values of removed ones are dropped
+  if (!locked && [adoptLocals(page, repo()), cleanOwn(page, repo())].some(Boolean)) save();
+  const eff = () => effectiveProps(page, repo());
+  const props = () => (page.props ??= []);
+  const names = () => eff().map((p) => p.name);
   const changed = async () => {
+    cleanOwn(page, repo());
     await save();
     onChange();
   };
-  const props = () => (page.props ??= []);
-  const names = () => props().map((p) => p.name);
-  const move = async (i, d) => {
-    const list = props();
-    const j = i + d;
-    if (j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    await changed();
-    draw();
-    root.querySelectorAll(".pp-name")[j]?.focus();
+  const defsChanged = (defs) => {
+    const r = repo();
+    setDefs(r, defs);
+    return saveRepo(r);
   };
-  const edit = (prop) => openPropDialog(prop, async (next) => {
-    const i = props().findIndex((p) => p.id === prop.id);
-    if (i >= 0) props()[i] = next;
+  const move = async (prop, d) => {
+    if (prop.repoWide) {
+      const defs = repoDefs(repo());
+      const next = moveDef(defs, prop.id, d);
+      if (next === defs) return;
+      await defsChanged(next);
+      onChange();
+    } else {
+      const locals = eff().filter((p) => !p.repoWide);
+      const k = locals.indexOf(prop);
+      if (k < 0 || k + d < 0 || k + d >= locals.length) return;
+      const list = props();
+      const i = list.indexOf(locals[k]);
+      const j = list.indexOf(locals[k + d]);
+      [list[i], list[j]] = [list[j], list[i]];
+      await changed();
+    }
+    draw();
+    root.querySelector(`[data-prop="${prop.id}"] .pp-name`)?.focus();
+  };
+  const edit = (prop) => openPropDialog(prop, async (next, { scope = "page" } = {}) => {
+    const from = scopeOf(prop);
+    const defs = repoDefs(repo());
+    if (from !== "page" && scope !== "page") {
+      await defsChanged(editDef(defs, prop.id, next, scope));
+      setValue(page, { ...next, id: prop.id }, next.value, next.options);
+    } else if (from !== "page") {
+      const who = from === "linked" ? "every other page it is linked with" : "every other page in this repository";
+      if (!await confirmDialog(`Make "${prop.name}" page-only? It is removed from ${who} and their values are lost.`, { title: "Make page-only" })) return false;
+      const d2 = editDef(defs, prop.id, next);
+      setValue(page, { ...next, id: prop.id }, next.value, next.options);
+      await defsChanged(unmarkRepoWide(page, d2, prop.id));
+    } else if (scope !== "page") {
+      const i = props().findIndex((p) => p.id === prop.id);
+      if (i >= 0) props()[i] = next;
+      await defsChanged(markRepoWide(page, defs, { ...next, id: prop.id }, scope));
+    } else {
+      const i = props().findIndex((p) => p.id === prop.id);
+      if (i >= 0) props()[i] = next;
+    }
     await changed();
     draw();
-  }, { taken: names() });
-  const remove = async (prop) => {
-    if (!await confirmDialog(`Delete the property "${prop.name}" and its value on this page?`, { title: "Delete property" })) return;
-    page.props = props().filter((p) => p.id !== prop.id);
-    if (!page.props.length) delete page.props;
+  }, { taken: names(), scopes: canWide() });
+  const remove = async (prop, all = false) => {
+    if (prop.repoWide && (all || prop.scope === "repo")) {
+      const who = prop.scope === "linked" ? "every page it is linked with" : "every page in this repository";
+      if (!await confirmDialog(`Delete the ${prop.scope === "linked" ? "linked" : "repo-wide"} property "${prop.name}"? It is removed from ${who}, with all their values.`, { title: "Delete shared property" })) return;
+      await defsChanged(removeDef(repoDefs(repo()), prop.id));
+    } else if (prop.repoWide) {
+      // linked: only this page leaves; the definition goes when no page holds it any more
+      if (!await confirmDialog(`Remove "${prop.name}" from this page? Other pages linked to it keep it.`, { title: "Remove property", confirmLabel: "Remove" })) return;
+      page.props = props().filter((p) => p.id !== prop.id);
+      if (!page.props.length) delete page.props;
+      if (members(prop.id) === 0) await defsChanged(removeDef(repoDefs(repo()), prop.id));
+    } else {
+      if (!await confirmDialog(`Delete the property "${prop.name}" and its value on this page?`, { title: "Delete property" })) return;
+      page.props = props().filter((p) => p.id !== prop.id);
+      if (!page.props.length) delete page.props;
+    }
     await changed();
     draw();
   };
-  const menuFor = (prop, i) => [
-    { label: "Edit property…", icon: ico("pencil"), onSelect: () => edit(prop) },
-    { label: "Move up", icon: ico("arrow-up"), disabled: i === 0, onSelect: () => move(i, -1) },
-    { label: "Move down", icon: ico("arrow-down"), disabled: i === props().length - 1, onSelect: () => move(i, 1) },
-    { separator: true },
-    { label: "Delete property", icon: ico("trash"), danger: true, onSelect: () => remove(prop) }
-  ];
+  const copyTo = async (prop) => {
+    const targets = pages().filter((p) => p.id !== page.id && appliesTo(p) && !p.template && sameRepo(p));
+    const pick = await pickPages({ propName: prop.name, pages: targets });
+    if (!pick || !pick.ids.length) return;
+    let defs = repoDefs(repo());
+    const before = defs;
+    const done = [];
+    const skipped = [];
+    for (const t of targets.filter((p) => pick.ids.includes(p.id))) {
+      const r = copyPropTo(page, prop, t, repo(), defs, pick.mode);
+      if (r.status === "ok") {
+        defs = r.defs;
+        done.push(t);
+      } else skipped.push(`${t.title || "Untitled"} (${{ exists: "already has it", clash: "name clash", full: "too many properties", repo: "every page has it" }[r.status]})`);
+    }
+    if (done.length) {
+      if (defs !== before) await defsChanged(defs);
+      for (const t of done) await savePage(t);
+      await changed();
+      draw();
+    }
+    toast(`${done.length ? `Copied "${prop.name}" to ${done.length} page${done.length === 1 ? "" : "s"}.` : "Nothing copied."}${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`, skipped.length && !done.length ? "error" : "info");
+  };
+  const menuFor = (prop, list) => {
+    const same = list.filter((p) => !!p.repoWide === !!prop.repoWide);
+    const k = same.indexOf(prop);
+    const linked = prop.repoWide && prop.scope === "linked";
+    return [
+      { label: "Edit property…", icon: ico("pencil"), onSelect: () => edit(prop) },
+      { label: "Move up", icon: ico("arrow-up"), disabled: k === 0, onSelect: () => move(prop, -1) },
+      { label: "Move down", icon: ico("arrow-down"), disabled: k === same.length - 1, onSelect: () => move(prop, 1) },
+      savePage && canWide() && !(prop.repoWide && prop.scope === "repo") ? { label: "Copy to pages…", icon: ico("copy"), onSelect: () => copyTo(prop) } : null,
+      { separator: true },
+      linked ? { label: "Remove from this page", icon: ico("trash"), danger: true, onSelect: () => remove(prop) } : null,
+      { label: prop.repoWide ? "Delete from all pages" : "Delete property", icon: ico("trash"), danger: true, onSelect: () => remove(prop, true) }
+    ].filter(Boolean);
+  };
   function draw() {
-    const list = page.props ?? [];
+    const list = eff();
     const open = !page.propsCollapsed;
     root.hidden = !list.length;
     root.classList.toggle("collapsed", !open);
@@ -205,17 +304,20 @@ export function propsPanel(page, { locked = false, pages = () => [], save, onCha
         if (!locked) await save();
       }
     }, h("span", { class: `pp-caret${open ? " open" : ""}` }, ico("chevron-right")), h("span", {}, "Properties"), h("span", { class: "hint" }, ` ${list.length}`));
-    const rows = open ? list.map((prop, i) => {
+    const rows = open ? list.map((prop) => {
+      const wide = !!prop.repoWide;
+      const linked = wide && prop.scope === "linked";
+      const mark = linked ? `Linked with ${members(prop.id)} pages` : "Repo-wide";
       const nameBtn = h("button", {
         type: "button",
         class: "pp-name",
-        title: locked ? typeLabel(prop.type) : `${typeLabel(prop.type)}. Click for options`,
-        "aria-label": `${prop.name}, ${typeLabel(prop.type)}${locked ? "" : ", property options"}`,
+        title: `${typeLabel(prop.type)}${wide ? `, ${mark.toLowerCase()}` : ""}${locked ? "" : ". Click for options"}`,
+        "aria-label": `${prop.name}, ${typeLabel(prop.type)}${wide ? `, ${mark.toLowerCase()}` : ""}${locked ? "" : ", property options"}`,
         "aria-haspopup": locked ? null : "menu",
         disabled: locked,
-        onClick: (e) => openMenu(e.currentTarget, menuFor(prop, i), { width: 210 })
-      }, ico(typeIcon(prop.type)), h("span", { class: "pp-name-text" }, prop.name));
-      if (!locked) bindContextMenu(nameBtn, () => menuFor(prop, i));
+        onClick: (e) => openMenu(e.currentTarget, menuFor(prop, list), { width: 210 })
+      }, ico(typeIcon(prop.type)), h("span", { class: "pp-name-text" }, prop.name), wide ? h("span", { class: `pp-wide${linked ? " linked" : ""}`, title: mark, "aria-label": mark }, ico(linked ? "link-2" : "library")) : null);
+      if (!locked) bindContextMenu(nameBtn, () => menuFor(prop, list));
       const val = valueEditor(prop, {
         locked,
         pages: live,
@@ -223,11 +325,15 @@ export function propsPanel(page, { locked = false, pages = () => [], save, onCha
         commit: async (v, patch = {}) => {
           if (patch.options) prop.options = patch.options;
           prop.value = cleanValue(prop.type, v, prop.options ?? []);
+          if (wide) {
+            if (patch.options) await defsChanged(editDef(repoDefs(repo()), prop.id, prop));
+            setValue(page, prop, prop.value, prop.options ?? []);
+          }
           await changed();
           if (prop.type === "multi" || prop.type === "page" || prop.type === "url") draw();
         }
       });
-      return h("div", { class: `pp-row t-${prop.type}`, "data-prop": prop.id }, nameBtn, h("div", { class: "pp-val" }, val));
+      return h("div", { class: `pp-row t-${prop.type}${wide ? " repo-wide" : ""}`, "data-prop": prop.id }, nameBtn, h("div", { class: "pp-val" }, val));
     }) : [];
     root.replaceChildren(...[
       head,
@@ -236,13 +342,14 @@ export function propsPanel(page, { locked = false, pages = () => [], save, onCha
     ].filter(Boolean));
   }
   function addProperty() {
-    openPropDialog(null, async (prop) => {
-      props().push(prop);
+    openPropDialog(null, async (prop, { scope = "page" } = {}) => {
+      if (scope !== "page") await defsChanged(markRepoWide(page, repoDefs(repo()), prop, scope));
+      else props().push(prop);
       delete page.propsCollapsed;
       await changed();
       draw();
       root.querySelector(`[data-prop="${prop.id}"] .pp-val input, [data-prop="${prop.id}"] .pp-val select, [data-prop="${prop.id}"] .pp-val button`)?.focus();
-    }, { taken: names() });
+    }, { taken: names(), scopes: canWide() });
   }
   draw();
   root.addProperty = addProperty;

@@ -1,7 +1,7 @@
 import { validate, defaultValue, reconcile, summarize, isComposite } from "./schema.js";
 import { newId } from "./ids.js";
 import { newView, remapFilterValues, toText } from "./dbviews.js";
-import { newBlock, walk, plainText, cloneBlock } from "./blocks/model.js";
+import { newBlock, walk, plainText, cloneBlock, ALIAS_RE } from "./blocks/model.js";
 import { markdownToBlocks } from "./blocks/markdown.js";
 import { tableFromCsv, parseCsv, rowsFromCsv } from "./csv.js";
 import { tableData } from "./sources.js";
@@ -13,7 +13,8 @@ import { followTextRenames, followOwnFormulas, followGraphRules, graphUsage } fr
 import { formulaShown } from "./formula.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
 import { termsOf, definitionText, termLabel, termDisplayOf } from "./terms.js";
-import { constantById, formatConstant, statusById } from "./constants.js";
+import { repoDefs, setDefs, duplicateProps, effectiveProps } from "./repoProps.js";
+import { constantById, formatConstant, statusById, findRepo } from "./constants.js";
 import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
 import { columnNamesPending, migrateColumnNames, columnsFromHeaders, followColumnRenames } from "./columnNames.js";
 import { needsTreeMigration, migrateColumnToTree, jsonView, reidentifyValues, inlineColumnTypes, remapTypeIds } from "./typeLibrary.js";
@@ -60,6 +61,20 @@ const OPTION_TYPES = ["select", "multiSelect"];
  * the renames that are certain (an option changed in place, the list the same length), e.g. after editing columns as JSON.
  * Select / Choice: { map, clear }; Structured: { slots: { "line:<id>" | "field:<id>": { map } } }; null for nothing.
  */
+/**
+ * Why `alias` cannot be a page alias (a message), or null when fine: same character rule as block aliases, unique among live
+ * pages (ignoring case) and not the identifier `name` of a repository or database. `selfId` = the page being edited.
+ */
+export function pageAliasProblem(alias, pages = [], selfId = null) {
+  if (!ALIAS_RE.test(alias)) return "Use a letter first, then letters, digits, - or _ (up to 32)";
+  const want = alias.toLowerCase();
+  for (const p of pages) {
+    if (!p || p.id === selfId || p.trashedAt) continue;
+    if (typeof p.alias === "string" && p.alias.toLowerCase() === want) return `Another page already uses "${p.alias}"`;
+    if ((p.type === "repo" || p.type === "database") && typeof p.name === "string" && p.name.toLowerCase() === want) return `"${p.name}" is the name of a ${p.type === "repo" ? "repository" : "database"}`;
+  }
+  return null;
+}
 export function columnEditFor(prev, next) {
   const given = takeColumnEdit(next);
   if (given !== undefined) return given;
@@ -804,6 +819,18 @@ export function createWorkspace(store) {
     else delete p.favorite;
     return savePage(p);
   };
+  /** Set (or, with an empty value, remove) a plain page's alias. Throws a readable Error when the alias is invalid or taken. */
+  const setPageAlias = async (id, alias) => {
+    const p = await getPage(id);
+    if (!p) return null;
+    const v = String(alias ?? "").trim();
+    if (v) {
+      const bad = pageAliasProblem(v, await listPages(), id);
+      if (bad) throw new Error(`${bad}.`);
+      p.alias = v;
+    } else delete p.alias;
+    return savePage(p);
+  };
   // Hidden pages are left out of the sidebar tree only (still linked, found, opened and graphed); absent = shown.
   const setHidden = async (id, on) => {
     const p = await getPage(id);
@@ -883,7 +910,7 @@ export function createWorkspace(store) {
     for (const d of others) await savePage(d);
     return true;
   };
-  const duplicatePage = async (id) => {
+  const duplicatePage = async (id, { propMode = "break" } = {}) => {
     const pages = await listPages();
     const ids = descendantIds(pages, id);
     const idMap = new Map([...ids].map((old) => [old, newId()]));
@@ -897,6 +924,7 @@ export function createWorkspace(store) {
       c.createdAt = c.updatedAt = now + clones.length;
       delete c.trashedAt;
       delete c.archivedAt;
+      delete c.alias; // aliases are unique: the copy starts without one
       if (old.id === id) {
         c.title = `${old.title} (copy)`;
         delete c.favorite;
@@ -914,6 +942,25 @@ export function createWorkspace(store) {
         });
       }
       clones.push(c);
+    }
+    // properties: "unique" links the copy's local props to the original's (shared definitions on the repository); "break" makes
+    // them independent (see repoProps.js). A copied repository keeps its own definitions, so its pages are left as they are.
+    const savedExtra = [];
+    if (!clones.some((c) => c.type === "repo")) {
+      const repo = findRepo(pages, id);
+      let defs = repoDefs(repo);
+      const before = defs;
+      for (const c of clones) {
+        const src = pages.find((p) => idMap.get(p.id) === c.id);
+        if (!src || !repo) continue;
+        const had = JSON.stringify(src.props ?? null);
+        defs = duplicateProps(src, c, repo, defs, propMode === "unique" ? "unique" : "break");
+        if (JSON.stringify(src.props ?? null) !== had) savedExtra.push(src);
+      }
+      if (defs !== before) {
+        setDefs(repo, defs);
+        savedExtra.push(repo);
+      }
     }
     // a copied repository gets its own types (new ids), and its copied columns point at them: editing the copy never touches the original
     const typeIds = new Map();
@@ -958,6 +1005,7 @@ export function createWorkspace(store) {
       }
     }
     for (const c of clones) await put("pages", c.id, c);
+    for (const p of savedExtra) await savePage(p);
     for (const c of copiedRows) await put("rows", c.id, c);
     return clones.find((c) => c.id === idMap.get(id));
   };
@@ -1005,7 +1053,8 @@ export function createWorkspace(store) {
     for (const p of live) {
       const termInline = termResolver(repoOf(p));
       const inTitle = (p.title || "").toLowerCase().includes(q);
-      const body = `${p.props?.length ? `${propsSearchText(p.props, titleOf)}\n` : ""}${p.blocks ? plainText(p.blocks, termInline) : ""}`;
+      const eprops = effectiveProps(p, repoOf(p));
+      const body = `${eprops.length ? `${propsSearchText(eprops, titleOf)}\n` : ""}${p.blocks ? plainText(p.blocks, termInline) : ""}`;
       const snip = snippetOf(body);
       const archived = isArchived(pages, p);
       if (inTitle || snip) hits.push({ kind: "page", id: p.id, pageId: p.id, title: p.title || "Untitled", snippet: inTitle ? "" : snip, rank: inTitle ? 0 : 1, ...(archived ? { archived: true } : {}), ...(p.template ? { template: true } : {}) });
@@ -1124,6 +1173,7 @@ export function createWorkspace(store) {
     listTrash,
     emptyTrash,
     setFavorite,
+    setPageAlias,
     setHidden,
     reorderPages,
     movePage,

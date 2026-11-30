@@ -214,6 +214,9 @@ source/app/
     prefs.js            appearance preferences and tokens      (pure)
     ids.js              id generation
     pageProps.js        page properties: clean, convert, text, row <-> props, front matter (pure)
+    repoProps.js        shared page-property definitions (repo.pageProps), effectiveProps, duplicate / copy (pure)
+    tabsModel.js        in-app tab list for the installed app (pure); UI in ui/tabs.js + css/tabs.css. Shown when display-mode is
+                        standalone / window-controls-overlay / minimal-ui; `?tabs=1` / `?tabs=0` or localStorage `denotion:tabs` force it. prefs.tabs
     autoCallouts.js     automatic-callout rules: clean, match, nearest set (pure)
     blocks/             block model, markdown, inline formatting, block catalogue, callout presets (pure)
     icons/              ico(name) helper + Lucide data
@@ -426,6 +429,15 @@ Layout 2 in the server (`folder-store.mjs`): `scan()` reads layout 2 (repository
   (max 50; `cleanProps`). Docs and databases only; rows use columns. `page.propsCollapsed` folds the panel
   (`ui/propsPanel.js`). Searched by `ws.search` and the MCP `search`. Markdown front matter: `frontMatter` /
   `propsFromFrontMatter`.
+- **Shared properties:** definitions live on the repository page, `repo.pageProps = [{ id, name, type, options?, scope: "repo" | "linked" }]`;
+  a page's entry with `repo: true` holds only its value. `repoProps.effectiveProps(page, repo)` (definitions in repo order, then local
+  props) is what the panel, search, export front matter, graph nodes, auto-callouts and MCP read. Retypes convert on read; a local prop
+  with the same name and type as a repo-wide definition is adopted lazily (`adoptLocals`); orphan entries are dropped on save
+  (`cleanOwn`). `ws.duplicatePage(id, { propMode: "unique" | "break" })`, `copyPropTo`. Known gap: `links.js` property tokens
+  (`@#page.<Page>.<prop>`) still read raw `page.props`. Tests: `repoProps.test.js`.
+- **Page alias:** `page.alias` (plain pages; `ALIAS_RE`, unique ignoring case, not a repository / database `name`;
+  `pageAliasProblem`, `ws.setPageAlias`). `links.js` resolves `@@x` by id, then alias, then title; a bare `@@x` / `x@@x` becomes
+  `{{link:id}}` / `{{xlink:id}}`. Dialog in `ui/pageRefs.js`. Tests: `page-alias.test.js`.
 - **Templates:** `page.template: true`, `page.templateFor: <dbId>` for row templates. `inTemplate(pages, p)` hides
   templates and their children from the tree. `ws.createFromTemplate(id, parentId)` clones blocks (new ids), props and
   `autoCallouts` (new rule ids, `pinnedRules` remapped). `ws.createRowFromTemplate(db, id)` maps props to columns by name.

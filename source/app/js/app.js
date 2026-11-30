@@ -18,9 +18,12 @@ import { createFolderAdapter, folderSupported } from "./adapters/folder.js";
 import { handleRedirect, cloudConfigured, defaultTokenLock, finishDeferredRedirect } from "./adapters/oauth.js";
 import { renderDatabase } from "./ui/dbView.js";
 import { loadRelated, hasRelations, applyRollups } from "./relations.js";
+import { duplicateWithProps } from "./ui/propsShare.js";
+import { setPropsHost } from "./ui/propsPanel.js";
 import { makePersistence, renderRowPage, renderHeader, renderDocPage, archiveWithConfirm, openExportWindow } from "./ui/pageView.js";
 import { renderTrash, renderArchive, openQuickFind } from "./ui/workspaceViews.js";
 import { openRepoRename } from "./ui/repoRename.js";
+import { openPageId } from "./ui/pageRefs.js";
 import { openDbRename } from "./ui/dbRename.js";
 import { openFeedback } from "./ui/feedback.js";
 import { openAiAccess, openPageAiAccess } from "./ui/aiAccess.js";
@@ -45,6 +48,7 @@ import { setStructuredEnv } from "./ui/structuredEditor.js";
 import { setTermProvider } from "./structured.js";
 import { setRefProvider } from "./choice.js";
 import { findRepo } from "./constants.js";
+import { effectiveProps } from "./repoProps.js";
 import { printSetupOf } from "./exportOpts.js";
 import { termsOf, resolveIn, termDisplayOf, termLabel, findTermByName, findTermByRef } from "./terms.js";
 import { refsChanged } from "./ui/termsUi.js";
@@ -54,6 +58,7 @@ import "./ui/plugins/plot.js";
 import "./ui/plugins/chart.js";
 import { focusBlock } from "./ui/blockRefs.js";
 import { focusFlowBox } from "./ui/flowBlock.js";
+import { createTabs } from "./ui/tabs.js";
 
 const appEl = document.getElementById("app");
 const loginEl = document.getElementById("login");
@@ -148,7 +153,7 @@ setRefProvider({
     const title = p.title || "Untitled";
     const key = String(show ?? "").trim().toLowerCase();
     if (!key || key === "title") return title;
-    const prop = (p.props ?? []).find((q) => String(q?.name).toLowerCase() === key);
+    const prop = effectiveProps(p, findRepo(pages, p.id)).find((q) => String(q?.name).toLowerCase() === key);
     return propText(prop?.value).trim() || title;
   },
   find: (query, limit = 8) => {
@@ -177,6 +182,34 @@ const goTo = (hash) => {
   if (location.hash === hash) route();
   else location.hash = hash;
 };
+// Installed app: no browser tabs, so the top bar shows built-in ones (ui/tabs.js). Nothing happens in a normal browser tab.
+let routedRow = null; // { hash, title } while a database row is open
+const tabTitleOf = (hash) => {
+  const m = hash.match(/^#page-([A-Za-z0-9-]+)/);
+  if (m) return pages.find((p) => p.id === m[1] && p.type !== "sync")?.title || (pages.some((p) => p.id === m[1]) ? "Untitled" : null);
+  return hash.startsWith("#graph") ? "Graph" : hash === "#trash" ? "Trash" : hash === "#archive" ? "Archive" : null;
+};
+const tabs = createTabs({
+  appEl,
+  sidebarEl,
+  getTabs: () => loadPrefs().tabs,
+  saveTabs: (t) => setPrefs({ tabs: t }),
+  hashFor,
+  titleOf: tabTitleOf,
+  exists: (hash) => (/^#page-/.test(hash) ? tabTitleOf(hash) !== null : true),
+  homeHash: () => {
+    const id = activeRepoId() ?? firstLive()?.id;
+    return id ? hashFor(id) : "#graph";
+  },
+  go: (hash) => goTo(hash)
+});
+/** After a route: tell the tab strip which page the active tab now shows. */
+function announceTab(startHash) {
+  if (!tabs.enabled() || location.hash !== startHash) return;
+  if (view) return tabs.routed(location.hash.replace(/~.*$/, ""), tabTitleOf(location.hash) ?? "");
+  if (routedRow) return tabs.routed(routedRow.hash, routedRow.title);
+  if (currentId) tabs.routed(hashFor(currentId), tabTitleOf(hashFor(currentId)) ?? "");
+}
 // PIN lock: locking flushes saves and clears the rendered workspace; unlocking renders the current page again.
 const resetCtx = () => ({
   getStatus: () => store?.status?.() ?? null,
@@ -288,6 +321,7 @@ async function start(u) {
   setRowCreator(ws);
   persistence?.dispose?.();
   persistence = makePersistence(ws, { win: window, afterFlush: () => store.flush?.() });
+  setPropsHost({ repoOf: (p) => findRepo(pages, p?.id), saveRepo: (r) => persistence.persist(r) }); // repo-wide / linked page properties
   env = {
     importCsv: (parentId) => importCsv(parentId),
     ws,
@@ -361,6 +395,7 @@ async function start(u) {
   } catch (e) {
     return showFatal(e);
   }
+  tabs.init();
   await route();
   vaultUi.init().catch((e) => toast(`Folder sync: ${e.message}`, "error"));
   runBrowserJob(keyring, { records: browserRecords() });
@@ -374,6 +409,11 @@ function afterKeyReady() {
   store?.checkNow?.().catch(() => {});
 }
 async function route() {
+  const startHash = location.hash;
+  await routeView();
+  announceTab(startHash);
+}
+async function routeView() {
   if (lockUi.isLocked() || !ws) return;
   layout.afterNavigate();
   closePopovers(); // a menu left open must not outlive the page it was opened on
@@ -405,11 +445,13 @@ async function route() {
     return renderGraphPage(mainEl, env, { repoId: target.id });
   }
   view = null;
+  routedRow = null;
   if (target?.kind === "row") {
     const row = await ws.getRow(target.id);
     const db = row && pages.find((p) => p.id === row.dbId);
     if (db) {
       currentId = db.id;
+      routedRow = { hash: `#row-${row.id}`, title: `${db.title || "Untitled"} (row)` };
       drawSidebar();
       mainEl.scrollTop = 0;
       followLocalGraph(env, db.id);
@@ -460,6 +502,7 @@ async function refresh() {
   pages = await ws.listPages();
   drawSidebar();
   refsChanged();
+  tabs.refreshTitles();
 }
 /** Print mode prints with the print setup of the repository being shown (page size, margins, paper colour). */
 const syncPrintSetup = () => setPrintSetup(prefs.printMode ? printSetupOf(activeRepo(pages, currentId)) : null);
@@ -534,6 +577,7 @@ function drawSidebar() {
     onFeedback: () => openFeedback({ env, onFile: (t) => ws.fileFeedback(t), onOpen: (id) => env.open(id) }),
     onAiAccess: () => openAiAccess(env),
     onPageAiAccess: (p) => openPageAiAccess(env, p),
+    onPageId: (p) => openPageId(env, p),
     onDataSource: async (p) => {
       await persistence.flush();
       const fresh = await ws.getPage(p.id) || p;
@@ -557,7 +601,8 @@ function drawSidebar() {
     },
     onDuplicate: async (p) => {
       await persistence.flush();
-      const c = await ws.duplicatePage(p.id);
+      const c = await duplicateWithProps(ws, pages, p.id);
+      if (!c) return;
       await refresh();
       toast("Page duplicated");
       env.open(c.id);
