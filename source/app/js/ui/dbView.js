@@ -20,6 +20,7 @@ import { ico } from "../icons/index.js";
 import { openMenu } from "./popover.js";
 import { openModal } from "./modal.js";
 import { renderCell } from "./cellEditors.js";
+import { noteNumberStats } from "./numberVisual.js";
 import { toast, confirmDialog } from "./dialogs.js";
 import { openColumnEditor } from "./columnEditor.js";
 import { openDbOptions } from "./dbOptions.js";
@@ -144,6 +145,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     }, 1500);
   };
   const settle = () => {
+    noteNumberStats(db.columns, rows);
     // rollups first (formulas can read them); a self relation reads the live rows
     if (related.has(data.id)) related.set(data.id, { db: data, rows, byId: new Map(rows.map((r) => [r.id, r])) });
     const changedRows = new Set(applyRollups(db.columns, rows, related));

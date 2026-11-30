@@ -4,6 +4,7 @@ import { relationTitles } from "./relationIndex.js";
 import { cleanIcon } from "./terms.js";
 import { normBg } from "./blocks/model.js";
 import { optionStyleProblem } from "./optionStyle.js";
+import { validateNumberConfig, rangeProblem } from "./numberFormat.js";
 import { allowsNumber, numberFromText, refId, itemOk, choiceLabel, choiceLabels, choiceConfigProblem } from "./choice.js";
 import { validateStructured, configProblem as structuredProblem, summaryStructured } from "./structured.js";
 
@@ -266,6 +267,12 @@ function normalize(col, value) {
       return normalizeDictionary(cfg, value);
     case "array":
       return normalizeArray(cfg, value);
+    case "number": {
+      const n = coerceScalar("number", value);
+      const why = n === null || cfg.rangeMode !== "block" ? "" : rangeProblem(n, cfg);
+      if (why) throw new Error(why);
+      return n;
+    }
     default:
       return coerceScalar(col.type, value);
   }
@@ -307,6 +314,8 @@ export function reconcile(col, value) {
   const r = validate(col, value);
   if (r.ok) return r.value;
   const cfg = col.config || {};
+  // number: an out-of-range value is kept (the cell flags it); changing a range never loses data
+  if (col.type === "number") return safeScalar("number", value);
   // choice: unknown options dropped; relation: anything but row ids dropped, cut to the limit
   if (col.type === "multiSelect") return normalizeMulti(cfg, value, false);
   // structured: text that breaks the lines is kept as written (never dropped); the editor flags it
@@ -372,6 +381,10 @@ export function validateColumn(col, ctx = null) {
         if (tc.id === col.id) return "A rollup cannot roll up itself";
       }
     }
+  }
+  if (col.type === "number") {
+    const bad = validateNumberConfig(col.config);
+    if (bad) return bad;
   }
   if (col.type === "select") {
     const bad = optionStyleProblem(cfg);

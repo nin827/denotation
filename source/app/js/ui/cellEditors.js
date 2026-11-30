@@ -9,6 +9,8 @@ import { toText } from "../dbviews.js";
 import { specOf, validate as validateJson, issueText, summary } from "../typespec.js";
 import { OBFUSCATED } from "../columns.js";
 import { h } from "./dom.js";
+import { numberFace, numberText, hasNumberLook } from "./numberVisual.js";
+import { rangeText } from "../numberFormat.js";
 import { ico, iconNode } from "../icons/index.js";
 import { scalarInput, customSelect } from "./inputs.js";
 import { openValueEditor } from "./valueEditors.js";
@@ -39,6 +41,7 @@ export function cellText(col, v) {
   if (col.type === "relation") return relationTitles(col, v).join(", ");
   if (col.type === "rollup") return rollupText(col, v);
   if (isComposite(col) || col.type === "structured") return summarize(col, v);
+  if (col.type === "number" && typeof v === "number" && hasNumberLook(col)) return numberText(col, v);
   return toText(col, v);
 }
 /** Issues of a Custom (JSON) value against its column type ([] for other columns or empty values). */
@@ -307,6 +310,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
       }
       const el = scalarInput(col.type, value, (raw) => apply(raw, el), "change");
       el.setAttribute("aria-label", col.name);
+      if (col.type === "number") return numberCell(col, el, value, commit, apply);
       return el;
     }
   }
@@ -357,4 +361,28 @@ function pickerCell(col, value, commit, { wrap = false, display = "clip" }) {
   };
   paint();
   return el;
+}
+
+/** A number cell: the raw-number input, with the formatted face over it until it has focus. */
+function numberCell(col, el, value, commit, apply) {
+  const cfg = col.config || {};
+  if (typeof cfg.min === "number") el.min = String(cfg.min);
+  if (typeof cfg.max === "number") el.max = String(cfg.max);
+  const range = rangeText(cfg);
+  if (range) el.setAttribute("aria-description", range);
+  if (!hasNumberLook(col)) return el;
+  let cur = value;
+  const face = h("span", { class: "num-face" });
+  const paint = () => face.replaceChildren(numberFace(col, cur));
+  const wrapEl = h("span", { class: "num-cell" }, el, face);
+  el.addEventListener("change", () => {
+    const raw = el.value.trim();
+    cur = raw === "" ? null : Number(raw);
+    if (!Number.isFinite(cur) && cur !== null) cur = null;
+    paint();
+  });
+  paint();
+  wrapEl.focus = (o) => el.focus(o);
+  wrapEl.select = () => el.select();
+  return wrapEl;
 }

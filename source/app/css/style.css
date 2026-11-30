@@ -1255,3 +1255,34 @@ a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--bl
 .tm-def-prev:empty { display: none; }
 .tm-meta .ichip { vertical-align: baseline; }
 @media (max-width: 480px) { .tm-kind { max-width: none; flex: 1 1 100%; } .tm-tree { margin-left: 12px; } }
+
+/* ---------- Number columns: format, range flag and visuals (ui/numberVisual.js, ui/numberSettings.js) ---------- */
+.num-cell { position: relative; display: block; }
+.num-cell > input { width: 100%; }
+.num-cell:not(:focus-within) > input { color: transparent; }
+.num-face { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 10px; pointer-events: none; overflow: hidden; }
+.num-cell:focus-within .num-face { visibility: hidden; }
+.nv { --nv-c: var(--accent); position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nv-tint { --nv-c: oklch(var(--blk-fg) var(--nv-h, 0)); --nv-soft: oklch(var(--blk-tint) var(--nv-h, 0)); }
+.nv-tint .nv-text { color: var(--nv-c); font-weight: 600; }
+.nv-ring { width: 18px; height: 18px; flex: none; }
+.nv-ring-bg { fill: none; stroke: var(--border, currentColor); stroke-opacity: .45; stroke-width: 3; }
+.nv-ring-fg { fill: none; stroke: var(--nv-c); stroke-width: 3; stroke-linecap: round; }
+.nv-icons { display: inline-flex; gap: 1px; color: var(--nv-c); }
+.nv-icons .icon-svg { width: 14px; height: 14px; display: inline-flex; }
+.nv-icons .icon-svg svg { width: 100%; height: 100%; }
+.nv-icons .on svg { fill: currentColor; }
+.nv-icons .off { opacity: .3; }
+.nv-bar { position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--nv-c) 18%, transparent); overflow: hidden; }
+.nv-bar-fg { display: block; height: 100%; background: var(--nv-c); border-radius: 2px; }
+.nv-flag { display: inline-flex; color: var(--danger); }
+.nv-flag .icon-svg { width: 14px; height: 14px; }
+.nv-bad .nv-text { text-decoration: underline wavy var(--danger); text-underline-offset: 3px; }
+.chip-num .nv { vertical-align: middle; }
+.ns-section { margin-block: 8px; }
+.ns-row { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-block: 6px; }
+.ns-row > label { display: flex; flex-direction: column; gap: 2px; min-width: 90px; flex: 1 1 90px; }
+.ns-row > label.ns-check { flex-direction: row; align-items: center; gap: 6px; flex: 0 0 auto; }
+.ns-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.ns-sample { min-width: 90px; padding-bottom: 4px; }
+@media (prefers-reduced-motion: no-preference) { .nv-bar-fg { transition: width .2s; } }

@@ -8,6 +8,7 @@ import { computedCell } from "./cellEditors.js";
 import { summarize, isComputed } from "../schema.js";
 import { loadRelated, hasRelations } from "../relations.js";
 import { columnDisplay, sectionColumns, headerRows, OBFUSCATED } from "../columns.js";
+import { numberFace, hasNumberLook } from "./numberVisual.js";
 import { cellText, jsonIssues, watchMarquee } from "./cellEditors.js";
 import { toText } from "../dbviews.js";
 import { sourceList, sourceLabel, isTableSourceId, findTableSource } from "../sources.js";
@@ -39,6 +40,7 @@ function valueNode(col, value, rowId = "") {
   if (col.type === "multiSelect") return h("span", {}, (Array.isArray(value) ? value : []).map((o) => h("span", { class: "rp-tag" }, String(o))));
   if (col.type === "relation") return h("span", {}, cellText(col, value));
   if (col.type === "array" || col.type === "dictionary") return h("span", { class: "rp-struct" }, summarize(col, value));
+  if (col.type === "number" && typeof value === "number" && hasNumberLook(col)) return numberFace(col, value);
   return h("span", {}, toText(col, value));
 }
 

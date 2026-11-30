@@ -15,6 +15,7 @@ import { toast } from "./dialogs.js";
 import { openMenu } from "./popover.js";
 import { bindRowMenu } from "./dbMenus.js";
 import { appendInChunks } from "./bigLists.js";
+import { numberFace, hasNumberLook } from "./numberVisual.js";
 import { cellText, watchMarquee } from "./cellEditors.js";
 import { OBFUSCATED } from "../columns.js";
 
@@ -43,6 +44,11 @@ function chips(a, row, skip) {
     } else {
       const t = propText(col, v);
       if (!t) continue;
+      if (col.type === "number" && typeof v === "number" && hasNumberLook(col) && mode !== "marquee") {
+        out.push(h("span", { class: `chip chip-num${mode === "wrap" ? " wrap" : ""}`, title: t }, `${col.name}: `, numberFace(col, v)));
+        if (out.length >= MAX_PROPS) break;
+        continue;
+      }
       if (mode === "marquee") out.push(watchMarquee(h("span", { class: "chip chip-mq", title: t }, h("span", { class: "mq-text" }, t))));
       else out.push(h("span", { class: `chip${mode === "wrap" ? " wrap" : ""}`, title: t }, t));
     }

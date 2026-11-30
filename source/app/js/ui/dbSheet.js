@@ -14,6 +14,7 @@ import { parseCsv } from "../csv.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openValueEditor } from "./valueEditors.js";
+import { numberFace, hasNumberLook } from "./numberVisual.js";
 import { computedCell, openCellDialog, jsonIssues, cellText, watchMarquee } from "./cellEditors.js";
 import { isPicker } from "./relationEditors.js";
 import { isComputed } from "../schema.js";
@@ -86,6 +87,7 @@ export function renderSheet(a) {
       const text = document.createTextNode(cellText(col, v));
       return bad ? h("span", { class: "je-sheet invalid", title: "Does not match the type" }, h("span", { class: "je-bad" }, ico("triangle-exclamation-point"), h("span", { class: "sr-only" }, "Does not match the type: ")), text) : text;
     }
+    if (col.type === "number" && typeof v === "number" && hasNumberLook(col)) return numberFace(col, v);
     return document.createTextNode(toText(col, v));
   };
   const setText = (r, c, text, opts) => {
