@@ -75,3 +75,6 @@ tickets in `work/ticket/`.
 - The idle clock is shared across tabs (activity in any tab keeps all open); confirm with the owner.
 - `ui/plugins/math.js` / `chart.js` could pass an explicit `anchor` to the editors (they fall back to the focused or
   last-pressed element, which works today).
+
+## 2026-11-30 (late)
+- Ticket 027 cleared except items 3, 7, 9-12 (see ticket). Terms abbr + display mode, image icons, `_temporary/` local-only folder shipped (207ac6c). Open tickets 023-026 not yet walked through.
