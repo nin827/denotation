@@ -26,6 +26,8 @@ import { bindRowMenu } from "./dbMenus.js";
 import { rowHeightAttrs } from "../sizes.js";
 import { stackHeadRows, frozenClass, wrapClass, displayClass, cellStyle, tableWidth, resizeHandle } from "./dbCols.js";
 import { windowedRows } from "./bigLists.js";
+import { rowIconNode } from "./rowIcon.js";
+import { titleColumn } from "../relations.js";
 
 const sel = new Map();
 const RN = 38;
@@ -73,7 +75,13 @@ export function renderSheet(a) {
     paint();
     root.focus({ preventScroll: true });
   };
-  const display = (col, v, rowId) => {
+  const tCol = titleColumn(a.db);
+  const display = (col, v, rowId, row) => {
+    const ic = row && col.id === tCol?.id ? rowIconNode(a, row) : null;
+    const body = displayBody(col, v, rowId);
+    return ic ? h("span", { class: "row-icon-cell" }, ic, h("span", { class: "row-icon-body" }, body)) : body;
+  };
+  const displayBody = (col, v, rowId) => {
     if (col.stub) return document.createTextNode("");
     const mode = a.displayOf ? a.displayOf(col) : "clip";
     if (mode === "hide") return document.createTextNode("");
@@ -101,7 +109,7 @@ export function renderSheet(a) {
   const refreshCell = (r, c) => {
     const td = cellAt(r, c);
     if (!td) return;
-    td.replaceChildren(display(a.cols[c], a.rows[r].values[a.cols[c].id], a.rows[r].id));
+    td.replaceChildren(display(a.cols[c], a.rows[r].values[a.cols[c].id], a.rows[r].id, a.rows[r]));
   };
   function edit(r, c, seed) {
     const col = a.cols[c];
@@ -320,7 +328,7 @@ export function renderSheet(a) {
           }
         },
         onDblclick: () => edit(r, c)
-      }, display(col, row.values[col.id], row.id));
+      }, display(col, row.values[col.id], row.id, row));
       return td;
     });
     return bindRowMenu(h(

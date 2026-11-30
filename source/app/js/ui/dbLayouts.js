@@ -1,4 +1,5 @@
 import { summarize } from "../schema.js";
+import { rowIconNode } from "./rowIcon.js";
 import {
   groupRows,
   isEmpty,
@@ -71,7 +72,7 @@ function card(a, row, skip, extra = {}, moveTo = null) {
     { class: "card", tabindex: 0, role: "button", onClick: () => a.onOpenRow?.(row.id), onKeydown: (e) => {
       if (e.key === "Enter") a.onOpenRow?.(row.id);
     }, ...extra },
-    h("div", { class: "card-title" }, a.title(row)),
+    h("div", { class: "card-title" }, rowIconNode(a, row, { placeholder: false }), a.title(row)),
     h("div", { class: "card-chips" }, chips(a, row, skip)),
     h("div", { class: "card-tools" }, moveTo?.length > 1 ? moveBtn(moveTo) : null, openBtn(a, row), delBtn(a, row))
   ), a, row);
@@ -158,7 +159,7 @@ export function renderList(a) {
     { class: "list-item", tabindex: 0, onClick: () => a.onOpenRow?.(row.id), onKeydown: (e) => {
       if (e.key === "Enter") a.onOpenRow?.(row.id);
     } },
-    h("span", { class: "li-title" }, a.title(row)),
+    h("span", { class: "li-title" }, rowIconNode(a, row, { placeholder: false }), a.title(row)),
     h("span", { class: "card-chips" }, chips(a, row)),
     openBtn(a, row),
     delBtn(a, row)

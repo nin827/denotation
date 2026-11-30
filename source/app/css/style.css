@@ -1286,3 +1286,18 @@ a.pick-chip.is-ref { color: oklch(var(--blk-fg) 240); background: oklch(var(--bl
 .ns-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
 .ns-sample { min-width: 90px; padding-bottom: 4px; }
 @media (prefers-reduced-motion: no-preference) { .nv-bar-fg { transition: width .2s; } }
+
+/* ===== Row icons in database views (ui/rowIcon.js) ===== */
+.row-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 1.3em; height: 1.1em; line-height: 1; vertical-align: middle; margin-right: .3em; font-size: inherit; }
+.row-icon .icon-svg { width: 1.1em; height: 1.1em; display: inline-flex; align-items: center; justify-content: center; }
+.row-icon .icon-svg svg { width: 100%; height: 100%; }
+.row-icon .icon-img img, .row-icon img { width: 100%; height: 100%; object-fit: contain; }
+.row-icon-btn { border: 0; background: transparent; padding: 0; margin-top: 0; margin-bottom: 0; color: inherit; cursor: pointer; border-radius: 4px; min-height: 0; }
+.row-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.row-icon-btn.empty { color: var(--muted, #888); opacity: .55; }
+.row-icon-ph { font-size: .8em; }
+@media (hover: none) { .row-icon-btn { min-width: 1.6em; } }
+.row-icon-cell { display: flex; align-items: center; min-width: 0; padding-left: 4px; }
+span.row-icon-cell { display: inline-flex; max-width: 100%; }
+.row-icon-body { flex: 1 1 auto; min-width: 0; }
+.card-title .row-icon, .li-title .row-icon { margin-right: .35em; }

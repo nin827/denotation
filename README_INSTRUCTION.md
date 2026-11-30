@@ -388,6 +388,8 @@ Typed values are checked: a number column will not accept "abc", and a select co
 
 ### Views
 
+**Row icons.** Each row's icon shows before its title in Table and Sheet views and on board, gallery and list cards. In editable Table and Sheet views a faint **—** marks rows without an icon: click or tap it (or focus it and press Enter / Space) to pick one, with the same picker as on the row page. Right-click or long-press an icon to remove it. Read-only and locked views show icons but don't change them.
+
 One database can be shown in many ways at once. The tabs above the data are **views**; click **+** to add another, and use the arrow on the selected tab to **Rename**, **Duplicate**, **Show as…** (switch its type) or **Delete view**. Deleting a view never deletes rows.
 
 | View | Good for |

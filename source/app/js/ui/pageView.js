@@ -11,7 +11,7 @@ import { orderColumns, sectionColumns } from "../columns.js";
 import { toast, confirmDialog } from "./dialogs.js";
 import { openExportDialog } from "./exportUi.js";
 import { descBlock, colIcon } from "./colDesc.js";
-import { pickEmoji } from "./emoji.js";
+import { pickIcon } from "./rowIcon.js";
 import { createBlockEditor } from "./blockEditor.js";
 import { inlineResolver, blockTexts } from "./inlineChips.js";
 import { setDataSource } from "../sources.js";
@@ -136,27 +136,6 @@ function makeCtx(env, container, { pageId, locked, crumbs }) {
     }
   };
   return ctx;
-}
-/** The icon picker for a page or row: an emoji / Lucide icon, an uploaded image (kept with its name, size and resolution), or none. */
-function pickIcon(env, ws, target, isRow, anchor) {
-  const save = async () => {
-    await (isRow ? ws.saveRow(target) : ws.savePage(target));
-    await env.refresh();
-    env.rerender();
-  };
-  pickEmoji(anchor, async (em) => {
-    delete target.iconFile;
-    if (em) target.icon = em;
-    else delete target.icon;
-    await save();
-  }, {
-    current: target.iconFile ?? null,
-    onFile: async (f) => {
-      target.iconFile = f;
-      delete target.icon;
-      await save();
-    }
-  });
 }
 function crumbTrail(env, page, row) {
   const chain = ancestors(env.pages(), page.id);

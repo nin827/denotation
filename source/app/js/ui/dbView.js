@@ -1,6 +1,6 @@
 import { applyFormulas, formulaShown, isErrorValue, renameColumnRefs } from "../formula.js";
 import { validate, describe, typeLabel, rollupShown, rollupErrorTitle, rollupTitle } from "../schema.js";
-import { applyRollups, loadRelated, hasRelations, rowTitle } from "../relations.js";
+import { applyRollups, loadRelated, hasRelations, rowTitle, titleColumn } from "../relations.js";
 import { refreshRelated } from "../formulaRefresh.js";
 import {
   ensureViews,
@@ -20,6 +20,7 @@ import { ico } from "../icons/index.js";
 import { openMenu } from "./popover.js";
 import { openModal } from "./modal.js";
 import { renderCell } from "./cellEditors.js";
+import { rowIconNode } from "./rowIcon.js";
 import { noteNumberStats } from "./numberVisual.js";
 import { toast, confirmDialog } from "./dialogs.js";
 import { openColumnEditor } from "./columnEditor.js";
@@ -570,17 +571,23 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       ), () => columnMenu(col))),
       readOnly ? h("th", { class: "add-col ro", "aria-hidden": "true" }) : h("th", { class: "add-col", title: "Add column", "aria-label": "Add column", onClick: () => editColumn(null) }, ico("plus"))
     );
+    const tCol = titleColumn(a.db);
+    // the title column's cell gets the row icon in front (a wrapper keeps the cell's own editor intact)
+    const withRowIcon = (api, col, row, cell) => {
+      const ic = col.id === tCol?.id ? rowIconNode(api, row) : null;
+      return ic ? [h("div", { class: "row-icon-cell" }, ic, h("div", { class: "row-icon-body" }, cell))] : [cell];
+    };
     const rowEl = (row) => bindRowMenu(h(
       "tr",
       {},
       a.cols.map((col, i) => h(
         "td",
         { class: `${frozenClass(a, i)}${wrapClass(a, col)}${displayClass(a, col)}`.trim(), style: cellStyle(a, col, i) },
-        col.stub ? h("button", { class: "stub-cell", tabindex: -1, title: `${col.name}: click to expand`, "aria-label": `Expand ${col.name}`, onClick: () => a.toggleGroup(col.groupId) }) : renderCell(col, row.values[col.id], (v) => {
+        ...(col.stub ? [h("button", { class: "stub-cell", tabindex: -1, title: `${col.name}: click to expand`, "aria-label": `Expand ${col.name}`, onClick: () => a.toggleGroup(col.groupId) })] : withRowIcon(a, col, row, renderCell(col, row.values[col.id], (v) => {
           row.values[col.id] = v;
           settle();
           saveRow(row).catch((e) => toast(e.message, "error"));
-        }, { display: a.displayOf(col), rowId: row.id, readOnly, dbId: data.id })
+        }, { display: a.displayOf(col), rowId: row.id, readOnly, dbId: data.id })))
       )),
       readOnly ? h("td", { class: "row-actions" }) : h(
         "td",
