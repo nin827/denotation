@@ -39,7 +39,7 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
 
 ## Workflow
 
-- **Main chat orchestrates; agents code.** The main session plans, writes narrow briefs (goal, files owned, spec, how to
+- **Lead agent orchestrates; agents code.** The *lead agent* (the main chat session, the orchestrator) plans, writes narrow briefs (goal, files owned, spec, how to
   verify), reviews diffs, runs tests and verifies in the browser. Implementation goes to subagents. Parallel agents must
   never own the same files.
 - **Agent models, by task:**
@@ -62,7 +62,7 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
 - `README_TECHNICAL.md`: the technical manual (architecture, storage interface, data model, testing).
 - `CLAUDE.md`: the developer and agent spec.
 - `work/HANDOFF.md`: current state and open items for the next session; update it before stopping.
-- The main session owns all docs; agents report doc changes instead of editing them, unless a brief assigns a doc.
+- The lead agent owns all docs; agents report doc changes instead of editing them, unless a brief assigns a doc.
 
 ## Testing
 
