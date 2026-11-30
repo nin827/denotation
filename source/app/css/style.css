@@ -486,6 +486,7 @@ button.icon.disabled { opacity: .35; cursor: not-allowed; }
 .gd-folder .icon-svg { width: var(--ico-md); height: var(--ico-md); flex: none; color: var(--muted); }
 .gd-more { margin-bottom: 8px; }
 .font-groups { margin: 0 0 10px; }
+@media (min-width: 700px) { .font-groups[role="group"] { columns: 2; column-gap: var(--sp-8); } .font-groups[role="group"] .font-opt { break-inside: avoid; } }
 .font-opt { display: flex; align-items: center; gap: var(--sp-8); width: 100%; text-align: left; border: 0; background: transparent; padding: 5px 8px; border-radius: var(--radius); }
 .font-opt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 .font-opt .icon-svg { width: var(--ico-sm); height: var(--ico-sm); flex: none; }
