@@ -1522,3 +1522,8 @@ td.cell-key-bad .key-flag {
   display: inline-flex; color: var(--danger); pointer-events: none;
 }
 td.cell-key-bad .key-flag svg { width: 14px; height: 14px; }
+/* sub-items: the title cell is indented per level; rows with sub-items get a fold arrow */
+.row-icon-cell .sub-indent { flex: none; display: inline-block; }
+.row-icon-cell .sub-twist { flex: none; width: 22px; min-width: 22px; height: 22px; min-height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.row-icon-cell .sub-none { display: inline-block; }
+@media (pointer: coarse) { .row-icon-cell .sub-twist:not(.sub-none) { width: 36px; min-width: 36px; height: 36px; min-height: 36px; } }

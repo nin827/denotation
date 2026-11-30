@@ -9,6 +9,7 @@ import { cleanProps } from "../pageProps.js";
 import { effectiveProps } from "../repoProps.js";
 import { openModal } from "./modal.js";
 import { openDbRename, openPrimaryKey } from "./dbRename.js";
+import { subItemsColumn, enableSubItems, disableSubItems } from "../subItems.js";
 
 /** A page (or, for a row template, a row) made from this template. */
 export async function useTemplate(env, t) {
@@ -140,6 +141,25 @@ export function databaseMenuItems(env, db, opts = {}) {
   const on = db.rowPages !== false;
   const behaviour = [
     { label: "Row pages", icon: ico("file-text"), checked: on, hint: on ? "rows open as pages" : "rows are data only", onSelect: () => toggleRowPages(env, db) },
+    {
+      label: "Sub-items",
+      icon: ico("list-tree"),
+      checked: !!subItemsColumn(db),
+      hint: subItemsColumn(db) ? "rows nest in tables" : null,
+      onSelect: async () => {
+        await env.persistence.flush();
+        if (subItemsColumn(db)) {
+          disableSubItems(db);
+          toast("Sub-items are off. The Parent item column and its values are kept.");
+        } else {
+          const { added } = enableSubItems(db);
+          toast(added ? "Sub-items are on. A Parent item column was added." : "Sub-items are on.");
+        }
+        await ws.savePage(db);
+        await env.refresh();
+        env.rerender();
+      }
+    },
     {
       label: "Data source",
       icon: ico("database-zap"),

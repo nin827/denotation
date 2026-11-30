@@ -155,7 +155,7 @@ On a page, the **Page options** button (⋯) at the top has more:
 
 - **Add icon** / **Change icon** and **Add a property**. On a repository, **Rename…** too.
 - **Display:** (**Full width**, **Small text**, **Lock page**) and **Graph:** (**Local graph**, **Graph appearance…**). A repository also has **Contents:**.
-- **Database:** on a database: **Rename…**, **Primary key…**, **Row pages**, **Data source**, **New row template**, **New row from template:** and **Automatic callouts…**. The database toolbar's **⋯ → Database:** has the same list.
+- **Database:** on a database: **Rename…**, **Primary key…**, **Row pages**, **Sub-items**, **Data source**, **New row template**, **New row from template:** and **Automatic callouts…**. The database toolbar's **⋯ → Database:** has the same list.
 - **Duplicate** and **Move to:**.
 - **Export…**.
 - **Other:** with **ID**, **Automatic callouts…**, **Template** (a template also has **Template for:**), **Hide from sidebar**, **Archive** and **AI access…**. A repository's **Other:** also holds **Constants…**, **Statuses…**, **Terms…**, **Types…** and **Icons…**.
@@ -501,6 +501,8 @@ Use `#self` for the current page: `@@#self.alias` is a block reference to this p
 ## 4. Databases
 
 A database is a table of **rows**, where every row has the same **columns**. With **Row pages** on (**Page options (⋯) → Database: → Row pages**), each row also opens as a full page with its own blocks: click the open icon on a row. New databases start with Row pages off: rows are data only, and opening a row shows its values. Older databases keep Row pages on. Turning Row pages off when rows have written content asks whether to **Move to Archive** or **Delete** (to the Trash) those bodies; each becomes a page titled after its row, with the row's values as properties. The rows and their values stay.
+
+**Sub-items.** Turn on **Page options (⋯) → Database: → Sub-items** to nest rows under other rows, like tasks under a project. It adds a **Parent item** column (a relation to the same database that holds one row). In a table, a row's sub-items show indented under it; the arrow in front of its title folds them away (until you reload the app). Right-click a row and choose **Add sub-item** to add one, or set a row's Parent item yourself. Filters and sorts work within each level: a sub-item whose parent is filtered out shows at the top level, and a loop (a row under its own sub-item) is shown flat. Turning Sub-items off keeps the Parent item column and its values. Other layouts (board, list, gallery, sheet) show rows unnested.
 
 Create one from **New → Database**, or **New → Sheet** for a spreadsheet-style start (see views below). The first column is the row's title.
 

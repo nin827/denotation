@@ -15,6 +15,8 @@ Plan (default choices, open to change):
 - Row menu: **Add sub-item**. New sub-items get the parent set.
 - Cycles (A under B under A) are refused when setting the parent.
 
+Status: built (Table view). Fold state is per database for the app session, not saved per view.
+
 Open questions:
 1. Should other layouts (board, list, gallery) nest too, or only Table / Sheet? Default: Table only.
 2. Fold state per view, saved? Default: per view, saved with the view.

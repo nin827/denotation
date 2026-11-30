@@ -2,6 +2,7 @@ import { ico } from "../icons/index.js";
 import { toast, confirmDialog } from "./dialogs.js";
 import { bindContextMenu } from "./contextMenu.js";
 import { duplicatePatch, rowLink } from "../dbMenuLogic.js";
+import { subItemsColumn } from "../subItems.js";
 
 async function copyText(text, done) {
   try {
@@ -26,6 +27,14 @@ function rowMenuItems(a, row) {
       a.redraw();
     } },
     { label: "Copy link", icon: ico("link"), onSelect: () => copyText(rowLink(row), "Link copied.") },
+    // sub-items on: a new row under this one
+    ...(() => {
+      const sub = a.source ? subItemsColumn(a.source) : null;
+      return sub ? [{ label: "Add sub-item", icon: ico("list-tree"), disabled: locked, onSelect: async () => {
+        await a.addRow({ [sub.id]: [row.id] });
+        a.redraw();
+      } }] : [];
+    })(),
     { separator: true },
     { label: "Delete row", icon: ico("trash"), danger: true, disabled: locked, onSelect: async () => {
       if (!await confirmDialog(`Delete "${a.title(row)}"? This cannot be undone.`, { title: "Delete row" })) return;

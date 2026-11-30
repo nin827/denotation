@@ -62,8 +62,12 @@ import { loadPrefs, savePrefs } from "./appearance.js";
 import { setRowCreator } from "./relationEditors.js";
 import { sortOnly, sortDir, clearSort, hideColumn, tidyMenu } from "../dbMenuLogic.js";
 import { windowedRows } from "./bigLists.js";
+import { subItemsColumn, nestRows } from "../subItems.js";
 
 const activeView = new Map();
+// Sub-items folded in tables, per database (row ids), kept for the app session.
+const foldedRows = new Map();
+const foldsOf = (dbId) => foldedRows.get(dbId) ?? foldedRows.set(dbId, new Set()).get(dbId);
 /**
  * Sizes a full-page table box (.db-wrap.fill) to end at the bottom of #main's visible area, so its header row, both
  * scroll bars and the toolbar above stay on screen while the rows scroll inside it. Kept up to date on resize.
@@ -282,6 +286,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     return {
       ws: ws,
       dataId: data.id, // the database that owns the rows (a linked view's source)
+      source: data, // that database itself (sub-items, columns)
       locked: !!link.locked || readOnly,
       readOnly,
       db,
@@ -678,13 +683,30 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     const keys = keyState(a); // key columns: blank or duplicate cells are marked (over all rows, not just this view's)
     const tCol = titleColumn(a.db);
     // the title column's cell gets the row icon in front (a wrapper keeps the cell's own editor intact)
-    const withRowIcon = (api, col, row, cell) => {
-      const ic = col.id === tCol?.id ? rowIconNode(api, row) : null;
-      return ic ? [h("div", { class: "row-icon-cell" }, ic, h("div", { class: "row-icon-body" }, cell))] : [cell];
+    // sub-items: the title cell is indented by depth and has a fold arrow on rows that have sub-items
+    const sub = subItemsColumn(data);
+    const folds = foldsOf(data.id);
+    const treeCtl = (info) => {
+      if (!sub || !info) return null;
+      const pad = h("span", { class: "sub-indent", style: `width:${info.depth * 18}px` });
+      if (!info.kids) return [pad, h("span", { class: "sub-twist sub-none", "aria-hidden": "true" })];
+      const open = !folds.has(info.row.id);
+      return [pad, h("button", { class: "icon sub-twist", "aria-expanded": String(open), title: `${open ? "Hide" : "Show"} ${info.kids} sub-item${info.kids === 1 ? "" : "s"}`, "aria-label": `${open ? "Hide" : "Show"} sub-items`, onClick: () => {
+        if (open) folds.add(info.row.id);
+        else folds.delete(info.row.id);
+        draw();
+      } }, ico(open ? "chevron-down" : "chevron-right"))];
     };
-    const rowEl = (row) => bindRowMenu(h(
+    const withRowIcon = (api, col, row, cell, info) => {
+      const isTitle = col.id === tCol?.id;
+      const ic = isTitle ? rowIconNode(api, row) : null;
+      const tree = isTitle ? treeCtl(info) : null;
+      if (!ic && !tree) return [cell];
+      return [h("div", { class: "row-icon-cell" }, ...(tree ?? []), ic, h("div", { class: "row-icon-body" }, cell))];
+    };
+    const rowEl = (row, info = null) => bindRowMenu(h(
       "tr",
-      {},
+      info?.depth ? { class: "sub-row" } : {},
       a.cols.map((col, i) => keys.mark(h(
         "td",
         { class: `${frozenClass(a, i)}${wrapClass(a, col)}${displayClass(a, col)}`.trim(), style: cellStyle(a, col, i) },
@@ -693,7 +715,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
           settle([row]);
           saveRow(row).catch((e) => errorToast("Could not save the row.", e, "Check the storage settings and try again."));
           keys.refresh(table); // key columns: recompute over all rows and repaint
-        }, { display: a.displayOf(col), rowId: row.id, readOnly, dbId: data.id })))
+        }, { display: a.displayOf(col), rowId: row.id, readOnly, dbId: data.id }), info))
       ), col, row)),
       readOnly ? h("td", { class: "row-actions" }) : h(
         "td",
@@ -709,7 +731,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     // one flat list of group header rows and data rows, so a long table can draw only the rows near the viewport
     const items = sections.flatMap((g) => [
       g.label !== null ? { group: g } : null,
-      ...g.rows.map((row) => ({ row }))
+      ...sub ? nestRows(g.rows, sub.id, folds).map((info) => ({ row: info.row, info })) : g.rows.map((row) => ({ row }))
     ]).filter(Boolean);
     const tbody = h("tbody");
     windowedRows(tbody, {
@@ -718,7 +740,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       kind: (i) => items[i].group ? 1 : 0,
       render: (i) => {
         const it = items[i];
-        return it.group ? h("tr", { class: "group-row" }, h("td", { colspan: a.cols.length + 1 }, h("strong", {}, it.group.label), h("span", { class: "hint" }, ` ${it.group.rows.length}`))) : rowEl(it.row);
+        return it.group ? h("tr", { class: "group-row" }, h("td", { colspan: a.cols.length + 1 }, h("strong", {}, it.group.label), h("span", { class: "hint" }, ` ${it.group.rows.length}`))) : rowEl(it.row, it.info);
       }
     });
     table.append(h("colgroup", {}, cg, h("col", { style: `width:${ACTIONS}px` })), h("thead", {}, groupRows, head), tbody);
