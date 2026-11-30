@@ -19,10 +19,10 @@ Work for 0.3 is split into groups. Each group = one or a few tested commits, pus
 2. Tests in `relations.test.js`; user guide + technical doc.
 
 ## Group B2: Database graph view (ticket 030)
-1. **Graph** layout for database views: rows as nodes, picked relation columns as edges (rows of other databases
-   shown too), styled from a chosen column.
-2. **Link mode:** drag (or tap-tap) node to node to add a link to a relation column of the source row; a menu picks the
-   column when two or more fit; tap an edge to remove it.
+1. **Graph** layout for database views: rows as nodes; extra sources can be added to compare (layout cached per
+   source); edges from up to 2 one-way relation columns or 1 two-way relation.
+2. **Link mode:** drag from a node to draw an arrow that latches onto another node; releasing links them through the
+   active relation property. Nodes don't move; empty-space drop does nothing; tap an edge to remove it.
 
 ## Group C: Relations and database polish (ticket 024)
 1. Rollup / lookup picker shows a live preview.

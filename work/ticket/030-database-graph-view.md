@@ -1,6 +1,6 @@
 # 030: Graph view inside a database, with Link mode
 
-Status: open (built with the defaults below; confirm or change)
+Status: resolved (planned for 0.3, group B2)
 Raised: 2026-11-30
 
 ## Request
@@ -29,3 +29,16 @@ Raised: 2026-11-30
 ## Questions
 1. Should Link mode also be able to **create a new row** (drop on empty space → new row linked to the source)?
 2. Should node positions be saved per view (manual layout), or always automatic?
+
+## Resolution (2026-11-30)
+- **Sources:** a graph view can add other sources (databases / data sources) to compare them together in one graph;
+  each source has its own node style and legend entry. The automatic layout is cached per source (warm start, as the
+  global graph does), so adding or removing a source doesn't reshuffle the others.
+- **Edges limit:** a graph view shows either **up to 2 one-way relation columns** or **1 two-way relation**. The view
+  settings enforce this.
+- **Link mode:** dragging from a node draws an **arrow** that follows the pointer and **latches onto** the target node;
+  the nodes themselves never move. Releasing on a node links it through the chosen relation property (with 2 one-way
+  columns, the toolbar shows which one is active; switch before dragging, no pop-up menu). With a two-way relation the
+  link is written on the side that owns the relation column.
+- **Dropping on empty space does nothing** (no new row).
+- **No saved manual positions:** layout stays automatic.
