@@ -7,6 +7,7 @@ import { h } from "./dom.js";
 import { ico, iconNode } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { toast } from "./dialogs.js";
+import { openMenu } from "./popover.js";
 import { pickEmoji } from "./emoji.js";
 import { createGraphView } from "../graph/index.js";
 import { graphNodes, repoRules, cleanGraphRules, cleanAppearance, trimPositions, RULE_OPS } from "../graph/workspaceLinks.js";
@@ -16,7 +17,7 @@ import { isHidden } from "../workspace.js";
 export const GRAPH_HUES = [["Red", "red"], ["Orange", "orange"], ["Yellow", "yellow"], ["Lime", "lime"], ["Green", "green"], ["Teal", "teal"], ["Cyan", "cyan"], ["Blue", "blue"], ["Indigo", "indigo"], ["Purple", "purple"], ["Magenta", "magenta"], ["Pink", "pink"]];
 const HUE_OF = { red: 25, orange: 55, yellow: 90, lime: 125, green: 145, teal: 185, cyan: 210, blue: 250, indigo: 275, purple: 300, magenta: 325, pink: 345 };
 const swatchCss = (c) => (c === "grey" ? "var(--muted)" : HUE_OF[c] != null ? `oklch(0.64 0.15 ${HUE_OF[c]})` : "transparent");
-const SIZES = [["Default", ""], ["Small (0.5×)", "0.5"], ["Smaller (0.75×)", "0.75"], ["Larger (1.5×)", "1.5"], ["Large (2×)", "2"], ["Huge (3×)", "3"]];
+const SIZES = [["Size: default", ""], ["Small (0.5×)", "0.5"], ["Smaller (0.75×)", "0.75"], ["Larger (1.5×)", "1.5"], ["Large (2×)", "2"], ["Huge (3×)", "3"]];
 const safe = (f) => {
   try {
     return f();
@@ -415,6 +416,33 @@ function colorPicker(value, onChange) {
   const wrap = h("div", { class: "graph-swatches", role: "group", "aria-label": "Colour" }, btn("", "Default (no colour)"), btn("grey", "Grey"), GRAPH_HUES.map(([label, v]) => btn(v, label)));
   return wrap;
 }
+/** Compact colour field: a button showing the current swatch + name; opens the swatches as a menu (name + check, never colour alone). */
+function colorButton(value, onChange, label = "Colour") {
+  let cur = value ?? "";
+  const nameOf = (v) => (v === "" ? "Default" : v === "grey" ? "Grey" : (GRAPH_HUES.find(([, x]) => x === v)?.[0] ?? String(v)));
+  const dot = h("span", { class: "graph-color-dot", "aria-hidden": "true" });
+  const name = h("span", { class: "graph-color-name" });
+  const btn = h("button", { type: "button", class: "graph-color-btn", "aria-haspopup": "menu", onClick: () => openMenu(btn, [["", "Default (no colour)"], ["grey", "Grey"], ...GRAPH_HUES.map(([l, v]) => [v, l])].map(([v, l]) => ({
+    label: l,
+    swatch: v ? swatchCss(v) : "transparent",
+    hint: cur === v ? ico("check") : null,
+    onSelect: () => {
+      cur = v;
+      paint();
+      onChange(v);
+      btn.focus();
+    }
+  })), { width: 200 }) }, dot, name, ico("chevron-down"));
+  const paint = () => {
+    dot.style.background = cur ? swatchCss(cur) : "";
+    dot.dataset.color = cur;
+    name.textContent = nameOf(cur);
+    btn.setAttribute("aria-label", `${label}: ${nameOf(cur)}`);
+    btn.title = btn.getAttribute("aria-label");
+  };
+  paint();
+  return btn;
+}
 function iconField(value, onChange) {
   let cur = value || "";
   const show = h("span", { class: "graph-icon-show" });
@@ -515,19 +543,20 @@ export function openGraphRules(env, repo, onSaved) {
         draw();
       };
       return h(
-        "fieldset",
-        { class: "graph-rule" },
-        h("legend", {}, `Rule ${i + 1}`),
-        h("div", { class: "graph-rule-when" }, h("span", { class: "graph-rule-kw" }, "When"), fieldSel, opSel, valIn),
-        h("div", { class: "graph-rule-then" }, h("span", { class: "graph-rule-kw" }, "Show"), iconField(r.icon, (v) => (r.icon = v)), sizeSelect(r.size, (v) => (r.size = v ? Number(v) : null), `Rule ${i + 1}: size`)),
-        colorPicker(r.color ?? "", (v) => (r.color = v)),
-        h("div", { class: "graph-rule-acts" },
-          h("button", { type: "button", class: "icon", title: "Move up", "aria-label": `Move rule ${i + 1} up`, disabled: i === 0, onClick: () => move(-1) }, ico("arrow-up")),
-          h("button", { type: "button", class: "icon", title: "Move down", "aria-label": `Move rule ${i + 1} down`, disabled: i === rules.length - 1, onClick: () => move(1) }, ico("arrow-down")),
-          h("button", { type: "button", class: "danger", onClick: () => {
-            rules.splice(i, 1);
-            draw();
-          } }, ico("trash"), " Remove"))
+        "div",
+        { class: "graph-rule", role: "group", "aria-label": `Rule ${i + 1}` },
+        h("div", { class: "graph-rule-when" }, h("span", { class: "graph-rule-num", "aria-hidden": "true" }, String(i + 1)), fieldSel, opSel, valIn),
+        h("div", { class: "graph-rule-then" },
+          iconField(r.icon, (v) => (r.icon = v)),
+          colorButton(r.color ?? "", (v) => (r.color = v), `Rule ${i + 1}: colour`),
+          sizeSelect(r.size, (v) => (r.size = v ? Number(v) : null), `Rule ${i + 1}: size`),
+          h("span", { class: "graph-rule-acts" },
+            h("button", { type: "button", class: "icon", title: "Move up", "aria-label": `Move rule ${i + 1} up`, disabled: i === 0, onClick: () => move(-1) }, ico("arrow-up")),
+            h("button", { type: "button", class: "icon", title: "Move down", "aria-label": `Move rule ${i + 1} down`, disabled: i === rules.length - 1, onClick: () => move(1) }, ico("arrow-down")),
+            h("button", { type: "button", class: "icon danger", title: "Remove rule", "aria-label": `Remove rule ${i + 1}`, onClick: () => {
+              rules.splice(i, 1);
+              draw();
+            } }, ico("trash"))))
       );
     }) : [h("p", { class: "hint" }, "No rules yet.")]);
   };

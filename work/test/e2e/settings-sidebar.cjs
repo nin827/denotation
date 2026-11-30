@@ -41,10 +41,10 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     await page.locator(".set-nav-item[data-tab=storage]").click();
     ok(await page.locator(".set-link", { hasText: "Storage" }).count() === 1, "storage link missing");
     await page.locator(".set-nav-item[data-tab=ai]").click();
-    ok(await page.locator(".set-link", { hasText: "AI access" }).count() === 1, "AI link missing");
+    ok(await page.locator(".set-link", { hasText: "AI Access" }).count() === 1, "AI link missing");
     await page.locator(".set-nav-item[data-tab=about]").click();
     ok(await page.locator(".app-version").isVisible(), "about: no version");
-    ok(await page.getByRole("button", { name: /Check for updates/ }).isVisible(), "about: no update check");
+    ok(await page.getByRole("button", { name: /Check for Updates/ }).isVisible(), "about: no update check");
     // remembered: close, reopen
     await page.keyboard.press("Escape");
     await openSettings();

@@ -197,6 +197,8 @@ source/app/
     typeTree.js         Custom (JSON) type trees with stable ids; values <-> names <-> ids (pure)
     typeLibrary.js      per-repository type library (repo.types), linked columns, conversion, usage (pure)
     dbNames.js          database name / label, primary keys, findDbByRef (pure; Node imports it)
+    keyCheck.js         key columns (col.key, text/number): blank / duplicate detection (pure; marked by ui/dbCols.js keyState)
+    sidebarSort.js      sidebar multi-sort (prefs.sidebarSort) and File Name / File ID row labels (pure)
     renameFollow.js     rename follow-ups: formulas, callout rules, graph rules, view-block filters (pure)
     layout.js           storage layout 2: folder names, record paths, owner of a record or file (pure)
     fileMeta.js         file references, sidecars, names, size limits (pure)

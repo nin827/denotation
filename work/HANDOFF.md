@@ -5,7 +5,7 @@ tickets in `work/ticket/`.
 
 ## Where things are
 
-- Version **0.3** (`config.version`, `package.json`). `main` = the work branch, deployed to GitHub Pages from `main`
+- Version **0.3.1** (`config.version`, `package.json`). `main` = the work branch, deployed to GitHub Pages from `main`
   (the root `index.html` forwards to `source/app/`).
 - Tests: `npm test` (unit, built-in runner, ~1100 tests incl. seeded fuzz; on Windows 4 fail that also failed before (symlink permissions, root redirect hash, path traversal)), browser e2e in `work/test/e2e/*.cjs`
   (Playwright, `PORT=809x`, never 8080). Run any e2e with the CSP watcher:
@@ -14,6 +14,7 @@ tickets in `work/ticket/`.
 
 ## Built recently (newest first)
 
+- **0.3.1** (see CHANGELOG, ticket 034): key columns (`keyCheck.js`, table and sheet only), sidebar Sort: / Show: File Name / File ID (`sidebarSort.js`), compact graph rules, fixed-size Settings dialog, Title Case Settings buttons (`btnLabel()` in appearance.js title-cases link buttons from app.js), backlinks marquee/wrap (local copy of the sidebar marquee in backlinks.js).
 - **0.3** (see CHANGELOG, tickets 023–033): two-way relations (computed back columns), database graph view
   (`graph/dbModel.js`, `ui/dbGraph.js`), formulas `#column` / `#row` with database names and primary keys
   (`dbNames.js`), linked JSON types with stable ids (`typeTree.js`, `typeLibrary.js`, `ui/typesPanel.js`), term

@@ -187,7 +187,7 @@ export async function openAiAccess(env) {
     if (focusAction) refocus(body, focusAction);
   };
   draw();
-  return openModal({ title: "AI access", content: body, actions: [{ label: "Done", class: "primary" }] });
+  return openModal({ title: "AI Access", content: body, actions: [{ label: "Done", class: "primary" }] });
 }
 
 // ---------- granular dialog ----------
@@ -242,7 +242,7 @@ export async function openPageAiAccess(env, page, { onChange } = {}) {
     title: "AI access",
     content: body,
     actions: [
-      ...(onChange ? [] : [{ label: "Workspace settings…", run: () => { openAiAccess(env); } }]),
+      ...(onChange ? [] : [{ label: "Workspace Settings", run: () => { openAiAccess(env); } }]),
       { label: "Done", class: "primary" }
     ]
   });

@@ -132,15 +132,23 @@
 .graph-swatch[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
 .graph-swatch .icon-svg { width: 18px; height: 18px; display: inline-flex; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .7)); }
 .graph-rules { display: grid; gap: var(--sp-8); max-height: 52vh; overflow: auto; }
-.graph-rule { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 10px; display: grid; gap: var(--sp-8); margin: 0; min-width: 0; }
-.graph-rule legend { font-size: var(--fs-md); color: var(--muted); padding: 0 4px; }
-.graph-rule-when, .graph-rule-then, .graph-rule-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); }
-.graph-rule-when select, .graph-rule-when input { min-width: 0; max-width: 100%; min-height: 32px; }
-.graph-rule-when input { flex: 1 1 120px; }
-.graph-rule-kw { font-weight: 600; font-size: var(--fs-md); min-width: 3em; }
-.graph-rule-acts { justify-content: flex-end; }
+.graph-rule { border-top: 1px solid var(--border); padding: 6px 0; display: grid; gap: var(--sp-6); min-width: 0; }
+.graph-rule:first-child { border-top: 0; padding-top: 0; }
+.graph-rule-when, .graph-rule-then { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); min-width: 0; }
+.graph-rule-when select, .graph-rule-when input, .graph-rule-then select { min-width: 0; max-width: 100%; min-height: 32px; }
+.graph-rule-when select:first-of-type { flex: 1 1 140px; }
+.graph-rule-when input { flex: 1 1 100px; }
+.graph-rule-num { flex: none; width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid var(--border-ctl); font-size: var(--fs-sm); color: var(--muted); }
+.graph-rule-then { padding-left: 28px; }
+.graph-rule-then .graph-icon-field { gap: var(--sp-4); flex-wrap: nowrap; }
+.graph-color-btn { display: inline-flex; align-items: center; gap: var(--sp-6); min-height: 32px; }
+.graph-color-btn .icon-svg { width: 14px; height: 14px; display: inline-flex; }
+.graph-color-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border-ctl); flex: none; }
+.graph-color-dot[data-color=""] { background: repeating-linear-gradient(45deg, var(--bg) 0 3px, var(--bg-soft) 3px 6px); }
+.graph-rule-acts { margin-left: auto; display: inline-flex; gap: var(--sp-4); }
 .graph-rule-acts .icon-svg { width: 16px; height: 16px; display: inline-flex; }
-@media (max-width: 480px) { .graph-rule-when select, .graph-rule-when input, .graph-rule-then select { font-size: 16px; flex-basis: 100%; } }
+.graph-rule-acts button { min-width: 32px; min-height: 32px; }
+@media (max-width: 480px) { .graph-rule-when select, .graph-rule-when input, .graph-rule-then select { font-size: 16px; } .graph-rule-when select, .graph-rule-when input { flex-basis: 100%; } .graph-rule-then { padding-left: 0; } }
 
 /* ---------- link pickers ---------- */
 .lp-box { display: grid; gap: var(--sp-8); }
@@ -151,3 +159,7 @@
 .lp-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp-hidden { display: flex; align-items: center; gap: var(--sp-8); margin-top: 8px; min-height: 32px; }
 .ip-label .icon-svg { width: 14px; height: 14px; display: inline-flex; vertical-align: -2px; }
+
+/* the rules dialog is wider than the default modal so each rule fits on two rows */
+.modal:has(.graph-rules-box) { width: min(640px, calc(100vw - 24px)); max-width: none; }
+.graph-rule-then .graph-icon-field button { min-height: 32px; }

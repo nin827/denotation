@@ -328,8 +328,8 @@ export function createVaultUi(ctx) {
         ),
         actions: [
           { label: "Cancel" },
-          { label: "Merge (keep newest)", run: () => void (answer = "merge") },
-          { label: push ? "Push anyway" : "Pull anyway", class: "danger", run: () => void (answer = "force") }
+          { label: "Merge Newest", run: () => void (answer = "merge") },
+          { label: push ? "Push Anyway" : "Pull Anyway", class: "danger", run: () => void (answer = "force") }
         ],
         onClose: () => resolve(answer)
       });
@@ -469,7 +469,7 @@ export function createVaultUi(ctx) {
       content: body,
       actions: [
         { label: "Cancel" },
-        { label: "Sign in\u2026", class: "primary cloud-signin", run: () => {
+        { label: "Sign In", class: "primary cloud-signin", run: () => {
           if (type === "gdrive" && space === "full") return void finishPick(role, signInGdrivePick({ role })); // opens the popup now
           const name = cleanFolderName(folder.value);
           if (!name) throw new Error("Use a folder name of 1\u201360 characters without / \\ : * ? \" < > | # %.");
@@ -560,7 +560,7 @@ export function createVaultUi(ctx) {
     const status = h("p", { class: "hint gd-status", role: "status", "aria-live": "polite" });
     const crumbs = h("nav", { class: "gd-crumbs", "aria-label": "Folder path" });
     const list = h("ul", { class: "gd-list", "aria-label": "Folders" });
-    const more = h("button", { type: "button", class: "chip-btn gd-more", hidden: true, onClick: () => load(true) }, "More folders…");
+    const more = h("button", { type: "button", class: "chip-btn gd-more", hidden: true, onClick: () => load(true) }, "More Folders");
     const body = h("div", { class: "gd-browser" }, crumbs, status, list, more);
     const draw = () => {
       crumbs.replaceChildren(...trail.flatMap((c, i) => [
@@ -615,7 +615,7 @@ export function createVaultUi(ctx) {
         input.closest(".modal")?.querySelector(".modal-actions .primary")?.click();
       });
       openModal({
-        title: "New folder",
+        title: "New Folder",
         content: h("div", {}, h("label", {}, `Folder name (inside ${at.name})`, input)),
         actions: [
           { label: "Cancel" },
@@ -635,11 +635,11 @@ export function createVaultUi(ctx) {
       content: body,
       actions: [
         { label: "Cancel" },
-        { label: "New folder…", class: "gd-new", run: () => {
+        { label: "New Folder", class: "gd-new", run: () => {
           newFolder();
           return false;
         } },
-        { label: "Use this folder", class: "primary gd-use", run: async () => {
+        { label: "Use Folder", class: "primary gd-use", run: async () => {
           if (trail.length < 2) throw new Error("Open a folder first: My Drive itself can't be the workspace folder.");
           const cur = here();
           const handle = gdrivePickedHandle({ tokenKey, account, folderId: cur.id, name: cur.name, path: trail.slice(1).map((c) => pathSegment(c.name)).join("/") });
@@ -742,7 +742,7 @@ export function createVaultUi(ctx) {
           await p.ensureSignedIn(10 * 60_000); // the browser itself never renews
         } catch (e) {
           if (e?.name !== "NotAllowedError") throw e;
-          const ok = await confirmDialog(`The Google Drive sign-in for "${loc.name}" has expired. Sign in again to choose another folder?`, { title: "Sign in again", confirmLabel: "Sign in…", danger: false });
+          const ok = await confirmDialog(`The Google Drive sign-in for "${loc.name}" has expired. Sign in again to choose another folder?`, { title: "Sign in again", confirmLabel: "Sign In", danger: false });
           if (!ok) return;
           if ((await p.permission(true)) !== "granted") return toast("Not signed in, so the folder wasn't changed.");
         }
@@ -750,7 +750,7 @@ export function createVaultUi(ctx) {
       });
     }
     openModal({
-      title: "Change folder",
+      title: "Change Folder",
       content: h("div", { class: "cloud-change" },
         h("p", {}, `"${loc.name}" uses ${handle.space === "appdata" ? "the hidden app folder" : "a folder in My Drive"}, where Denotation can only see the files it created. To choose any folder in My Drive, this location switches to full access.`),
         h("p", { class: "hint" }, "Google will ask for access to your whole Drive. Denotation still only reads and writes inside the folder you choose."),
@@ -758,12 +758,12 @@ export function createVaultUi(ctx) {
       actions: [
         { label: "Cancel" },
         // Opens the sign-in popup inside this click.
-        { label: "Sign in with full access…", class: "primary cloud-change-go", run: () => void finishChangePick(loc, hint, signInGdrivePick({ role: loc.role, locId: loc.id, loginHint: hint })) }
+        { label: "Sign In With Full Access", class: "primary cloud-change-go", run: () => void finishChangePick(loc, hint, signInGdrivePick({ role: loc.role, locId: loc.id, loginHint: hint })) }
       ]
     });
   };
   const makeMain = (loc) => run("Make main", async () => {
-    const ok = await confirmDialog(`Make "${loc.name}" the main location? It syncs both ways from now on${mainLoc() ? ` and "${mainLoc().name}" becomes a backup` : ""}. ${store.mode === "manual" ? "Manual mode: nothing changes until you Pull or Push." : "The first sync keeps the newest version of each item."}`, { title: "Make main", confirmLabel: "Make main", danger: false });
+    const ok = await confirmDialog(`Make "${loc.name}" the main location? It syncs both ways from now on${mainLoc() ? ` and "${mainLoc().name}" becomes a backup` : ""}. ${store.mode === "manual" ? "Manual mode: nothing changes until you Pull or Push." : "The first sync keeps the newest version of each item."}`, { title: "Make Main", confirmLabel: "Make Main", danger: false });
     if (!ok) return;
     await ctx.flush();
     const r = await store.makeMain(loc.id);
@@ -771,7 +771,7 @@ export function createVaultUi(ctx) {
     else if (r.counts && !r.counts.manual) summaryToast("merge", r.counts);
   });
   const removeLoc = (loc) => run("Remove", async () => {
-    const ok = await confirmDialog(`Stop using "${loc.name}"? Its files stay where they are, and your pages stay in this browser.`, { title: loc.role === "main" ? "Remove main location" : "Remove backup", confirmLabel: "Remove", danger: false });
+    const ok = await confirmDialog(`Stop using "${loc.name}"? Its files stay where they are, and your pages stay in this browser.`, { title: loc.role === "main" ? "Remove Main Location" : "Remove Backup", confirmLabel: "Remove", danger: false });
     if (!ok) return;
     await store.flush().catch(() => {});
     await store.removeLocation(loc.id);
@@ -789,7 +789,7 @@ export function createVaultUi(ctx) {
     const older = b.newest < localNewest;
     const ok = await confirmDialog(
       `"${loc.name}" was last changed ${when(b.newest)}; this browser was last changed ${when(localNewest)}. Restoring replaces ${plural(b.count, "page or row", "pages and rows")} here with the backup's version${older ? ", including newer edits made since" : ""}. Pages created after the backup are kept.`,
-      { title: older ? "Restore an older backup?" : "Restore from backup", confirmLabel: "Restore", danger: older }
+      { title: older ? "Restore an older backup?" : "Restore Backup", confirmLabel: "Restore", danger: older }
     );
     if (!ok) return;
     await doImport(b.files, {});
@@ -857,15 +857,15 @@ export function createVaultUi(ctx) {
       h(
         "div",
         { class: "loc-actions" },
-        loc.state === "needs-permission" ? btn(CLOUD[loc.type] ? "Sign in\u2026" : "Reconnect", CLOUD[loc.type] ? "log-in" : "refresh-cw", reconnectAll) : null,
-        locked && /unlock to sync/.test(loc.error) ? btn("Unlock…", "lock-keyhole-open", () => unlockLoc(loc), "loc-unlock") : null,
+        loc.state === "needs-permission" ? btn(CLOUD[loc.type] ? "Sign In" : "Reconnect", CLOUD[loc.type] ? "log-in" : "refresh-cw", reconnectAll) : null,
+        locked && /unlock to sync/.test(loc.error) ? btn("Unlock", "lock-keyhole-open", () => unlockLoc(loc), "loc-unlock") : null,
         isMain && !needs ? btn(coolLabel("Pull"), "download", () => transfer("pull"), "", !!coolLeft()) : null,
         isMain && !needs ? btn(coolLabel("Push"), "upload", () => transfer("push"), "", !!coolLeft()) : null,
-        !isMain ? btn("Make main", "folder-sync", () => makeMain(loc)) : null,
-        !isMain && !needs ? btn("Back up now", "upload", () => backupNowTo(loc), "loc-backup", loc.state === "syncing" || !!s.job) : null,
-        !isMain && !needs ? btn("Restore from this backup…", "rotate-ccw", () => restoreFrom(loc)) : null,
-        loc.type === "gdrive" ? btn("Change folder…", "folder-pen", () => changeFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
-        !CLOUD[loc.type] && folderSupported() ? btn("Change folder…", "folder-pen", () => changeLocalFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
+        !isMain ? btn("Make Main", "folder-sync", () => makeMain(loc)) : null,
+        !isMain && !needs ? btn("Back Up Now", "upload", () => backupNowTo(loc), "loc-backup", loc.state === "syncing" || !!s.job) : null,
+        !isMain && !needs ? btn("Restore Backup", "rotate-ccw", () => restoreFrom(loc)) : null,
+        loc.type === "gdrive" ? btn("Change Folder", "folder-pen", () => changeFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
+        !CLOUD[loc.type] && folderSupported() ? btn("Change Folder", "folder-pen", () => changeLocalFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
         btn("Remove", "unplug", () => removeLoc(loc))
       )
     );
@@ -888,7 +888,7 @@ export function createVaultUi(ctx) {
       title: "Storage",
       content: body,
       actions: [
-        { label: "Add location…", class: "primary loc-add", run: () => {
+        { label: "Add Location", class: "primary loc-add", run: () => {
           addMenu(document.querySelector(".modal-actions .loc-add"));
           return false;
         } },
@@ -969,12 +969,13 @@ export function createVaultUi(ctx) {
     const lines = [];
     const s = live ? st() : { state: "off", locations: [] };
     const m = s.locations.find((l) => l.role === "main");
-    const nb = s.locations.length - (m ? 1 : 0);
-    const backups = nb ? ` · ${plural(nb, "backup")}` : "";
-    if (!m) lines.push(h("div", {}, where + backups));
+    if (!m) lines.push(h("div", { class: "side-store-line" }, h("span", { class: "side-store-name" }, where)));
     else {
-      const tag = { syncing: " · syncing…", "needs-permission": " · paused", locked: " · locked", error: " · error" }[m.state] ?? "";
-      lines.push(h("div", { title: "Pages sync with the main location and are cached in this browser." }, ico(locIcon(m.type)), ` Main: ${m.name}${tag}${s.mode === "manual" ? " · manual" : ""}${backups}${user ? ` · ${user}` : ""}`));
+      const tag = { syncing: "syncing…", "needs-permission": "paused", locked: "locked", error: "error" }[m.state] ?? "";
+      const status = [tag, s.mode === "manual" ? "manual" : ""].filter(Boolean).join(" · ");
+      const tip = "Pages sync with the main location and are cached in this browser.";
+      lines.push(h("div", { class: "side-store-line", title: tip }, ico(locIcon(m.type)), h("span", { class: "side-store-name" }, ` Main: ${m.name}`), user ? h("span", { class: "side-store-user" }, ` · ${user}`) : null));
+      if (status) lines.push(h("div", { class: "note sync-state", role: "status", title: tip }, status));
       if (s.mode === "auto" && m.state !== "needs-permission" && s.unpushed) {
         lines.push(h("div", { class: "note sync-pending", role: "status", title: "Pushed to the main location at the interval set in Storage, and when this tab is hidden or closed." }, autoPending(s)));
         watchMinutes();
@@ -996,7 +997,7 @@ export function createVaultUi(ctx) {
         "div",
         { class: "note", role: "status" },
         waiting.every((l) => CLOUD[l.type]) ? `Sign in again to resume ${waiting.map((l) => `"${l.name}"`).join(", ")}. ` : `Click anywhere to resume ${waiting.map((l) => `"${l.name}"`).join(", ")}. `,
-        h("button", { class: "folder-reconnect", onClick: reconnectAll }, ico("refresh-cw"), waiting.every((l) => CLOUD[l.type]) ? " Sign in\u2026" : " Reconnect")
+        h("button", { class: "folder-reconnect", onClick: reconnectAll }, ico("refresh-cw"), waiting.every((l) => CLOUD[l.type]) ? " Sign In" : " Reconnect")
       ));
     }
     for (const l of s.locations.filter((x) => x.state === "locked")) {

@@ -471,11 +471,22 @@ function drawSidebar() {
     view,
     locked: prefs.sidebarLocked,
     showHidden: prefs.showHidden,
+    showFileName: prefs.showFileName,
+    showFileId: prefs.showFileId,
+    sidebarSort: prefs.sidebarSort,
     printMode: prefs.printMode,
     favOpen: prefs.favOpen,
     tplOpen: prefs.tplOpen,
     onShowHidden: (on) => {
       setPrefs({ showHidden: on });
+      drawSidebar();
+    },
+    onShowFileParts: (patch) => {
+      setPrefs(patch);
+      drawSidebar();
+    },
+    onSidebarSort: (sort) => {
+      setPrefs({ sidebarSort: sort });
       drawSidebar();
     },
     onPrintMode: (on) => {

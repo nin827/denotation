@@ -159,9 +159,11 @@ Star a page with the star at the top of the page, or choose **Add to favourites*
 
 **Hide from sidebar** (page ⋯ menu, or right-click, long-press or Shift+F10 on a sidebar row) takes a page and its sub-pages out of the sidebar tree. They still open by link, `[[` links, embeds, backlinks, Ctrl+K and the graph. A hidden page shows a **Hidden** badge under its title with an **Unhide** button; **Show in sidebar** in the menu does the same. Repositories can't be hidden.
 
-### Show: Hidden Files and Print Mode
+### Show: and Sort:
 
-⋯ → **Show:** has two checkboxes, both remembered. **Hidden Files** lists hidden pages in the sidebar, dimmed with an eye-off icon. **Print Mode** is a clean reading view: no sidebar, toolbars or editing controls, dark text on white paper at a comfortable width. Leave it with **Exit print mode** or Esc. Printing from the browser gives the same clean output.
+⋯ → **Show:** has four checkboxes, all remembered. **File Name** and **File ID** choose what a sidebar row shows: the title, the identifier (a repository's or database's name, otherwise the page id), or both as `Title (id)`. One of the two always stays on. **Hidden Files** lists hidden pages in the sidebar, dimmed with an eye-off icon. **Print Mode** is a clean reading view: no sidebar, toolbars or editing controls, dark text on white paper at a comfortable width. Leave it with **Exit print mode** or Esc. Printing from the browser gives the same clean output.
+
+⋯ → **Sort:** sorts the sidebar by **Name**, **Date created**, **Date modified** or **Type**. Sorts stack (up to 4): the first decides, the next breaks ties. Pick a sort again to flip its direction, **Remove** one, or **Clear sort (Manual)** to go back to your own drag order. While a sort is on, drag a page onto another to nest it; reordering by hand needs the sort cleared. Favourites follow the sort; Templates keep their order.
 
 Menu entries that open a further list end with ":" (for example **Show:**, **Manage:** (import and export), **Move to:**, **Turn into:**).
 
@@ -357,7 +359,7 @@ Markdown export writes the resulting text (a checkbox becomes `[x]` or `[ ]`).
 
 Type `[[` to link a page and pick it from the list. The link always shows the page's current title. Start with `x[[` for a **hidden link**, which works the same but draws no line in the graph. `![[` **embeds**: pick a page, then a heading (its section shows inline, read-only) or **Choose blocks…** (up to 12). An embed that would include itself shows a warning instead. Typing `[[Exact title]]` also works. The bottom of every page lists **Linked from**.
 
-Open the **Graph** from the workspace **⋯** menu, or **⋯ → Repository → Repository graph**: drag to move, scroll or pinch to zoom, click to open; filter by repository or title, hide unlinked pages, or show every row of chosen databases. The **List** view is a keyboard-friendly alternative. Page **⋯ → Local graph** shows the pages around the current one (1–3 steps). `/graph` adds a graph block. Page **⋯ → Graph appearance** sets a node's icon, colour and size. **Graph → Rules…** (for one repository) styles nodes by property, for example "Status is Done → green". Markdown export writes `[[Title]]`, `x[[Title]]` and `![[Title#Heading]]`.
+Open the **Graph** from the workspace **⋯** menu, or **⋯ → Repository → Repository graph**: drag to move, scroll or pinch to zoom, click to open; filter by repository or title, hide unlinked pages, or show every row of chosen databases. The **List** view is a keyboard-friendly alternative. Page **⋯ → Local graph** shows the pages around the current one (1–3 steps). `/graph` adds a graph block. Page **⋯ → Graph appearance** sets a node's icon, colour and size. **Graph → Rules…** (for one repository) styles nodes by property, for example "Status is Done → green": each rule sets an icon, a colour and a size, and the top-most matching rule wins. Markdown export writes `[[Title]]`, `x[[Title]]` and `![[Title#Heading]]`.
 
 ### Terms
 
@@ -399,6 +401,8 @@ A database is a table of **rows**, where every row has the same **columns**. Wit
 Create one from **New → Database**, or **New → Sheet** for a spreadsheet-style start (see views below). The first column is the row's title.
 
 ### Columns
+
+**Key column** (text and number columns, in the column's settings): every blank or duplicate value in it is marked red with a warning icon, counting all rows even when a filter hides some. Text is compared trimmed and case-sensitive. This is separate from the database's **Primary key…** used by formulas.
 
 Each column has a **name** and an optional **label**. The name is what formulas use (`[unit_price]`, `#self.unit_price`, `LOOKUP([items], "unit_price")`): letters, digits and `_`, not starting with a digit, at most 64 characters, unique in the database. The label is free text (up to 80 characters) shown in headers, cards, row pages, menus and charts; with no label the name is shown. Renaming a name updates the formulas, LOOKUPs in other databases, row templates and rules that use it; changing a label changes only the display. In a new column, typing a label first suggests a name. CSV and Markdown exports use labels as headers; CSV import matches a header to a column's name or label.
 
@@ -760,7 +764,7 @@ Open **⋯ → Settings → Privacy → Security** to set a 4- or 6-digit PIN fo
 - With a PIN set, your Google Drive / OneDrive sign-ins are stored encrypted. While the app is locked, cloud sync pauses ("Locked") and picks up again when you unlock. Removing the PIN keeps you signed in.
 - After a wrong PIN, input is blocked for 3 seconds, then you can try again.
 - **There is no PIN reset.** If you forget it, choose **Forgot PIN? Reset this browser** on the lock screen.
-- **Reset local cache** (Settings → Privacy → Security) deletes all Denotation data in this browser: pages and rows, original files (`denotation-files`), preferences, the PIN, the AI access copy and storage-location links. Folders on disk are not touched. To confirm, type the 8-digit number shown (a new one each time). Export first if you have no main storage location or have unpushed changes. Other open Denotation tabs in this browser stop saving, show "Reset in another tab. Reloading…" (or just reload if locked) and start fresh.
+- **Reset Local Cache** (Settings → Privacy → Security) deletes all Denotation data in this browser: pages and rows, original files (`denotation-files`), preferences, the PIN, the AI access copy and storage-location links. Folders on disk are not touched. To confirm, type the 8-digit number shown (a new one each time). Export first if you have no main storage location or have unpushed changes. Other open Denotation tabs in this browser stop saving, show "Reset in another tab. Reloading…" (or just reload if locked) and start fresh.
 - Locking reaches every open tab: Lock now, the idle lock, setting a PIN or changing it locks all open Denotation tabs in this browser (each asks for the PIN to unlock). The idle timer counts activity in any tab. Removing the PIN opens the other tabs again.
 - **Settings → Privacy → Linked images**: *Load automatically* (default) or *Click to load*. Pictures linked from other websites tell that site when you open the page; with Click to load each shows a placeholder (alt text and site) with a **Load image** button that loads just that picture until you leave the page. Uploaded pictures always show.
 
@@ -770,7 +774,7 @@ Open **⋯ → Settings → Privacy → Security** to set a 4- or 6-digit PIN fo
 
 - **Encrypt storage locations…** encrypts every page and row file in your main location and backups with a key unlocked by your PIN. Folder and file names stay visible. Every location must be connected; you can export a backup first. Progress is shown, and an interrupted job continues on the next unlock.
 - When you turn it on, a **recovery key** (8 groups of 4 characters) is shown once. Save it: it's the only way back if you forget your PIN. Turn on **Keep recovery key in the app** to view it later under **Show recovery key** whenever the app is unlocked (changing this later makes a new recovery key).
-- **Also encrypt the browser copy** encrypts the pages kept in this browser too (off by default).
+- **Encrypt Browser Copy** encrypts the pages kept in this browser too (off by default).
 - **Another device:** when you connect an encrypted folder, enter that folder's PIN or its recovery key; if it differs from this device's PIN, you're asked for this device's PIN too. Until then the folder shows **Encrypted — unlock to sync** and nothing is written to it.
 - **Changing the PIN** re-protects the key everywhere. **Removing the PIN** needs encryption turned off first. Turning encryption off decrypts every file safely, resuming if interrupted.
 - A 4–6 digit PIN can be guessed by someone who has a copy of the files, so keep the files private. If you forget the PIN and lose the recovery key, encrypted data can't be recovered. The AI access (MCP) server can't read encrypted folders.

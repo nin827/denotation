@@ -102,6 +102,8 @@ async function loadLocalFonts() {
   localFonts = [...new Set(all.map((f) => f.family))].map(sanitizeFamily).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).sort((x, y) => x.localeCompare(y));
   return localFonts;
 }
+/** A button label in Title Case without a trailing ellipsis (links passed in by the app). */
+const btnLabel = (t) => String(t).replace(/[\u2026.]+$/, "").split(" ").map((w, i) => (i && /^(a|an|the|of|in|to|for|and|or|on)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
 const MODE_ICONS = { neutral: ["Neutral", "contrast"], light: ["Light", "sun"], dark: ["Dark", "moon"], adapt: ["Adapt", "sun-moon"] };
 /** `links` = [{ label, hint?, icon, onClick }]: buttons for things that open their own dialog (Storage, AI access). */
 export function openSettings({ prefs: prefs, onChange, extra = null, links = [] }) {
@@ -160,7 +162,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
             } catch {
               drawLocal("Permission was not granted, so no fonts are listed.");
             }
-          } }, "Show fonts installed on this device"),
+          } }, "Show Device Fonts"),
           ...[status ? h("p", { class: "hint", role: "status" }, status) : null].filter(Boolean),
           h("p", { class: "hint" }, "Not recommended: your browser asks permission, and the font only works on this device.")
         );
@@ -254,7 +256,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
         status.textContent = updateMsg;
         if (r !== "updated") btn.disabled = false;
       }
-    }, ico("refresh-cw"), " Check for updates");
+    }, ico("refresh-cw"), " Check for Updates");
     return [h("p", { class: "hint app-version" }, `Version ${config.version}`), btn, status];
   }
   function installSection() {
@@ -273,7 +275,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
       { class: "install" },
       h("h4", {}, "App"),
       h("p", { class: "hint", role: "status" }, mode === "installed" ? ico("check") : null, mode === "installed" ? " " : null, text),
-      mode === "prompt" ? h("button", { type: "button", class: "install-btn", onClick: () => promptInstall() }, ico("download"), " Install app") : null,
+      mode === "prompt" ? h("button", { type: "button", class: "install-btn", onClick: () => promptInstall() }, ico("download"), " Install App") : null,
       ...version
     );
   }
@@ -294,7 +296,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
   const linkRows = (list, empty) => list.length ? list.map((l) => h("div", { class: "set-row" }, h("button", { type: "button", class: "set-link", onClick: () => {
     modal.close(); // the next dialog opens in its place
     l.onClick();
-  } }, ico(l.icon), ` ${l.label}`), l.hint ? h("span", { class: "hint" }, l.hint) : null)) : [h("p", { class: "hint" }, empty)];
+  } }, ico(l.icon), ` ${btnLabel(l.label)}`), l.hint ? h("span", { class: "hint" }, l.hint) : null)) : [h("p", { class: "hint" }, empty)];
   const pane = (id) => {
     const sizeLabel = h("label", { for: "set-size" }, `Size: ${cur.fontSize}px`);
     const isAi = (l) => /^AI\b/i.test(l.label);

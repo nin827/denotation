@@ -12,6 +12,54 @@ import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openMenu } from "./popover.js";
 import { openModal } from "./modal.js";
+import { isKeyColumn, keyProblems, keyProblemLabel } from "../keyCheck.js";
+
+/**
+ * Key-column marking for a table or sheet. Problems are computed over ALL rows of the database (a.allRows), so a
+ * duplicate hidden by a filter still counts. `mark(td, col, row)` tags a cell (data-kc / data-kr so it can be found
+ * again), `refresh(root)` recomputes after an edit and repaints the tagged cells inside `root`.
+ */
+export function keyState(a) {
+  const keyCols = () => (a.db?.columns || []).filter(isKeyColumn);
+  let maps = new Map();
+  const compute = () => {
+    maps = new Map(keyCols().map((c) => [c.id, keyProblems(a.allRows || a.rows || [], c)]));
+  };
+  compute();
+  const paintCell = (td, problem) => {
+    const had = td.classList.contains("cell-key-bad");
+    td.classList.toggle("cell-key-bad", !!problem);
+    td.toggleAttribute("data-key-problem", !!problem);
+    if (problem) td.dataset.keyProblem = problem;
+    const flag = td.querySelector(":scope > .key-flag");
+    if (!problem) {
+      flag?.remove();
+      if (had) td.removeAttribute("title");
+      return;
+    }
+    const label = keyProblemLabel(problem);
+    td.title = label;
+    if (flag) {
+      flag.title = label;
+      flag.lastChild.textContent = label;
+    } else td.append(h("span", { class: "key-flag", title: label, "data-key-flag": "" }, ico("triangle-exclamation-point"), h("span", { class: "sr-only" }, label)));
+  };
+  return {
+    has: maps.size > 0,
+    mark(td, col, row) {
+      if (!maps.has(col.id)) return td;
+      td.dataset.kc = col.id;
+      td.dataset.kr = row.id;
+      paintCell(td, maps.get(col.id).get(row.id));
+      return td;
+    },
+    refresh(root) {
+      compute();
+      if (!root) return;
+      for (const td of root.querySelectorAll("td[data-kc]")) paintCell(td, maps.get(td.dataset.kc)?.get(td.dataset.kr));
+    }
+  };
+}
 
 export function cellStyle(a, col, i, lead = 0) {
   const w = colWidth(a.view, col);

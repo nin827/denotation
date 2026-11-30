@@ -193,7 +193,7 @@ export function openResetDialog({ locked = false, getStatus, onExport, prepare }
     ...warnings.map((w) => h("p", { class: "reset-warn", role: "alert" }, ico("info"), h("span", {}, h("strong", {}, "Warning: "), w))),
     warnings.length && canExport ? h("p", { class: "hint" }, "Export first to keep a copy.") : null,
     warnings.length && locked ? h("p", { class: "hint" }, "Export isn't available while the app is locked.") : null,
-    canExport ? h("button", { type: "button", class: "reset-export", onClick: () => onExport() }, ico("file-down"), " Export a JSON backup") : null,
+    canExport ? h("button", { type: "button", class: "reset-export", onClick: () => onExport() }, ico("file-down"), " Export JSON Backup") : null,
     h("p", { id: "reset-code-hint", class: "reset-code-line" }, "To confirm, type this number: ", h("strong", { class: "reset-code" }, code)),
     h("label", {}, "Confirmation number", input)
   );
@@ -207,11 +207,11 @@ export function openResetDialog({ locked = false, getStatus, onExport, prepare }
     if (e.key === "Enter" && go && !go.disabled) go.click();
   });
   const m = openModal({
-    title: locked ? "Reset this browser" : "Reset local cache",
+    title: locked ? "Reset This Browser" : "Reset Local Cache",
     content: body,
     actions: [
       { label: "Cancel" },
-      { label: "Delete everything", class: "danger reset-go", run: async () => {
+      { label: "Delete Everything", class: "danger reset-go", run: async () => {
         if (input.value !== code) return false;
         go.disabled = true;
         await resetBrowser({ prepare });
@@ -276,8 +276,8 @@ export function openPinDialog(mode, { onDone, keyring = null, store = null } = {
     again?.el,
     mode !== "remove" ? h("p", { class: "hint" }, `${HONEST} There's no way to recover a forgotten PIN: you'd have to reset this browser and lose what isn't saved elsewhere.`) : null
   );
-  const titles = { set: "Set a PIN", change: "Change PIN", remove: "Remove PIN" };
-  const labels = { set: "Set PIN", change: "Change PIN", remove: "Remove PIN" };
+  const titles = { set: "Set PIN Lock", change: "Change PIN", remove: "Remove PIN" };
+  const labels = { set: "Set PIN Lock", change: "Change PIN", remove: "Remove PIN" };
   return new Promise((resolve) => {
     let changed = false;
     openModal({
@@ -387,7 +387,7 @@ const copyBtn = (text, label = "Copy") => {
 const keyBox = (text) => h("p", { class: "rk-code", tabindex: "0", "aria-label": `Recovery key ${text.split("").join(" ")}` }, text);
 
 /**
- * Show a recovery key once. Resolves { saved, keep }: saved = "I've saved it" was pressed (any other close cancels).
+ * Show a recovery key once. Resolves { saved, keep }: saved = "I've Saved It" was pressed (any other close cancels).
  * keep: the "Keep recovery key in the app" toggle (default off).
  */
 export function openRecoveryDialog({ recovery, keep = false, intro } = {}) {
@@ -409,7 +409,7 @@ export function openRecoveryDialog({ recovery, keep = false, intro } = {}) {
       content: body,
       actions: [
         { label: "Cancel" },
-        { label: "I've saved it", class: "primary rk-saved", run: () => void (saved = true) }
+        { label: "I've Saved It", class: "primary rk-saved", run: () => void (saved = true) }
       ],
       onClose: () => resolve({ saved, keep: saved && keepIt })
     });
@@ -544,7 +544,7 @@ function progressDialog(title) {
   };
 }
 const exportOffer = (onExport) => (typeof onExport === "function"
-  ? [h("p", { class: "hint" }, "Export a backup first to be safe. Nothing is lost if the job is interrupted: it continues on the next unlock."), h("button", { type: "button", class: "reset-export enc-export", onClick: () => onExport() }, ico("file-down"), " Export a backup first")]
+  ? [h("p", { class: "hint" }, "Export a backup first to be safe. Nothing is lost if the job is interrupted: it continues on the next unlock."), h("button", { type: "button", class: "reset-export enc-export", onClick: () => onExport() }, ico("file-down"), " Export Backup First")]
   : []);
 
 /** Make sure a data key exists (creating one and showing its recovery key). -> true when ready. */
@@ -584,12 +584,12 @@ export async function setFileEncryption(on, ctx) {
   if (!store?.setEncryption) throw new Error("Storage locations aren't available in this browser.");
   const locs = store.status().locations;
   const pin = await askPin({
-    title: on ? "Encrypt storage locations" : "Turn off encryption",
+    title: on ? "Encrypt Storage" : "Turn Off Encryption",
     intro: on
       ? `Every page and row file in ${locs.length ? locs.map((l) => `"${l.name}"`).join(", ") : "your storage locations (none yet; new ones will be encrypted)"} will be encrypted with a key unlocked by your PIN. Folder and file names stay visible.`
       : "Every file in your storage locations will be decrypted back to plain JSON, then the key file is deleted.",
     extra: exportOffer(ctx.onExport),
-    confirmLabel: on ? "Continue" : "Decrypt everything",
+    confirmLabel: on ? "Continue" : "Decrypt Everything",
     danger: !on
   });
   if (!pin) return false;
@@ -614,7 +614,7 @@ export async function setFileEncryption(on, ctx) {
 export async function setBrowserEncryption(on, ctx) {
   const { keyring } = ctx;
   const pin = await askPin({
-    title: on ? "Encrypt the browser copy" : "Stop encrypting the browser copy",
+    title: on ? "Encrypt Browser Copy" : "Decrypt Browser Copy",
     intro: on ? "Pages and rows kept in this browser will be encrypted. Preferences and settings stay plain." : "Pages and rows kept in this browser will be stored as plain JSON again.",
     extra: exportOffer(ctx.onExport)
   });
@@ -706,10 +706,10 @@ function encryptionPart(ctx, redraw) {
     !pin ? h("p", { class: "hint" }, "Set a PIN first: encryption needs it.") : null,
     canFiles || s.files
       ? h("div", { class: "sec-actions" }, s.files
-        ? h("button", { type: "button", class: "enc-files-off", disabled: !pin || !canFiles, onClick: run(() => setFileEncryption(false, ctx)) }, ico("lock-open"), " Turn off encryption\u2026")
-        : h("button", { type: "button", class: "primary enc-files-on", disabled: !pin, onClick: run(() => setFileEncryption(true, ctx)) }, ico("lock-keyhole"), " Encrypt storage locations\u2026"))
+        ? h("button", { type: "button", class: "enc-files-off", disabled: !pin || !canFiles, onClick: run(() => setFileEncryption(false, ctx)) }, ico("lock-open"), " Turn Off Encryption")
+        : h("button", { type: "button", class: "primary enc-files-on", disabled: !pin, onClick: run(() => setFileEncryption(true, ctx)) }, ico("lock-keyhole"), " Encrypt Storage"))
       : h("p", { class: "hint" }, "Storage locations need Chrome or Edge on a computer."),
-    h("label", { class: "check-row" }, browserBox, h("span", {}, `Also encrypt the browser copy${browserLabel}`)),
+    h("label", { class: "check-row" }, browserBox, h("span", {}, `Encrypt Browser Copy${browserLabel}`)),
     file
       ? h("label", { class: "check-row" }, keepBox, h("span", {}, "Keep recovery key in the app"))
       : null,
@@ -717,8 +717,8 @@ function encryptionPart(ctx, redraw) {
       ? h("div", { class: "sec-actions" }, h("button", { type: "button", class: "enc-show-rk", onClick: run(async () => {
         const text = await readSavedRecovery(keyring.file(), keyring.key);
         if (!text) throw new Error("The kept recovery key couldn't be read.");
-        openModal({ title: "Recovery key", content: h("div", { class: "rk-dialog" }, keyBox(text), h("div", { class: "sec-actions" }, copyBtn(text))), actions: [{ label: "Close" }] });
-      }) }, ico("key-round"), " Show recovery key"))
+        openModal({ title: "Recovery Key", content: h("div", { class: "rk-dialog" }, keyBox(text), h("div", { class: "sec-actions" }, copyBtn(text))), actions: [{ label: "Close" }] });
+      }) }, ico("key-round"), " Show Recovery Key"))
       : null
   ];
 }
@@ -747,10 +747,10 @@ export function securitySection(ctx = {}) {
         { class: "sec-actions" },
         record
           ? [
-            h("button", { type: "button", class: "pin-change", onClick: () => openPinDialog("change", { onDone: after, keyring: ctx.keyring, store: ctx.store }) }, "Change PIN…"),
-            h("button", { type: "button", class: "pin-remove", onClick: () => openPinDialog("remove", { onDone: after, keyring: ctx.keyring, store: ctx.store }) }, "Remove PIN…")
+            h("button", { type: "button", class: "pin-change", onClick: () => openPinDialog("change", { onDone: after, keyring: ctx.keyring, store: ctx.store }) }, "Change PIN"),
+            h("button", { type: "button", class: "pin-remove", onClick: () => openPinDialog("remove", { onDone: after, keyring: ctx.keyring, store: ctx.store }) }, "Remove PIN")
           ]
-          : h("button", { type: "button", class: "primary pin-set", onClick: () => openPinDialog("set", { onDone: after }) }, ico("lock-keyhole"), " Set a PIN…")
+          : h("button", { type: "button", class: "primary pin-set", onClick: () => openPinDialog("set", { onDone: after }) }, ico("lock-keyhole"), " Set PIN Lock")
       ),
       record
         ? h(
@@ -773,7 +773,7 @@ export function securitySection(ctx = {}) {
         type: "button",
         class: "danger reset-open",
         onClick: () => openResetDialog({ getStatus: ctx.getStatus, onExport: ctx.onExport, prepare: ctx.prepareReset })
-      }, ico("rotate-ccw"), " Reset local cache…")
+      }, ico("rotate-ccw"), " Reset Local Cache")
     ].filter(Boolean));
   }
   draw();

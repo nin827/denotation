@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 (2026-11-30)
+
+- **Key columns:** mark a text or number column as a key; blank and duplicate values are marked red with an icon.
+- **Sidebar:** stackable **Sort:** (Name, Date created, Date modified, Type) and **Show: File Name / File ID**. **Show:** opens on click like the other submenus. The footer drops the backup count and shows the sync state on its own line.
+- **Graph rules** are compact (two rows per rule, colour menu) and set a node size; the top-most matching rule wins.
+- **Settings** keeps one size on every tab and scrolls inside; buttons name their action in Title Case (**Set PIN Lock**, **Encrypt Storage**, **Reset Local Cache**, **Encrypt Browser Copy**).
+- **Linked from** titles follow the Long titles setting (marquee or wrap); hints say to type `@` to link a page.
+
 ## 0.3 (2026-11-30)
 
 - **Two-way relations:** a relation column's **Two-way** switch adds a read-only back-reference column in the related database, listing the rows that link to it (computed, never stored; works in filters, sorts, rollups, LOOKUP, exports and the AI connector).

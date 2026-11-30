@@ -46,7 +46,8 @@ import {
   wrapClass,
   displayClass,
   displayItems,
-  openWidthDialog
+  openWidthDialog,
+  keyState
 } from "./dbCols.js";
 import { resolveDisplay, orderColumns, gridColumns, cleanGroups, headerRows, toggleCollapsed } from "../columns.js";
 import { groupMenuItems, columnGroupItems, openColumnsJson, groupHeaderCell } from "./dbGroups.js";
@@ -630,6 +631,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       ), () => columnMenu(col))),
       readOnly ? h("th", { class: "add-col ro", "aria-hidden": "true" }) : h("th", { class: "add-col", title: "Add column", "aria-label": "Add column", onClick: () => editColumn(null) }, ico("plus"))
     );
+    const keys = keyState(a); // key columns: blank or duplicate cells are marked (over all rows, not just this view's)
     const tCol = titleColumn(a.db);
     // the title column's cell gets the row icon in front (a wrapper keeps the cell's own editor intact)
     const withRowIcon = (api, col, row, cell) => {
@@ -639,15 +641,16 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     const rowEl = (row) => bindRowMenu(h(
       "tr",
       {},
-      a.cols.map((col, i) => h(
+      a.cols.map((col, i) => keys.mark(h(
         "td",
         { class: `${frozenClass(a, i)}${wrapClass(a, col)}${displayClass(a, col)}`.trim(), style: cellStyle(a, col, i) },
         ...(col.stub ? [h("button", { class: "stub-cell", tabindex: -1, title: `${colLabel(col)}: click to expand`, "aria-label": `Expand ${colLabel(col)}`, onClick: () => a.toggleGroup(col.groupId) })] : withRowIcon(a, col, row, renderCell(col, row.values[col.id], (v) => {
           row.values[col.id] = v;
           settle();
           saveRow(row).catch((e) => toast(e.message, "error"));
+          keys.refresh(table); // key columns: recompute over all rows and repaint
         }, { display: a.displayOf(col), rowId: row.id, readOnly, dbId: data.id })))
-      )),
+      ), col, row)),
       readOnly ? h("td", { class: "row-actions" }) : h(
         "td",
         { class: "row-actions" },

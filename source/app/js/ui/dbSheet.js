@@ -25,7 +25,7 @@ import { toast } from "./dialogs.js";
 import { bindContextMenu } from "./contextMenu.js";
 import { bindRowMenu } from "./dbMenus.js";
 import { rowHeightAttrs } from "../sizes.js";
-import { stackHeadRows, frozenClass, wrapClass, displayClass, cellStyle, tableWidth, resizeHandle } from "./dbCols.js";
+import { stackHeadRows, frozenClass, wrapClass, displayClass, cellStyle, tableWidth, resizeHandle, keyState } from "./dbCols.js";
 import { windowedRows } from "./bigLists.js";
 import { rowIconNode } from "./rowIcon.js";
 import { titleColumn } from "../relations.js";
@@ -77,7 +77,9 @@ export function renderSheet(a) {
     root.focus({ preventScroll: true });
   };
   const tCol = titleColumn(a.db);
-  const display = (col, v, rowId, row) => {
+  const keys = keyState(a); // key columns: blank or duplicate cells are marked (over all rows, not just this view's)
+  let keyQueued = false;
+  const display =(col, v, rowId, row) => {
     const ic = row && col.id === tCol?.id ? rowIconNode(a, row) : null;
     const body = displayBody(col, v, rowId);
     return ic ? h("span", { class: "row-icon-cell" }, ic, h("span", { class: "row-icon-body" }, body)) : body;
@@ -111,6 +113,14 @@ export function renderSheet(a) {
     const td = cellAt(r, c);
     if (!td) return;
     td.replaceChildren(display(a.cols[c], a.rows[r].values[a.cols[c].id], a.rows[r].id, a.rows[r]));
+    keys.mark(td, a.cols[c], a.rows[r]);
+    if (!keyQueued) {
+      keyQueued = true;
+      queueMicrotask(() => {
+        keyQueued = false;
+        keys.refresh(tbody); // one recompute after a batch of edits (paste, clear)
+      });
+    }
   };
   function edit(r, c, seed) {
     const col = a.cols[c];
@@ -330,7 +340,7 @@ export function renderSheet(a) {
         },
         onDblclick: () => edit(r, c)
       }, display(col, row.values[col.id], row.id, row));
-      return td;
+      return keys.mark(td, col, row);
     });
     return bindRowMenu(h(
       "tr",

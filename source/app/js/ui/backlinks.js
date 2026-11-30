@@ -4,6 +4,33 @@ import { h } from "./dom.js";
 import { ico, pageIcon } from "../icons/index.js";
 import { isHidden } from "../workspace.js";
 
+// Long titles follow Settings > Sidebar > Long titles: "wrap" wraps (css), "marquee" rolls a title that is too long for one line.
+const HOLD_MS = 2e3;
+const SPEED = 30;
+const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+function rollTitles(root) {
+  const titles = [...root.querySelectorAll(".backlink-title")];
+  for (const t of titles) {
+    if (!t.classList.contains("roll")) continue;
+    t.firstElementChild.getAnimations?.().forEach((a) => a.cancel());
+    t.classList.remove("roll");
+  }
+  if (document.documentElement.dataset.titles === "wrap" || calm()) return;
+  const over = titles.filter((t) => t.firstElementChild.animate && t.scrollWidth - t.clientWidth > 1);
+  for (const t of over) t.classList.add("roll");
+  for (const t of over) {
+    const d = t.firstElementChild.scrollWidth - t.clientWidth + 12;
+    const travel = d / SPEED * 1e3;
+    const total = HOLD_MS * 2 + travel;
+    t.firstElementChild.animate([
+      { transform: "translateX(0)", offset: 0 },
+      { transform: "translateX(0)", offset: HOLD_MS / total },
+      { transform: `translateX(${-d}px)`, offset: (HOLD_MS + travel) / total },
+      { transform: `translateX(${-d}px)`, offset: 1 }
+    ], { duration: total, iterations: Infinity, easing: "linear" });
+  }
+}
+
 const OPEN_KEY = "denotation-backlinks-open";
 const isOpen = () => {
   try {
@@ -50,12 +77,21 @@ export function backlinksBox(env, pageId) {
         h("a", { href: it.hint ? `#row-${it.id}` : `#page-${it.id}`, class: "backlink", onClick: (e) => {
           e.preventDefault();
           it.open();
-        } }, it.icon, h("span", { class: "backlink-title" }, it.title), it.hint ? h("span", { class: "backlink-hint" }, ` in ${it.hint}`) : null),
+        } }, it.icon, h("span", { class: "backlink-title", title: it.title }, h("span", { class: "backlink-text" }, it.title)), it.hint ? h("span", { class: "backlink-hint" }, ` in ${it.hint}`) : null),
         it.hidden ? h("span", { class: "backlink-tag", title: "Linked only with x[[…]]: not drawn in the graph" }, ico("eye-off"), " hidden link") : null
-      ))) : h("p", { class: "hint" }, "No page links here yet. Type [[ in any page to link to this one.")
+      ))) : h("p", { class: "hint" }, "No page links here yet. Type @ in any page to link to this one.")
     );
+    if (box.isConnected) requestAnimationFrame(() => rollTitles(box));
   };
   draw();
+  const onTitles = () => {
+    if (!box.isConnected) return document.removeEventListener("denotion:titles", onTitles);
+    rollTitles(box);
+  };
+  document.addEventListener("denotion:titles", onTitles);
+  // first paint: the box is not in the page yet when draw() first runs
+  requestAnimationFrame(() => box.isConnected && rollTitles(box));
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => box.isConnected && rollTitles(box)).observe(box);
   // rows: indexed once per workspace (then kept current on save); only the linking rows are read for their titles
   Promise.resolve(ws.ensureLinkRows?.()).then(async () => {
     const ids = ws.links.backlinks(pageId).map((l) => l.from).filter((id) => ws.links.isRow(id)).slice(0, 200);

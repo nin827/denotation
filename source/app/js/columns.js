@@ -238,7 +238,7 @@ export function sectionColumns(columns, groups) {
 
 // ---------- columns as JSON ----------
 
-const COLUMN_FIELDS = new Set(["id", "name", "label", "type", "icon", "iconColor", "description", "config", "typeText", "typeRef", "schema", "display"]);
+const COLUMN_FIELDS = new Set(["id", "name", "label", "type", "icon", "iconColor", "description", "config", "typeText", "typeRef", "schema", "display", "key"]);
 const GROUP_FIELDS = new Set(["id", "label", "parentId", "colIds"]);
 /** The text shown by "Edit columns as JSON". */
 export function columnsToJson(columns, groups) {
@@ -257,6 +257,7 @@ export function columnsToJson(columns, groups) {
     }
     if (c.config && Object.keys(c.config).length) out.config = c.config;
     if (isDisplay(c.display) && c.display !== "clip") out.display = c.display;
+    if (c.key === true && (c.type === "text" || c.type === "number")) out.key = true;
     return out;
   });
   return JSON.stringify({ columns: cols, columnGroups: cleanGroups(columns, groups) }, null, 2);
@@ -310,6 +311,8 @@ export function parseColumnsJson(text) {
     if (!COLUMN_TYPES.includes(c.type)) return err(`${where}: unknown type ${JSON.stringify(c.type)}. Use one of ${COLUMN_TYPES.join(", ")}.`);
     if (c.config !== undefined && !isObj(c.config)) return err(`${where}: "config" must be an object.`);
     if (c.display !== undefined && !isDisplay(c.display)) return err(`${where}: "display" must be one of ${DISPLAY_MODES.join(", ")}.`);
+    if (c.key !== undefined && typeof c.key !== "boolean") return err(`${where}: "key" must be true or false.`);
+    if (c.key === true && c.type !== "text" && c.type !== "number") return err(`${where}: "key" is only for text and number columns.`);
     for (const k of ["typeText", "typeRef", "schema"]) if (c[k] !== undefined && c.type !== "json") return err(`${where}: "${k}" is only for type "json".`);
     if (c.typeRef !== undefined && (typeof c.typeRef !== "string" || !c.typeRef)) return err(`${where}: "typeRef" must be a type id.`);
     if (c.schema !== undefined && !sanitizeTree(c.schema)) return err(`${where}: "schema" is not a valid type tree.`);
@@ -326,6 +329,7 @@ export function parseColumnsJson(text) {
       if (c.typeText !== undefined || (c.typeRef === undefined && c.schema === undefined)) col.typeText = c.typeText ?? "";
     }
     if (c.display !== undefined && c.display !== "clip") col.display = c.display;
+    if (c.key === true) col.key = true;
     const bad = validateColumn(col);
     if (bad) return err(`${where}: ${bad}.`);
     columns.push(col);

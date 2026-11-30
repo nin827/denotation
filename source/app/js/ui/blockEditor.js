@@ -447,7 +447,7 @@ export function createBlockEditor(container, ctx) {
     const a = convert(ta.value.slice(0, caret));
     const c = convert(ta.value.slice(caret));
     const amb = [...a.ambiguous, ...c.ambiguous];
-    if (amb.length && amb[0].what === "page") toast(`More than one page is called "${amb[0].title}". Type [[ and pick one from the list.`, "info");
+    if (amb.length && amb[0].what === "page") toast(`More than one page is called "${amb[0].title}". Type @ and pick one from the list.`, "info");
     if (!a.replaced && !c.replaced) return;
     ta.value = a.text + c.text;
     b.text = ta.value;

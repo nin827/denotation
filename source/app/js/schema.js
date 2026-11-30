@@ -376,6 +376,8 @@ export function validateColumn(col, ctx = null) {
   if (col.iconColor != null && normBg(col.iconColor) !== col.iconColor) return "The icon colour must be one of the block colours or grey";
   if (col.description != null && (typeof col.description !== "string" || col.description.length > 500)) return "The description must be text of at most 500 characters";
   if (!COLUMN_TYPES.includes(col.type)) return `Unknown type "${col.type}"`;
+  if (col.key !== undefined && typeof col.key !== "boolean") return "\"key\" must be true or false";
+  if (col.key === true && col.type !== "text" && col.type !== "number") return "Only a text or number column can be a key column";
   const cfg = col.config || {};
   if (col.type === "relation") {
     if (typeof cfg.target !== "string" || !ID_LIKE.test(cfg.target)) return "Choose the database to relate to";

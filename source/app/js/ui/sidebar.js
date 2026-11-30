@@ -1,4 +1,5 @@
 import { ancestors, isHidden, inTemplate } from "../workspace.js";
+import { sortPages, sanitizeSort, rowLabel, SORT_KEYS, SORT_LABELS, MAX_SORTS, sortDirLabel } from "../sidebarSort.js";
 import { treePages, hiddenIds, favouritePages, sortSiblings, movedOrder } from "../sidebarTree.js";
 import { h } from "./dom.js";
 import { ico, pageIcon } from "../icons/index.js";
@@ -38,15 +39,20 @@ const DROP_CLASSES = ["drop-before", "drop-after", "drop-into"];
 const clearDrops = () => document.querySelectorAll(".side-item.drop-before, .side-item.drop-after, .side-item.drop-into").forEach((r) => r.classList.remove(...DROP_CLASSES));
 const call = (name) => (...args) => P[name](...args);
 let built = null; // { el, sig, list } of the last full build
-const sigOf = (live, locked, repoId, showHidden, favOpen, tplOpen) => {
-  let out = `${locked ? 1 : 0}|${showHidden ? 1 : 0}|${favOpen ? 1 : 0}|${tplOpen ? 1 : 0}|${repoId ?? ""}|${matchMedia("(max-width: 700px)").matches ? 1 : 0}|${[...collapsed].sort().join(",")}`;
-  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}${iconFileKey(p.iconFile)}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}\u0001${p.hidden ? 1 : 0}\u0001${p.order ?? ""}`;
+const sigOf = (live, locked, repoId, showHidden, favOpen, tplOpen, labelSig, sort) => {
+  const dates = sort.some((s) => s.key === "created" || s.key === "modified");
+  let out = `${labelSig}|${sort.map((s) => s.key + s.dir).join(",")}|${locked ? 1 : 0}|${showHidden ? 1 : 0}|${favOpen ? 1 : 0}|${tplOpen ? 1 : 0}|${repoId ?? ""}|${matchMedia("(max-width: 700px)").matches ? 1 : 0}|${[...collapsed].sort().join(",")}`;
+  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}${iconFileKey(p.iconFile)}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}\u0001${p.hidden ? 1 : 0}\u0001${p.order ?? ""}\u0001${p.name ?? ""}${dates ? `\u0001${p.createdAt ?? ""}\u0001${p.updatedAt ?? ""}` : ""}`;
   return out;
 };
 export function renderSidebar(el, props) {
   P = props;
   const { pages, currentId, view, locked, footer, vaultItems } = props;
   const showHidden = !!props.showHidden;
+  const showId = props.showFileId === true;
+  const showName = props.showFileName !== false || !showId; // never both off
+  const sort = sanitizeSort(props.sidebarSort);
+  const sorted = sort.length > 0;
   const favOpen = props.favOpen !== false;
   const tplOpen = props.tplOpen === true;
   const onOpen = call("onOpen");
@@ -76,7 +82,7 @@ export function renderSidebar(el, props) {
   props.live = live; // read at click time by the menus
   props.here = here;
   if (here && ancestors(pages, currentId).some((p) => p.id === here.id)) pickRepo(here.id); // remember it for views without a page (graph, trash)
-  const sig = sigOf(live, locked, here?.id, showHidden, favOpen, tplOpen);
+  const sig = sigOf(live, locked, here?.id, showHidden, favOpen, tplOpen, `${showName ? 1 : 0}${showId ? 1 : 0}`, sort);
   if (built && built.el === el && built.sig === sig && el.contains(built.list)) {
     // same tree as the last build: only the highlighted row and the footer change (before any tree maps are built)
     for (const row of el.querySelectorAll(".side-item.active")) row.classList.remove("active");
@@ -103,7 +109,7 @@ export function renderSidebar(el, props) {
     if (!children.has(key)) children.set(key, []);
     children.get(key).push(p);
   }
-  for (const [k, list] of children) children.set(k, sortSiblings(list));
+  for (const [k, list] of children) children.set(k, sorted ? sortPages(list, sort) : sortSiblings(list));
   const narrowNow = matchMedia("(max-width: 700px)").matches;
   const parentKeyOf = (p) => p.parentId && known.has(p.parentId) ? p.parentId : null;
   const inTree = (p) => (p.parentId ?? null) === parentKeyOf(p); // false when the parent is not in the shown tree (so the real parent is unknown)
@@ -112,7 +118,7 @@ export function renderSidebar(el, props) {
   const siblingsOf = (p) => children.get(parentKeyOf(p)) || [];
   // Keyboard / touch alternative to dragging: Move up / Move down among the page's siblings (stored as page.order).
   const moveItems = (p, tree) => {
-    if (!tree || p.type === "repo" || !inTree(p)) return [];
+    if (!tree || sorted || p.type === "repo" || !inTree(p)) return [];
     const ids = siblingsOf(p).map((x) => x.id);
     const i = ids.indexOf(p.id);
     if (ids.length < 2 || i < 0) return [];
@@ -205,6 +211,7 @@ export function renderSidebar(el, props) {
           collapsed.delete(p.id);
           return Promise.resolve(call("onMove")(id, p.id)).then(() => focusRow(id));
         }
+        if (sorted) return toast("Clear the sort to reorder by hand", "info");
         const next = movedOrder(siblingsOf(p).map((x) => x.id), id, { targetId: p.id, after: z === "after" });
         if (next) reorder(p, next, id);
       },
@@ -275,7 +282,7 @@ export function renderSidebar(el, props) {
           }
         }, ico("chevron-right")) : h("span", { class: "twist-gap" }),
         h("span", { class: "side-icon" }, pageIcon(p)),
-        h("span", { class: "side-title" }, h("span", { class: "side-text" }, p.title || "Untitled")),
+        h("span", { class: "side-title" }, h("span", { class: "side-text" }, rowLabel(p, showName, showId))),
         p.dataSource && p.type === "database" ? h("span", { class: "side-badge", title: "Data source", "aria-label": "Data source", role: "img" }, ico("database-zap")) : null,
         !fav && dimmed.has(p.id) ? h("span", { class: "side-badge side-hidden", title: "Hidden from the sidebar", "aria-label": "Hidden", role: "img" }, ico("eye-off")) : null
       ),
@@ -300,7 +307,7 @@ export function renderSidebar(el, props) {
       ...open ? list.map((t) => item(t, depth + 1, { tree: false })[0]) : []
     ];
   };
-  const favorites = favouritePages(live); // explicit shortcuts: hidden pages still show here
+  const favorites = sorted ? sortPages(favouritePages(live), sort) : favouritePages(live); // explicit shortcuts: hidden pages still show here
   const newMenu = (e) => openMenu(e.currentTarget, stepAside(newItems({ pages: P.live, parentId: P.here?.id, onCreate, onImportCsv })), { width: 230 });
   // An overlay sidebar (phones) would cover the dialog a menu entry opens, so it steps aside first.
   const stepAside = (items) => items.map((it) => it.items ? { ...it, items: stepAside(it.items) } : it.onSelect && !it.keepOpen && !it.stay ? { ...it, onSelect: () => {
@@ -318,6 +325,25 @@ export function renderSidebar(el, props) {
       ? "To install on iPhone or iPad: tap Share, then Add to Home Screen."
       : "To install: open your browser menu and choose Install app (Chrome, Edge) or Add to Dock (Safari on Mac), or Add to Home screen on Android. Firefox on desktop can't install web apps; the app works fine in a tab.", "info", { sticky: true });
   };
+  // Show: > File Name / File ID. At least one stays on: the only one that is on can't be turned off (the getter re-reads both after each toggle).
+  const nameItem = { label: "File Name", checked: showName, keepOpen: true, get disabled() {
+    return nameItem.checked && !idItem.checked;
+  }, onSelect: () => call("onShowFileParts")({ showFileName: nameItem.checked, showFileId: idItem.checked }) };
+  const idItem = { label: "File ID", checked: showId, keepOpen: true, get disabled() {
+    return idItem.checked && !nameItem.checked;
+  }, onSelect: () => call("onShowFileParts")({ showFileName: nameItem.checked, showFileId: idItem.checked }) };
+  // Sort: the stack is shown numbered; picking a row flips its direction, "Remove" drops it, "Add" appends a key. Each change closes the menu.
+  const setSort = (next) => call("onSidebarSort")(sanitizeSort(next));
+  const sortItems = () => [
+    ...sort.length ? [{ header: true, label: "Sorted by (1 first)" }] : [],
+    ...sort.map((s, i) => ({ label: `${i + 1}. ${SORT_LABELS[s.key]}`, hint: sortDirLabel(s.key, s.dir), icon: ico(s.dir === "desc" ? "arrow-down" : "arrow-up"), stay: true, onSelect: () => setSort(sort.map((x, j) => j === i ? { ...x, dir: x.dir === "desc" ? "asc" : "desc" } : x)) })),
+    ...sort.map((s, i) => ({ label: `Remove ${i + 1}. ${SORT_LABELS[s.key]}`, icon: ico("x"), stay: true, onSelect: () => setSort(sort.filter((_, j) => j !== i)) })),
+    ...sort.length ? [{ separator: true }] : [],
+    ...sort.length < MAX_SORTS ? [{ header: true, label: sort.length ? "Then by" : "Sort by" }] : [],
+    ...sort.length < MAX_SORTS ? SORT_KEYS.filter((k) => !sort.some((s) => s.key === k)).map((k) => ({ label: SORT_LABELS[k], icon: ico("plus"), stay: true, onSelect: () => setSort([...sort, { key: k, dir: "asc" }]) })) : [],
+    { separator: true },
+    { label: "Clear sort (Manual)", icon: ico(sort.length ? "rotate-ccw" : "check"), disabled: !sort.length, stay: true, onSelect: () => setSort([]) }
+  ];
   // Grouped: look (Settings), views of the workspace (Graph, Archive, Trash), data (vault items), tools, then app/session.
   const workspaceMenu = (e) => openMenu(e.currentTarget, stepAside([
     { label: "Repository:", icon: ico("library"), hint: here?.title || "", items: [
@@ -338,10 +364,13 @@ export function renderSidebar(el, props) {
       { label: "New repository\u2026", icon: ico("plus"), onSelect: () => onCreate("repo", null) }
     ].filter(Boolean) },
     { separator: true },
-    { label: "Show:", icon: ico("eye"), hover: true, items: [
+    { label: "Show:", icon: ico("eye"), items: [
+      nameItem,
+      idItem,
       { label: "Hidden Files", checked: showHidden, keepOpen: true, onSelect: (on) => call("onShowHidden")(on) },
       { label: "Print Mode", checked: !!props.printMode, onSelect: (on) => call("onPrintMode")(on) }
     ] },
+    { label: "Sort:", icon: ico("arrow-up-down"), hint: sort.length ? sort.map((s) => SORT_LABELS[s.key]).join(", ") : "Manual", items: sortItems() },
     { label: "Settings", icon: ico("settings-2"), onSelect: onSettings },
     { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(null) },
     { label: "Archive", icon: ico("archive"), onSelect: onOpenArchive },

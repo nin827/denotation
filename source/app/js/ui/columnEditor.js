@@ -1,5 +1,6 @@
 import { colLabel, columnNameProblem, NAME_RULE, NAME_MAX, LABEL_MAX, toColumnName, uniqueName } from "../columnNames.js";
 import { numberSettings } from "./numberSettings.js";
+import { canBeKey } from "../keyCheck.js";
 import { previewFormula, formatResult, FUNCTIONS, formulaCycles, formulaDbRefs } from "../formula.js";
 import { loadFormulaEnv } from "../formulaRefresh.js";
 import { choicePairs, COLUMN_TYPES, COLUMN_TYPE_LABELS, SCALAR_TYPES, ROLLUP_FNS, validateColumn, reconcile, rollupShown } from "../schema.js";
@@ -189,6 +190,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
         const keepOptions = ["select", "multiSelect"].includes(draft.type) && ["select", "multiSelect"].includes(e.target.value);
         const options = draft.config?.options;
         draft.type = e.target.value;
+        if (!canBeKey(draft)) delete draft.key; // only text and number columns can be keys
         draft.config = defaultConfig(draft.type);
         if (keepOptions && Array.isArray(options)) draft.config.options = [...options];
         jsonSection = null;
@@ -411,6 +413,18 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       }
     }
     if (draft.type === "number") parts.push(numberSettings(draft, { onChange: () => {} }));
+    if (canBeKey(draft)) {
+      parts.push(h(
+        "label",
+        { class: "set-check col-key-toggle" },
+        h("input", { type: "checkbox", checked: draft.key === true, "aria-label": "Key column", onChange: (e) => {
+          if (e.target.checked) draft.key = true;
+          else delete draft.key;
+        } }),
+        " Key column",
+        h("span", { class: "field-note" }, "Every value must be filled in and different from the other rows (text ignores spaces at the ends and is case-sensitive). Blank and duplicate cells are marked in red with a warning icon, in every view.")
+      ));
+    }
     if (draft.type === "select" || draft.type === "multiSelect") {
       parts.push(h(
         "label",
@@ -687,6 +701,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
         else draft.config.expr = draft.config.expr.trim();
       }
       if (!draft.description) delete draft.description;
+      if (!draft.key || !canBeKey(draft)) delete draft.key;
       if (draft.type === "dictionary" && draft.config.mode === "strict") {
         for (const f of draft.config.fields || []) f.key = f.key.trim();
       }
