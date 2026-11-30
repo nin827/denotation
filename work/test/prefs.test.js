@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizePrefs, sanitizeAccent, resolveAccent, accentTokens, resolveMode, isDarkMode, tokens, fontSpec, FONTS, MODES, ACCENT_HUES, DEFAULTS } from "../../source/app/js/prefs.js";
+import { sanitizePrefs, sanitizeAccent, resolveAccent, accentTokens, resolveMode, isDarkMode, hsvToRgb, onAccent, accentHex, tokens, fontSpec, FONTS, MODES, ACCENT_HUES, DEFAULTS } from "../../source/app/js/prefs.js";
 
 test("24 hues in 15 degree steps", () => {
   assert.equal(ACCENT_HUES.length, 24);
@@ -38,14 +38,34 @@ test("explicit choices resolve to themselves", () => {
   assert.equal(resolveAccent(120, () => 0), 120);
 });
 
-test("accent tokens follow light and dark", () => {
-  assert.equal(accentTokens(210, false)["--accent"], "oklch(0.50 0.16 210)");
-  assert.equal(accentTokens(210, true)["--accent"], "oklch(0.72 0.16 210)");
+test("hsvToRgb at S 80% V 80%", () => {
+  assert.equal(hsvToRgb(0, 0.8, 0.8), "#cc2929");
+  assert.equal(hsvToRgb(60, 0.8, 0.8), "#cccc29");
+  assert.equal(hsvToRgb(120, 0.8, 0.8), "#29cc29");
+  assert.equal(hsvToRgb(240, 0.8, 0.8), "#2929cc");
+  assert.equal(hsvToRgb(360, 0.8, 0.8), "#cc2929");
+  assert.equal(hsvToRgb(0, 1, 1), "#ff0000");
+  assert.equal(hsvToRgb(0, 0, 1), "#ffffff");
+  for (const h of ACCENT_HUES) assert.match(accentHex(h), /^#[0-9a-f]{6}$/);
+});
+
+test("on-accent text has the better contrast", () => {
+  for (const h of [45, 60, 75, 90, 105, 120, 135, 150, 165, 180]) assert.equal(onAccent(accentHex(h)), "#16150f", String(h));
+  for (const h of [0, 240, 270, 300]) assert.equal(onAccent(accentHex(h)), "#ffffff", String(h));
+});
+
+test("accent tokens are the same hex in light and dark", () => {
+  for (const h of ACCENT_HUES) {
+    assert.equal(accentTokens(h, false)["--accent"], accentHex(h));
+    assert.deepEqual(accentTokens(h, false), accentTokens(h, true));
+  }
+  assert.equal(accentTokens(210, false)["--accent"], "#297acc");
   assert.equal(accentTokens("grey", false)["--accent"], "oklch(0.35 0 0)");
   assert.equal(accentTokens("grey", true)["--accent"], "oklch(0.85 0 0)");
   assert.equal(accentTokens("grey", false)["--on-accent"], "#ffffff");
   assert.equal(accentTokens("grey", true)["--on-accent"], "#16150f");
 });
+
 
 test("mode sanitize and default", () => {
   assert.equal(DEFAULTS.mode, "neutral");
@@ -97,12 +117,12 @@ test("font spec", () => {
   assert.match(fontSpec({ font: "local", customFont: "Fira Code" }).stack, /^"Fira Code"/);
 });
 
-test("tokens carry only the accent hue and chroma", () => {
+test("tokens carry the accent hex, hue and text colour", () => {
   for (const mode of MODES) {
     const t = tokens(sanitizePrefs({ mode }), 90);
-    assert.deepEqual(t, { "--accent-h": "90", "--accent-c": "0.16" });
+    assert.deepEqual(t, { "--accent-h": "90", "--accent": "#7acc29", "--on-accent": "#16150f" });
   }
-  assert.deepEqual(tokens(sanitizePrefs({}), "grey"), { "--accent-h": "0", "--accent-c": "0" });
+  assert.deepEqual(tokens(sanitizePrefs({}), "grey"), { "--accent-h": "0" });
   assert.deepEqual(tokens(sanitizePrefs({}), "random"), {});
 });
 

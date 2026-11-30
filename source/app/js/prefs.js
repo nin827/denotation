@@ -31,7 +31,34 @@ const clampInt = (v, lim, fallback) => {
   return Number.isFinite(n) ? Math.min(lim.max, Math.max(lim.min, n)) : fallback;
 };
 export const ACCENT_HUES = Object.freeze(Array.from({ length: 24 }, (_, i) => i * 15));
-export const ACCENT_CHROMA = 0.16;
+export const ACCENT_SAT = 0.8;
+export const ACCENT_VAL = 0.8;
+// HSV (h in degrees, s and v in 0..1) to a "#rrggbb" string.
+export function hsvToRgb(h, s, v) {
+  const hh = (((h % 360) + 360) % 360) / 60;
+  const c = v * s;
+  const x = c * (1 - Math.abs((hh % 2) - 1));
+  const m = v - c;
+  const [r, g, b] = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.min(5, Math.floor(hh))];
+  const hex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
+  return `#${hex(r)}${hex(g)}${hex(b)}`;
+}
+// WCAG relative luminance of "#rrggbb".
+export function luminance(hex) {
+  const lin = (i) => {
+    const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(0) + 0.7152 * lin(1) + 0.0722 * lin(2);
+}
+// Text colour on an accent background: white or near-black, whichever has the higher WCAG contrast.
+export function onAccent(hex) {
+  const l = luminance(hex);
+  const white = 1.05 / (l + 0.05);
+  const dark = (l + 0.05) / (luminance("#16150f") + 0.05);
+  return white >= dark ? "#ffffff" : "#16150f";
+}
+export const accentHex = (hue) => hsvToRgb(hue, ACCENT_SAT, ACCENT_VAL);
 export function sanitizeAccent(v) {
   if (v === "grey") return "grey";
   if (typeof v === "string" && /^\d{1,3}$/.test(v.trim())) v = Number(v);
@@ -44,25 +71,11 @@ export function resolveAccent(accent, rng = Math.random) {
   const i = Math.floor(rng() * ACCENT_HUES.length);
   return ACCENT_HUES[Math.min(ACCENT_HUES.length - 1, Math.max(0, i))];
 }
-// Explicit accent tokens for a concrete accent ("grey" or hue) in light or dark.
+// Explicit accent tokens for a concrete accent ("grey" or hue). The hue colour is the same in every mode; grey comes from CSS.
 export function accentTokens(accent, dark) {
-  const grey = accent === "grey";
-  const c = grey ? 0 : ACCENT_CHROMA;
-  const h = grey ? 0 : accent;
-  const f = (x) => +x.toFixed(4);
-  const t = { "--accent-h": String(h), "--accent-c": String(c) };
-  if (dark) {
-    t["--accent"] = grey ? "oklch(0.85 0 0)" : `oklch(0.72 ${c} ${h})`;
-    t["--accent-soft"] = `oklch(0.30 ${f(c * 0.45)} ${h})`;
-    t["--accent-ink"] = grey ? "oklch(0.88 0 0)" : `oklch(0.85 ${f(c * 0.6)} ${h})`;
-    t["--on-accent"] = "#16150f";
-  } else {
-    t["--accent"] = grey ? "oklch(0.35 0 0)" : `oklch(0.50 ${c} ${h})`;
-    t["--accent-soft"] = `oklch(0.95 ${f(c * 0.22)} ${h})`;
-    t["--accent-ink"] = grey ? "oklch(0.30 0 0)" : `oklch(0.40 ${f(c * 0.875)} ${h})`;
-    t["--on-accent"] = "#ffffff";
-  }
-  return t;
+  if (accent === "grey") return { "--accent-h": "0", "--accent": dark ? "oklch(0.85 0 0)" : "oklch(0.35 0 0)", "--on-accent": dark ? "#16150f" : "#ffffff" };
+  const hex = accentHex(accent);
+  return { "--accent-h": String(accent), "--accent": hex, "--on-accent": onAccent(hex) };
 }
 // Adapt mode: follows the device's light/dark setting. `systemDark` is passed in so this stays pure (and testable).
 export function resolveMode(mode, systemDark = false) {
@@ -71,7 +84,7 @@ export function resolveMode(mode, systemDark = false) {
   return systemDark ? "dark" : "light";
 }
 export const sanitizeMode = (v) => v === "variable" ? "adapt" : MODES.includes(v) ? v : DEFAULTS.mode; // "variable" was the old name
-// Neutral and light are light values (accent L 0.50); only dark uses the dark accent variant.
+// Neutral and light are light values; only dark uses the dark accent variant.
 export const isDarkMode = (resolved) => resolved === "dark";
 const FAMILY = /^[A-Za-z0-9][A-Za-z0-9 \-]{0,39}$/;
 export const sanitizeFamily = (v) => typeof v === "string" && FAMILY.test(v.trim()) ? v.trim() : "";
@@ -97,11 +110,14 @@ export function sanitizePrefs(raw) {
     favOpen: r.favOpen !== false
   };
 }
-// Inline tokens set on <html>: only the accent hue/chroma; the CSS blocks keyed on data-mode derive everything else.
+// Inline tokens set on <html>: the accent hex, its hue and the text colour on it; the CSS blocks keyed on data-mode derive
+// soft/ink from --accent. Grey sets none (CSS handles it).
 export function tokens(p, accent) {
   const a = accent === void 0 ? sanitizeAccent(p.accent) : accent;
   if (a === "random") return {};
-  return { "--accent-h": String(a === "grey" ? 0 : a), "--accent-c": String(a === "grey" ? 0 : ACCENT_CHROMA) };
+  if (a === "grey") return { "--accent-h": "0" };
+  const hex = accentHex(a);
+  return { "--accent-h": String(a), "--accent": hex, "--on-accent": onAccent(hex) };
 }
 export function fontSpec(p) {
   if (p.font === LOCAL_FONT && p.customFont) return { stack: `"${p.customFont}", ${SYSTEM}`, mono: null };

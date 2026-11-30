@@ -93,11 +93,11 @@ Full details in `README_TECHNICAL.md`. In short:
 
 ## Theme (reference: studyblock `js/lib/theme.js`, `css/style.css`)
 
-- **Accent:** one of 24 OKLCH hues (0–345° in 15° steps, chroma 0.16) or grey, applied as `--accent-h` / `--accent-c`
-  on `<html>`. CSS derives:
-  - Light: accent `oklch(0.50 C H)`, soft `oklch(0.95 C·0.22 H)`, ink `oklch(0.40 C·0.875 H)`, text on accent white.
-  - Dark: accent `oklch(0.72 C H)`, soft `oklch(0.30 C·0.45 H)`, ink `oklch(0.85 C·0.6 H)`, text on accent near-black.
-  - **Grey** (chroma 0): **dark grey in light mode, light grey in dark mode**.
+- **Accent:** one of 24 HSV hues (0–345° in 15° steps, saturation 80%, value 80%) or grey. `js/prefs.js` sets
+  `--accent` (the same hex in every mode), `--accent-h` and `--on-accent` (white or near-black, whichever has the better
+  WCAG contrast) on `<html>`. CSS derives `--accent-soft` / `--accent-ink` with `color-mix(in srgb, …)` against the
+  mode's background and text.
+  - **Grey**: **dark grey in light mode, light grey in dark mode**.
 - **Default is Random:** a random hue from the 24 on each load, never grey. Stored as `prefs.accent` =
   `"random" | "grey" | <hue>`; invalid or legacy hex values become `"random"`.
 - **One theme, four value modes** (`prefs.mode`, applied as `<html data-mode>`): **neutral** (default, soft grey, counts

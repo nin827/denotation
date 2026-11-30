@@ -714,7 +714,7 @@ Click **Settings** in the sidebar to open **Appearance**. Changes apply immediat
   - **Font size steps** is the size added for each heading level. `0` keeps the default heading sizes.
   - **Font size intercept** is added to every heading.
   - A preview line shows the resulting H4 to H1 sizes.
-- **Accent colour:** pick one of 24 hues or grey. Grey shows as dark grey in Neutral and Light, and light grey in Dark. By default the accent is **Random**: a different hue each time you open the app, never grey. Choose Random again to go back to it.
+- **Accent colour:** pick one of 24 hues (every 15° round the colour wheel, at 80% saturation and brightness) or grey. Text on accent buttons turns dark on light hues such as yellow. Grey shows as dark grey in Neutral and Light, and light grey in Dark. By default the accent is **Random**: a different hue each time you open the app, never grey. Choose Random again to go back to it.
 - **Sidebar → Long titles:** **Marquee** (the default: a title too long for one line scrolls sideways, still with reduced motion) or **Wrap** onto up to 1–4 lines (pick the number); text beyond the last line is cut off with `…`.
 - **Reset all** puts every appearance setting back to the defaults (except the sidebar lock).
 

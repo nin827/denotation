@@ -26,7 +26,7 @@ function apply() {
   root.dataset.mode = m;
   const t = tokens(sanitizePrefs({}), state.accent);
   if (state.accent === "grey") root.dataset.accent = "grey"; else delete root.dataset.accent;
-  for (const n of ["--accent-h", "--accent-c"]) root.style.setProperty(n, t[n]);
+  for (const n of ["--accent-h", "--accent", "--on-accent"]) { if (n in t) root.style.setProperty(n, t[n]); else root.style.removeProperty(n); }
   const { stack, mono } = fontSpec({ font: state.font, customFont: "" });
   root.style.setProperty("font-family", stack);
   if (mono) root.style.setProperty("--mono", mono); else root.style.removeProperty("--mono");

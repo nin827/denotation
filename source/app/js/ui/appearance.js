@@ -25,7 +25,7 @@ import {
 } from "../prefs.js";
 
 const KEY = "denotion:prefs";
-const TOKEN_NAMES = ["--accent-h", "--accent-c"];
+const TOKEN_NAMES = ["--accent-h", "--accent", "--on-accent"];
 export function loadPrefs() {
   try {
     return sanitizePrefs(JSON.parse(localStorage.getItem(KEY)));
@@ -190,7 +190,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
       title: label,
       "aria-label": label,
       "aria-pressed": String(cur.accent === value),
-      style: value === "random" ? null : `--sw:${accentTokens(value, dark)["--accent"]};--sw-on:${dark ? "#16150f" : "#ffffff"}`,
+      style: value === "random" ? null : `--sw:${accentTokens(value, dark)["--accent"]};--sw-on:${accentTokens(value, dark)["--on-accent"]}`,
       onClick: () => set({ accent: value })
     }, cur.accent === value ? ico("check") : child ?? null);
     return h(

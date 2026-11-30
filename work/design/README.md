@@ -30,7 +30,7 @@ No presets, no custom background/text colours.
 | `--danger` | #b3302b | #c93c37 | #ff7b72 |
 | `--code-fg` | #8f2a26 | #a52f2b | #ff9a93 |
 | `--scrim` | rgba(15,20,30,.45) | rgba(15,20,30,.45) | rgba(0,0,0,.6) |
-| `--on-accent` | #ffffff | #ffffff | #16150f |
+| `--on-accent` | white or #16150f by contrast (all modes) | | |
 | `--c-gray` | #6b6a67 | #787774 | #9b9b9b |
 | `--c-brown` | #8a5a45 | #9f6b53 | #bf7e63 |
 | `--c-orange` | #b85f0a | #d9730d | #e8893a |
@@ -77,14 +77,14 @@ Menu: `.color-pop` with two `.cp-grid` (6 per row; swatch 32px, 40px on coarse p
 
 ## Accent
 
-24 OKLCH hues (0 to 345 in 15 steps, chroma 0.16) plus grey, set as `--accent-h` / `--accent-c` on `<html>`; CSS derives the rest.
+24 HSV hues (0 to 345 in 15 steps, saturation 80%, value 80%) plus grey; `--accent` (same hex in every mode), `--accent-h` and `--on-accent` (white or near-black by WCAG contrast) are set on `<html>`; `--accent-soft` / `--accent-ink` are `color-mix` against the mode's background / text.
 Default is **random**: one hue per page load, never grey. Stored as `prefs.accent = "random" | "grey" | <hue>`.
 
 | Token | Neutral | Light | Dark |
 |---|---|---|---|
-| `--accent` | oklch(0.50 C H) | oklch(0.50 C H) | oklch(0.72 C H) |
-| `--accent-soft` | oklch(0.84 C*0.25 H) | oklch(0.95 C*0.22 H) | oklch(0.30 C*0.45 H) |
-| `--accent-ink` | oklch(0.38 C*0.875 H) | oklch(0.40 C*0.875 H) | oklch(0.85 C*0.6 H) |
+| `--accent` | HSV(H, 80%, 80%) | same | same |
+| `--accent-soft` | accent 25% in --bg | accent 12% in --bg | accent 30% in --bg |
+| `--accent-ink` | accent 40% in --text | accent 40% in --text | accent 45% in --text |
 
 Grey (`data-accent="grey"`, chroma 0): dark grey on neutral/light (`oklch(0.35 0 0)`), light grey on dark (`oklch(0.85 0 0)`).
 Use: `--accent` for primary buttons, pressed segments, focus rings, drop targets, check fills; `--accent-soft` + `--accent-ink` for the active row and selected options.
@@ -143,7 +143,7 @@ Twist/caret rotate 100ms; gutter fade 100ms. No other animation. Under `prefers-
 4. One focus ring and one offset (1px outside, -2px inset where clipped); cards and posts keep the ring.
 5. One reduced-motion rule that covers animation, transitions and scrolling.
 6. Two shadow tokens.
-7. Hard-coded colours derive from tokens: inline code uses `--code-fg`, the random-accent swatch gradient follows `--accent-l` and `--on-accent`.
+7. Hard-coded colours derive from tokens: inline code uses `--code-fg`, the random-accent swatch gradient uses fixed HSV hex stops.
 8. Type sizes are tokens (11, 12, 13, 14, base); the stray `.75em` to `.95em` sizes are gone except inline pieces.
 9. Icon sizes are tokens (12, 14, 16, 18 plus the 1.1em default).
 10. Hover-reveal uses opacity everywhere, with `(hover: none)` and `(pointer: coarse)` overrides.
