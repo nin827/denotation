@@ -1,6 +1,6 @@
 // Browser fuzz: seeds a workspace full of script-injection payloads (titles, blocks, inline tokens, links, embeds,
 // wiki syntax, images, callouts, page properties, databases, columns, options, views, rows, constants, statuses,
-// terms, graph rules) straight into localStorage, then renders every page, row, the sidebar, quick find, Trash,
+// terms, graph rules) straight into IndexedDB, then renders every page, row, the sidebar, quick find, Trash,
 // Archive and the graph, and opens every term card. Fails when a payload runs (window.__fuzzXss set, a dialog opens)
 // or the DOM gets an on* attribute, a script/iframe/object/embed/base element, a link / source that resolves to
 // javascript:, vbscript: or data:text, or an inline style that carries CSS beyond a value (url(), ;, expression).
@@ -12,6 +12,7 @@
 const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const path = require("path");
+const { seedIdb } = require("./seed-idb.cjs");
 
 const PORT = Number(process.env.PORT) || 8097;
 if (PORT < 8096 || PORT > 8099) throw new Error("fuzz-xss: use a port from 8096 to 8099 (8080 is the owner's data)");
@@ -46,11 +47,7 @@ const KNOWN = [];
       page.on("dialog", (d) => { findings.push(`[seed ${seed}] dialog opened: ${d.type()} ${d.message().slice(0, 60)}`); d.dismiss().catch(() => {}); });
       await page.goto(`http://127.0.0.1:${PORT}/source/app/index.html`);
       await page.waitForSelector(".side-item", { timeout: 15000 });
-      await page.evaluate((data) => {
-        for (const k of Object.keys(localStorage)) if (/^denotion:(pages|rows|tombstones):/.test(k)) localStorage.removeItem(k);
-        for (const p of data.pages) localStorage.setItem(`denotion:pages:${p.id}`, JSON.stringify(p));
-        for (const x of data.rows) localStorage.setItem(`denotion:rows:${x.id}`, JSON.stringify(x));
-      }, ws);
+      await seedIdb(page, ws);
       await page.reload();
       await page.waitForSelector(".side-item", { timeout: 15000 }).catch(() => pageErrors.push(`[seed ${seed}] sidebar did not render the crafted workspace`));
       const scan = async (where) => {

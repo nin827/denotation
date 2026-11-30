@@ -2,6 +2,7 @@
 const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const path = require("path");
+const { seedIdb, readRecord } = require("./seed-idb.cjs");
 
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8095;
@@ -40,21 +41,21 @@ const pageB = { id: "pgB", type: "doc", title: "Beta", parentId: "repo1", create
   try {
     await page.goto(URL);
     await page.waitForSelector(".side-item", { state: "attached" });
+    await page.waitForSelector(".page-title"); // first-run seeding has finished before the data is replaced
     // the typed forms in the stored text are converted the way the editor does (parseWikiSyntax), then written to storage
     await page.evaluate(async (data) => {
       const { parseWikiSyntax, makeTitleResolver } = await import("./js/links.js");
       const pages = [data.repo, data.pageA, data.pageB];
       const resolve = makeTitleResolver(pages);
       for (const p of [data.pageA, data.pageB]) for (const b of p.blocks) b.text = parseWikiSyntax(b.text, resolve, { self: p, pages }).text;
-      for (const k of Object.keys(localStorage)) if (/^denotion:(pages|rows|tombstones):/.test(k)) localStorage.removeItem(k);
-      for (const p of pages) localStorage.setItem(`denotion:pages:${p.id}`, JSON.stringify(p));
-    }, { repo, pageA, pageB });
+      return pages;
+    }, { repo, pageA, pageB }).then((pages) => seedIdb(page, { pages }));
     await page.reload();
     await page.waitForSelector(".side-item", { state: "attached" });
     await page.evaluate(() => { location.hash = "#page-pgA"; });
     await page.waitForFunction(() => document.querySelector(".page-title")?.value === "Alpha");
     await page.waitForSelector(".rendered .embed");
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("denotion:pages:pgA")).blocks.map((b) => b.text));
+    const stored = (await readRecord(page, "pages", "pgA")).blocks.map((b) => b.text);
     check(stored[1].includes("{{embed:pgB|b|b1}}"), `a2 stored as ${stored[1]}`);
     check(stored[3].includes("{{xembed:pgB|b|b1}}"), `a4 stored as ${stored[3]}`);
     check(stored[4].includes("{{tref:tm1|description}}") && stored[4].includes("{{tref:tm1|name}}") && stored[4].includes("@#term.Nobody.name") && stored[4].includes("@#col.Price.description"), `a5 stored as ${stored[4]}`);
@@ -76,10 +77,11 @@ const pageB = { id: "pgB", type: "doc", title: "Beta", parentId: "repo1", create
     await page.evaluate(() => document.activeElement.blur());
     await page.waitForTimeout(600);
     // graph edges: embed counts, xembed hidden
-    const edges = await page.evaluate(async () => {
+    const pgA = await readRecord(page, "pages", "pgA");
+    const edges = await page.evaluate(async (pgA) => {
       const { extractLinks, uniqueEdges } = await import("./js/links.js");
-      return uniqueEdges(extractLinks(JSON.parse(localStorage.getItem("denotion:pages:pgA")))).map((e) => `${e.to}:${e.kind}:${e.hidden}`);
-    });
+      return uniqueEdges(extractLinks(pgA)).map((e) => `${e.to}:${e.kind}:${e.hidden}`);
+    }, pgA);
     check(edges.includes("pgB:embed:false") || edges.includes("pgB:embed:true"), `edges ${edges}`);
     check(edges.includes("pgB:embed:false"), "visible embed edge missing");
     await page.mouse.move(0, 0);
