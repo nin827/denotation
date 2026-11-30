@@ -20,6 +20,7 @@ import { setConstantsProvider, evalExpression, formatResult, formulaShown } from
 import { rollupShown } from "../app/js/schema.js";
 import { formatNumber } from "../app/js/numberFormat.js";
 import { cleanProps, propText } from "../app/js/pageProps.js";
+import { withRepoNames, findRepoByRef, repoLabel, newRepoName, repoNameProblem } from "../app/js/repoNames.js";
 import { withColumnNames, colLabel, isColumnName, toColumnName, uniqueName, LABEL_MAX } from "../app/js/columnNames.js";
 
 export { ToolError };
@@ -35,7 +36,8 @@ async function snapshot(store) {
   // Column names from older versions are read converted (columnNames.js), exactly as the app converts them; the app
   // saves the conversion. Writes of existing pages start from the record as stored (rawPage), so this server never
   // saves half a conversion.
-  const pages = withColumnNames(rawPages);
+  // Repositories without a name get one the same way (repoNames.js); the app saves it.
+  const pages = withRepoNames(withColumnNames(rawPages));
   const rawMap = new Map(rawPages.map((p) => [p.id, p]));
   const rawPage = (x) => rawMap.get(x) ?? null;
   const pageMap = new Map(pages.map((p) => [p.id, p]));
@@ -142,6 +144,23 @@ const blocksFrom = (text, old = []) => {
   const blocks = src.trim() ? markdownToBlocks(src) : [];
   return blocks.length ? blocks : [newBlock("p")];
 };
+
+/**
+ * A repository argument: a page id (any page or row id passes through), else a repository name, else a label (see
+ * repoNames.findRepoByRef), among repositories the assistant may read. Unknown text is refused.
+ */
+function repoRef(s, args, key, { required = false } = {}) {
+  const v = str(args, key, { required, max: 200 });
+  if (v === undefined) return undefined;
+  const t = v.trim();
+  if (s.pageMap.has(t) || s.rowMap.has(t)) return t;
+  const hit = findRepoByRef(s.readablePages.filter((p) => p.type === "repo"), t);
+  if (hit) return hit.id;
+  if (/^[A-Za-z0-9-]{1,100}$/.test(t)) return t; // an id that is not there: the caller reports it
+  fail(`"${key}" is not a valid Denotation id, repository name or label.`);
+}
+/** name and label of a repository (title is the label). */
+const repoIds = (p) => (p?.type === "repo" ? { name: p.name ?? null, label: repoLabel(p) } : {});
 
 function columnKeyMap(columns) {
   const counts = new Map();
@@ -257,13 +276,14 @@ const withFormulas = (db, allRows, row, s = null) => {
 // ---------- tool definitions ----------
 const obj = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 const ID = { type: "string", description: "A Denotation page or row id (from list_pages / search)." };
+const REPO_OR_ID = { type: "string", description: "A Denotation page or row id (from list_pages / search); a repository's name or label also works." };
 const MD = { type: "string", description: "Body as Markdown (headings, lists, to-dos, quotes, code, tables, links)." };
 const VALUES = { type: "object", description: 'Cell values keyed by column name (as read_page lists it), label or id, e.g. { "name": "Milk", "done": true }. A key matches an id first, then a name, then a label.', additionalProperties: true };
 
 export const TOOLS = [
   {
     name: "list_pages",
-    description: "List the pages, repositories and databases the assistant may read, as a tree (id, title, type, parentId, depth) with what it may do on each. Archived pages are left out unless includeArchived is true.",
+    description: "List the pages, repositories and databases the assistant may read, as a tree (id, title, type, parentId, depth; repositories also name and label) with what it may do on each. Archived pages are left out unless includeArchived is true.",
     inputSchema: obj({ includeArchived: { type: "boolean", description: "Also list archived pages (marked archived: true)." } }),
     annotations: { readOnlyHint: true },
     write: false
@@ -272,7 +292,7 @@ export const TOOLS = [
     name: "read_page",
     description: "Read one page: a doc as Markdown; a database as its columns and rows; a row as its values and body. Chips (links, constants, statuses, Terms, @@ block references, value lookups, inline formulas) read as their text; pass raw: true for the stored tokens (use that when you will rewrite the body with update_page / update_row). Pages carry their properties, icon, flags (archived, hidden, template, favorite) and times. details: true adds database views, column groups, full column config, presets and automatic callout rules. valuesAs: \"text\" gives cells as the app shows them (number formats, FORMATNUMBER) instead of raw values.",
     inputSchema: obj({
-      id: ID,
+      id: REPO_OR_ID,
       offset: { type: "integer", minimum: 0 },
       limit: { type: "integer", minimum: 1, maximum: 2000 },
       raw: { type: "boolean", description: "Markdown with the stored chip tokens ({{link:id}}, {{const:id}}, ...) instead of their text." },
@@ -292,7 +312,7 @@ export const TOOLS = [
   {
     name: "get_reference",
     description: "Reference data of a repository: constants (value and formatted text), statuses, Terms (abbreviation, label, definition, category, subcategory, branch parentId, level, groups with members) and term categories. Give a repository id, or any page or row id to use its repository; leave id out for every readable repository. Needs read on the repository.",
-    inputSchema: obj({ id: ID }),
+    inputSchema: obj({ id: REPO_OR_ID }),
     annotations: { readOnlyHint: true },
     write: false
   },
@@ -318,7 +338,7 @@ export const TOOLS = [
     description: "Export many pages at once. scope: workspace (default, everything readable), subtree (id: a repository, page or database and everything under it) or ids (exactly these pages, databases and rows). format: markdown (pages as Markdown with front matter, databases as CSV, like the app's Markdown export), json (Denotation records, like the app's JSON export; re-importable) or csv (databases only). Without outDir the files come back inline, paged by maxBytes; pass nextCursor as cursor for the next page. With outDir (an absolute path outside the workspace; new, empty or an earlier export folder) the files are written there. Items the assistant may not read are skipped and counted.",
     inputSchema: obj({
       scope: { type: "string", enum: ["workspace", "subtree", "ids", "repository", "database"], description: "repository and database are subtree with a check of the id's type." },
-      id: ID,
+      id: REPO_OR_ID,
       ids: { type: "array", items: { type: "string" }, maxItems: 1000 },
       format: { type: "string", enum: ["markdown", "json", "csv"] },
       includeArchived: { type: "boolean", description: "Also export archived pages (default false; an archived subtree root implies it)." },
@@ -334,9 +354,10 @@ export const TOOLS = [
     name: "create_page",
     description: "Create a page (type doc, default) or database under a repository or doc page, or a new repository (type repo, no parentId). Needs create permission on the parent.",
     inputSchema: obj({
-      title: { type: "string" },
-      parentId: ID,
+      title: { type: "string", description: "The title. For a repository this is its label (shown in the app)." },
+      parentId: { type: "string", description: "Id of a repository or doc page (from list_pages); a repository's name or label also works." },
       type: { type: "string", enum: ["doc", "database", "repo"] },
+      name: { type: "string", description: "Type repo only: the repository's name (identifier: letters, digits and _, not starting with a digit, unique among repositories ignoring case). Default: made from the title (\"My notes\" -> my_notes)." },
       markdown: MD,
       columns: {
         type: "array",
@@ -403,7 +424,7 @@ const handlers = {
     const walk = (key, depth) => {
       for (const p of kids.get(key) ?? []) {
         const can = Object.fromEntries(["create", "edit", "delete"].map((a) => [a, s.allowed(p.id, a)]));
-        out.push({ id: p.id, title: p.title || "Untitled", type: p.type, parentId: p.parentId ?? null, depth, can, ...(s.archived(p) ? { archived: true } : {}), ...(p.template ? { template: true } : {}), ...(p.hidden === true ? { hidden: true } : {}) });
+        out.push({ id: p.id, title: p.title || "Untitled", type: p.type, ...repoIds(p), parentId: p.parentId ?? null, depth, can, ...(s.archived(p) ? { archived: true } : {}), ...(p.template ? { template: true } : {}), ...(p.hidden === true ? { hidden: true } : {}) });
         if (out.length < 5000) walk(p.id, depth + 1);
       }
     };
@@ -412,13 +433,13 @@ const handlers = {
   },
 
   async read_page(store, args) {
-    const target = id(args, "id", { required: true });
+    const s = await snapshot(store);
+    const target = repoRef(s, args, "id", { required: true });
     const offset = int(args, "offset", 0, 0, 1e6);
     const limit = int(args, "limit", 200, 1, 2000);
     const raw = bool(args, "raw");
     const details = bool(args, "details");
     const valuesAs = oneOf(args, "valuesAs", ["raw", "text"], "raw");
-    const s = await snapshot(store);
     if (!s.isLive(target)) fail(`Denotation: no page or row with id ${target}.`);
     s.need(target, "read");
     const cell = (db, c, r) => (valuesAs === "text" ? shownText(s, db, c, r) : s.cellOut(db, c, r));
@@ -437,7 +458,7 @@ const handlers = {
     }
     const page = s.pageMap.get(target);
     const children = s.pages.filter((p) => p.parentId === page.id && s.livePage(p) && s.allowed(p.id, "read")).map((p) => ({ id: p.id, title: p.title || "Untitled", type: p.type }));
-    const head = { kind: page.type, id: page.id, title: page.title || "Untitled", parentId: page.parentId ?? null, ...pageMeta(s, page) };
+    const head = { kind: page.type, id: page.id, title: page.title || "Untitled", ...repoIds(page), parentId: page.parentId ?? null, ...pageMeta(s, page) };
     if (page.type !== "database") {
       const extra = details && Array.isArray(page.autoCallouts) && page.autoCallouts.length ? { autoCallouts: page.autoCallouts } : {};
       return json({ ...head, ...extra, markdown: toMarkdown(s, page.blocks, page.id, { raw }), children });
@@ -510,8 +531,8 @@ const handlers = {
   },
 
   async get_reference(store, args) {
-    const target = id(args, "id");
     const s = await snapshot(store);
+    const target = repoRef(s, args, "id");
     if (target === undefined) {
       return json({ repositories: s.readablePages.filter((p) => p.type === "repo" && !s.archived(p)).map(referenceOf) });
     }
@@ -570,7 +591,8 @@ const handlers = {
 
   async export(store, args) {
     let scope = oneOf(args, "scope", ["workspace", "subtree", "ids", "repository", "database"], undefined);
-    const rootId = id(args, "id");
+    const s = await snapshot(store);
+    const rootId = repoRef(s, args, "id");
     const ids = idList(args, "ids");
     const format = oneOf(args, "format", ["markdown", "json", "csv"], "markdown");
     const includeArchived = bool(args, "includeArchived");
@@ -580,7 +602,6 @@ const handlers = {
     const maxBytes = int(args, "maxBytes", INLINE_DEFAULT, 16384, INLINE_MAX);
     scope ??= ids ? "ids" : rootId ? "subtree" : "workspace";
     if (outDir !== undefined && cursor !== undefined) fail('"cursor" is only for inline exports (without outDir).');
-    const s = await snapshot(store);
     if (scope === "repository" || scope === "database") {
       if (!rootId) fail(`Give the ${scope}'s id.`);
       const p = s.pageMap.get(rootId);
@@ -607,14 +628,21 @@ const handlers = {
     const title = str(args, "title", { required: true }).trim() || "Untitled";
     const type = str(args, "type") ?? "doc";
     if (!["doc", "database", "repo"].includes(type)) fail('"type" must be doc, database or repo.');
-    const parentId = id(args, "parentId");
-    const body = md(args, "markdown");
     const s = await snapshot(store);
+    const parentId = repoRef(s, args, "parentId");
+    const body = md(args, "markdown");
     const now = Date.now();
     const page = { id: newId(), type, title, parentId: null, createdAt: now, updatedAt: now };
+    const repoName = str(args, "name", { max: 100 });
+    if (repoName !== undefined && type !== "repo") fail('"name" is only for type repo (the repository\'s identifier).');
     if (type === "repo") {
       if (parentId) fail("A repository has no parent; leave out parentId.");
       s.need(null, "create");
+      if (repoName !== undefined) {
+        const why = repoNameProblem(repoName.trim(), s.pages, null);
+        if (why) fail(`${why}.`);
+      }
+      page.name = repoName !== undefined ? repoName.trim() : newRepoName(title, s.pages);
     } else {
       if (!parentId) fail("Give parentId (a repository or doc page). Use list_pages to find one.");
       const parent = s.pageMap.get(parentId);

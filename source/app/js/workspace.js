@@ -18,6 +18,7 @@ import { termsOf, definitionText, termLabel, termDisplayOf } from "./terms.js";
 import { constantById, formatConstant, statusById } from "./constants.js";
 import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
 import { columnNamesPending, migrateColumnNames, columnsFromHeaders, followColumnRenames } from "./columnNames.js";
+import { repoNamesPending, migrateRepoNames, newRepoName, repoNameProblem, repoLabelProblem } from "./repoNames.js";
 
 // id -> page index per pages array, so isTrashed / ancestors over a whole list stay O(n) instead of rebuilding the map per call.
 // Holds references, so in-place edits (trashedAt, parentId) are seen; a changed length drops it.
@@ -165,7 +166,10 @@ export function createWorkspace(store) {
    */
   let migrating = null;
   const migrateNames = async () => {
-    const { changed } = migrateColumnNames(await store.list("pages"));
+    const list = await store.list("pages");
+    // column names (referring pages first, renamed databases last), then repository names (repo.name, see repoNames.js)
+    const { changed: cols } = migrateColumnNames(list);
+    const changed = [...cols, ...migrateRepoNames(list)];
     if (!changed.length) return 0;
     const now = Date.now();
     // referring pages first, renamed databases last (see migrateColumnNames)
@@ -178,7 +182,7 @@ export function createWorkspace(store) {
     return changed.length;
   };
   const ensureColumnNames = async (list) => {
-    if (!columnNamesPending(list)) return list;
+    if (!columnNamesPending(list) && !repoNamesPending(list)) return list;
     try {
       await (migrating ??= migrateNames().finally(() => {
         migrating = null;
@@ -204,6 +208,7 @@ export function createWorkspace(store) {
     const page = { id: newId(), type, title, parentId, createdAt: now, updatedAt: now };
     if (type === "repo") {
       page.parentId = null;
+      page.name = newRepoName(title, await store.list("pages"));
     } else if (type === "database" && sourceId) {
       const src = await getPage(sourceId);
       if (!src || src.type !== "database") throw new Error("The source database was not found.");
@@ -226,6 +231,25 @@ export function createWorkspace(store) {
     await put("pages", page.id, page);
     if (type === "database" && viewType === "sheet" && !sourceId) for (let i = 0; i < 5; i++) await createRow(page);
     return page;
+  };
+  /**
+   * Repository label (title, free text) and name (identifier, unique among repositories ignoring case). Either may be
+   * left out. Throws with the reason when the name is not valid or taken. Returns the saved repository.
+   */
+  const renameRepo = async (id, { label, name } = {}) => {
+    const repo = await getPage(id);
+    if (!repo || repo.type !== "repo") throw new Error("That repository was not found.");
+    if (label !== undefined) {
+      const why = repoLabelProblem(label);
+      if (why) throw new Error(why);
+      repo.title = String(label).trim();
+    }
+    if (name !== undefined && name !== repo.name) {
+      const why = repoNameProblem(name, await store.list("pages"), id);
+      if (why) throw new Error(why);
+      repo.name = name;
+    }
+    return savePage(repo);
   };
   const CSV_MAX_ROWS = 5e3;
   // imported cells: valid values as they are, others reconciled (choice keeps its known options) or defaulted
@@ -617,6 +641,7 @@ export function createWorkspace(store) {
       if (old.id === id) {
         c.title = `${old.title} (copy)`;
         delete c.favorite;
+        if (c.type === "repo") c.name = newRepoName(c.title, pages);
       }
       if (c.sourceId && idMap.has(c.sourceId)) c.sourceId = idMap.get(c.sourceId);
       if (c.blocks) {
@@ -796,6 +821,7 @@ export function createWorkspace(store) {
   return {
     store: store,
     listPages,
+    renameRepo,
     getPage,
     savePage,
     createPage: createPage,

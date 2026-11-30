@@ -425,6 +425,9 @@ and search also matches page property values. Details: `source/mcp/README.md`.
 - **Popovers** close on route change: `closePopovers()` in `ui/popover.js` (also fires `denotation:close-popovers`).
 - **Views:** table, sheet, board, list, gallery, calendar, feed, chart, dashboard, each with its own filters, sorts, groups and layout.
 
+### Repository name, label and home page
+`repo.title` is the label; `repo.name` is an identifier (`NAME_RE`, at most 64 characters, unique among repositories ignoring case). Pure `js/repoNames.js`: `toRepoName` (snake_case, `r_` before a digit, empty → `repository`), `repoNameProblem`, `planRepoNames` / `migrateRepoNames` (oldest repository first, deterministic, keeps valid names; run with the column-name migration on `listPages`, saved once), `findRepoByRef` (id, then name, then label). `ws.renameRepo(id, { label, name })`; dialog `ui/repoRename.js`. Home page: `repo.blocks` like a doc, `repo.home = { contents: cards|list|hidden, position: below|above }` (non-default keys only; `cleanRepoHome` / `setRepoHome`), rendered by `renderDocPage` with `renderRepoBody(…, { layout })`. Tests: `repo-names.test.js`, `e2e/repo-home.cjs`.
+
 ## 8. UI conventions
 
 - `h(tag, props, ...children)` in `ui/dom.js` builds DOM. `replaceChildren` turns `null` into the text "null", so `.filter(Boolean)` child lists.

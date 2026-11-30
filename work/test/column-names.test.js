@@ -128,7 +128,7 @@ test("rewriteFormulaRefs: brackets, #self, PROP and LOOKUP strings; text and oth
 
 const T = 1000;
 const oldPages = () => [
-  { id: "repo", type: "repo", title: "R", parentId: null, createdAt: T, updatedAt: T },
+  { id: "repo", type: "repo", title: "R", name: "r", parentId: null, createdAt: T, updatedAt: T },
   {
     id: "items", type: "database", title: "Items", parentId: "repo", createdAt: T, updatedAt: T,
     columns: [

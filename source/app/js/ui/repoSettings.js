@@ -62,11 +62,16 @@ export function openRepoSettings(env, repo, tab = "constants") {
   // Saves are serialised and applied to the live page object (an open repository page may hold it for its own saves).
   const persist = (patch) => {
     chain = chain.then(async () => {
+      await env.persistence?.flush();
       const cur = current();
       if (!cur) return;
-      for (const [k, v] of Object.entries(patch)) {
-        if (v == null) delete cur[k];
-        else cur[k] = v;
+      // the open repository home page edits its own copy of the record: patch it too, so its next save keeps this
+      const shown = env.shownPage?.();
+      for (const o of shown && shown.id === repoId && shown !== cur ? [cur, shown] : [cur]) {
+        for (const [k, v] of Object.entries(patch)) {
+          if (v == null) delete o[k];
+          else o[k] = v;
+        }
       }
       await env.ws.savePage(cur);
       await env.refresh();

@@ -132,7 +132,8 @@ export function openQuickFind(env) {
   modal = openModal({ title: "Quick find", content: h("div", {}, input, h("label", { class: "qf-opt" }, withArchived, " Include archived"), results), actions: [{ label: "Close" }] });
   input.focus();
 }
-export function renderRepoBody(root, env, repo, { onCreate }) {
+/** A repository's Contents: New page / New database / More, then its pages and databases as cards or one-line rows (layout "list"). */
+export function renderRepoBody(root, env, repo, { onCreate, layout = "cards" }) {
   const pages = env.pages();
   const kids = pages.filter((p) => p.parentId === repo.id && p.type !== "sync" && !isHidden(pages, p) && !inTemplate(pages, p));
   const card = (p) => h(
@@ -145,6 +146,15 @@ export function renderRepoBody(root, env, repo, { onCreate }) {
     h("span", { class: "rc-title" }, p.title || "Untitled"),
     h("span", { class: "hint" }, p.type === "database" ? "Database" : "Page")
   );
+  const line = (p) => h(
+    "a",
+    { class: "repo-line", href: `#page-${p.id}`, title: p.type === "database" ? "Database" : "Page", onClick: (e) => {
+      e.preventDefault();
+      env.open(p.id);
+    } },
+    h("span", { class: "rl-icon" }, pageIcon(p)),
+    h("span", { class: "rl-title" }, p.title || "Untitled")
+  );
   root.replaceChildren(
     h(
       "div",
@@ -153,6 +163,8 @@ export function renderRepoBody(root, env, repo, { onCreate }) {
       h("button", { class: "act-new-db", onClick: () => onCreate("database", repo.id) }, ico("database"), " New database"),
       h("button", { class: "act-new-more", onClick: (e) => openMenu(e.currentTarget, newItems({ pages: pages.filter((p) => !isHidden(pages, p)), parentId: repo.id, onCreate, onImportCsv: env.importCsv }), { width: 230 }) }, ico("layers"), " More\u2026")
     ),
-    kids.length ? h("div", { class: "repo-grid" }, kids.map(card)) : h("p", { class: "empty" }, "This repository is empty. Add a page or a database.")
+    !kids.length ? h("p", { class: "empty" }, "This repository is empty. Add a page or a database.")
+      : layout === "list" ? h("ul", { class: "repo-list" }, kids.map((p) => h("li", {}, line(p))))
+      : h("div", { class: "repo-grid" }, kids.map(card))
   );
 }

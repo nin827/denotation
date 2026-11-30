@@ -196,6 +196,8 @@ export function referenceOf(repo) {
   return {
     id: repo.id,
     title: repo.title || "Untitled",
+    name: repo.name ?? null,
+    label: repo.title || "Untitled",
     constants: constantsOf(repo).map((c) => ({ id: c.id, name: c.name, type: c.type, value: constantValue(c), text: formatConstant(c), ...(c.format ? { format: c.format } : {}) })),
     statuses: statusList(repo).map((x) => ({ id: x.id, label: x.label, hue: x.hue })),
     termDisplay: mode,

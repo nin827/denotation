@@ -116,7 +116,8 @@ Folders and storage locations need Chrome or Edge on a computer. On a phone, use
 - A **repository** is a top-level container, like a notebook or a project folder. A new workspace starts with one called "My repository", holding a welcome page and a small example database.
 - A **page** holds blocks of content. Pages can contain **sub-pages**, as deep as you like. Click the small arrow beside a name to fold or unfold what is inside.
 - A **database** holds rows of structured data. See [section 4](#4-databases).
-- Click a repository's name to see its contents as cards, with **New page**, **New database** and a **More** menu.
+- Click a repository's name to open its **home page**. It is a normal page: write blocks at the top. Below them, **Contents** lists its pages and databases with **New page**, **New database** and a **More** menu. Change how it shows from the page's ⋯ menu → **Contents:** (Cards, List or Hidden; Above or Below the page text). Icon, cover, Full width, Small text and Lock page work as on any page.
+- A repository has a **label** (its title, shown everywhere) and a **name** (an identifier: letters, digits and `_`, unique among repositories), shown small under the title. Change both with **Rename…** (page ⋯ menu, sidebar menu, or workspace menu → Repository). Changing the label never changes the name. Existing repositories got a name made from their label once.
 
 Create something new with the **New** button in the sidebar. It adds to the repository you are currently in. The menu offers:
 

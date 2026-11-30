@@ -25,6 +25,9 @@ import { openModal } from "./modal.js";
 import { exportCtx } from "../links.js";
 import { backlinksBox } from "./backlinks.js";
 import { toggleLocalGraph, localGraphOpen, openAppearance } from "./graphView.js";
+import { renderRepoBody } from "./workspaceViews.js";
+import { repoHomeOf, setRepoHome } from "../repoNames.js";
+import { openRepoRename } from "./repoRename.js";
 
 const COVERS = {
   sunset: "linear-gradient(120deg,#f6d365,#fda085)",
@@ -266,7 +269,7 @@ export function renderHeader(env, target, opts = {}) {
       } }, recIcon(p), " ", p.title || "Untitled")
     ];
   }));
-  const fav = isRow ? null : h("button", {
+  const fav = isRow || target.type === "repo" ? null : h("button", {
     class: `icon fav${target.favorite ? " on" : ""}`,
     title: target.favorite ? "Remove from favourites" : "Add to favourites",
     "aria-pressed": String(!!target.favorite),
@@ -309,6 +312,8 @@ export function renderHeader(env, target, opts = {}) {
     banner,
     h("div", { class: "quick-row" }, !hasIcon && !locked ? addIcon : null, !target.cover && !locked && !isRow ? addCover : null),
     h("div", { class: "title-row" }, iconBtn, titleInput),
+    // a repository's name (its identifier; the title is its label), small and muted under the title
+    !isRow && target.type === "repo" && target.name ? h("div", { class: "repo-name-line hint", title: "Repository name (identifier). Rename… changes it" }, h("code", { class: "repo-name" }, target.name)) : null,
     !isRow && target.hidden && target.type !== "repo" ? hiddenBadge(env, target) : null,
     panel
   );
@@ -550,6 +555,29 @@ function pageMenuItems(env, target, opts) {
       items.push({ label: localGraphOpen() ? "Local graph (on)" : "Local graph", icon: ico("waypoints"), hint: localGraphOpen() ? "close" : null, onSelect: () => toggleLocalGraph(env, target.id) });
       if (!opts.locked) items.push({ label: "Graph appearance\u2026", icon: ico("palette"), hint: target.graph ? "custom" : null, onSelect: () => openAppearance(env, target) });
     }
+    if (target.type === "repo") {
+      const home = repoHomeOf(target);
+      const setHome = async (patch) => {
+        await env.persistence.flush();
+        setRepoHome(target, patch);
+        await ws.savePage(target);
+        env.rerender();
+      };
+      items.push(
+        { label: "Rename\u2026", icon: ico("pencil"), hint: "label and name", onSelect: async () => {
+          await env.persistence.flush();
+          openRepoRename(env, target);
+        } },
+        { label: "Contents:", icon: ico("layout-grid"), hint: home.contents === "hidden" ? "hidden" : `${home.contents}, ${home.position}`, items: [
+          ...[["cards", "Cards"], ["list", "List"], ["hidden", "Hidden"]].map(([k, label]) => ({ label, checked: home.contents === k, onSelect: () => setHome({ contents: k }) })),
+          { separator: true },
+          ...[["above", "Above the page text"], ["below", "Below the page text"]].map(([k, label]) => ({ label, checked: home.position === k, disabled: home.contents === "hidden", onSelect: () => setHome({ position: k }) }))
+        ] },
+        { label: `${target.fullWidth ? "Full width (on)" : "Full width"}`, icon: ico("maximize-2"), onSelect: () => pick("fullWidth") },
+        { label: `${target.smallText ? "Small text (on)" : "Small text"}`, icon: ico("a-large-small"), onSelect: () => pick("smallText") },
+        { label: `${target.locked ? "Lock page (on)" : "Lock page"}`, icon: ico("lock"), onSelect: () => pick("locked") }
+      );
+    }
     if (target.type !== "repo") items.push(
       { label: `${target.fullWidth ? "Full width (on)" : "Full width"}`, icon: ico("maximize-2"), onSelect: () => pick("fullWidth") },
       { label: `${target.smallText ? "Small text (on)" : "Small text"}`, icon: ico("a-large-small"), onSelect: () => pick("smallText") },
@@ -659,9 +687,16 @@ export function renderDocPage(root, env, page) {
     locked
   });
   applyLayout(root, page);
-  root.replaceChildren(header, h(
+  // a repository's home page: its blocks, then (or before them) the Contents section, as `repo.home` says
+  const home = page.type === "repo" ? repoHomeOf(page) : null;
+  let contents = null;
+  if (home && home.contents !== "hidden") {
+    contents = h("section", { class: `repo-contents repo-contents-${home.contents}`, "aria-label": "Contents" });
+    renderRepoBody(contents, env, page, { onCreate: env.create, layout: home.contents });
+  }
+  root.replaceChildren(...[header, home?.position === "above" ? contents : null, h(
     "div",
-    { class: "doc-body" },
+    { class: home ? "doc-body repo-doc" : "doc-body" },
     box,
     editor.el,
     locked ? null : h("div", { class: "doc-tail", title: "Click to add a block at the end", onClick: () => {
@@ -672,8 +707,8 @@ export function renderDocPage(root, env, page) {
       editor.inst.save();
       editor.redraw({ id: nb.id });
     } }),
-    backlinksBox(env, page.id)
-  ));
+    home ? null : backlinksBox(env, page.id)
+  ), home?.position === "below" ? contents : null, home ? backlinksBox(env, page.id) : null].filter(Boolean));
 }
 export function renderRowPage(root, env, db, row) {
   const nameCol = db.columns[0];

@@ -120,6 +120,9 @@ formula `expr` and a number column's range and format (`number: { min, max, rang
   files are replaced only with `overwrite: true` (files from an earlier export that are no longer produced stay).
   The answer lists the files written (first 200).
 
+### Repositories
+Repositories carry `name` (identifier) and `label` (the title) in `list_pages`, `read_page` and `get_reference`; `read_page` returns a repository's home-page blocks as `markdown`. Where a tool takes a repository (`read_page.id`, `get_reference.id`, `export.id`, `create_page.parentId`), give its id, name or label (in that order). `create_page` with `type: "repo"` takes an optional `name`; otherwise one is made from the title.
+
 ## Permissions
 
 - Each action is **Yes**, **No** or **Ignore** for the whole workspace (*broad*) and optionally per repository, page

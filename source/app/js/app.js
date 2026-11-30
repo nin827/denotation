@@ -17,7 +17,8 @@ import { handleRedirect, cloudConfigured, defaultTokenLock, finishDeferredRedire
 import { renderDatabase } from "./ui/dbView.js";
 import { loadRelated, hasRelations, applyRollups } from "./relations.js";
 import { makePersistence, renderRowPage, renderHeader, renderDocPage, archiveWithConfirm, openExportWindow } from "./ui/pageView.js";
-import { renderTrash, renderArchive, renderRepoBody, openQuickFind } from "./ui/workspaceViews.js";
+import { renderTrash, renderArchive, openQuickFind } from "./ui/workspaceViews.js";
+import { openRepoRename } from "./ui/repoRename.js";
 import { openFeedback } from "./ui/feedback.js";
 import { openAiAccess, openPageAiAccess } from "./ui/aiAccess.js";
 import { openRepoSettings, installFormulaConstants } from "./ui/repoSettings.js";
@@ -57,6 +58,7 @@ let ws = null;
 let user = null;
 let pages = [];
 let currentId = null;
+let shownPage = null; // the page record the open view renders (and edits)
 let view = null;
 let persistence = null;
 let env = null;
@@ -278,6 +280,8 @@ async function start(u) {
     create: (type, parentId, opts) => createPage(type, parentId, opts),
     refresh,
     rerender: () => route(),
+    // the page object the open view edits (a repository's settings dialog patches it too, so a later save keeps them)
+    shownPage: () => (shownPage && shownPage.id === currentId ? shownPage : null),
     open: async (id) => {
       layout.afterNavigate(); // get an overlay sidebar out of the way on the tap, not after the async flush + hashchange
       await persistence.flush();
@@ -407,15 +411,8 @@ async function route() {
   mainEl.scrollTop = 0;
   followLocalGraph(env, page.id);
   const fresh = page;
-  if (fresh.type === "repo") {
-    const header = renderHeader(env, fresh, { titleValue: fresh.title, setTitle: (v) => {
-      fresh.title = v;
-    } });
-    const body = h("div", { class: "db-body" });
-    mainEl.classList.remove("doc-wide", "doc-small");
-    mainEl.replaceChildren(header, body);
-    renderRepoBody(body, env, fresh, { onCreate: createPage });
-  } else if (fresh.type === "database") {
+  shownPage = fresh;
+  if (fresh.type === "database") {
     const header = renderHeader(env, fresh, { titleValue: fresh.title, setTitle: (v) => {
       fresh.title = v;
     } });
@@ -582,6 +579,7 @@ async function importCsv(parentId) {
   }
 }
 function renamePage(p) {
+  if (p.type === "repo") return openRepoRename(env, p);
   const input = h("input", { type: "text", value: p.title || "", maxlength: 200, placeholder: "Untitled" });
   openModal({
     title: "Rename",
