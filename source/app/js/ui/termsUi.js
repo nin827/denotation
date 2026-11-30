@@ -12,6 +12,8 @@ import { termsOf, categoriesOf, resolveTerm, treeOrder, filterTerms, termDisplay
 /** Fired after terms or category defaults change, so every chip repaints. */
 const TERMS_EVENT = "denotion:chip-terms";
 export const termsChanged = () => document.dispatchEvent(new CustomEvent(TERMS_EVENT));
+/** Fired (by app.js refresh and the properties panel) after pages, columns or page properties change, so `@#column` / `@#page` chips repaint. The same event: those chips listen here too. */
+export const refsChanged = termsChanged;
 /** Run `fn` now and again on every terms / constants event for as long as `el` stays in the page. */
 export function repaintOnTerms(el, fn) {
   const again = () => {
@@ -228,7 +230,7 @@ export function termMentionItems(ctx, query, put, limit = 5) {
       return {
         label: res.parent ? `${res.text} (${res.parent.text})` : res.text,
         icon: ico("book-a"),
-        hint: "term",
+        hint: t.domain ? `term · ${t.domain}` : "term",
         onSelect: () => put(buildToken("term", [t.id]))
       };
     });

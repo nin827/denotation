@@ -1,4 +1,5 @@
 import { colLabel } from "./columnNames.js";
+import { primaryKeyIds } from "./dbNames.js";
 // Record preview: pure logic (key matching, config resolution, column selection, Markdown export).
 // No DOM access. The UI lives in ui/recordPreview.js.
 import { toText } from "./dbviews.js";
@@ -42,7 +43,7 @@ export const splitKeys = (text) => String(text ?? "").split(/[,;\n\t]+/).map((s)
 /** The primary key column: `db.primaryKey` when it names a column, else the first (title) column. */
 export function primaryKeyCol(db) {
   const cols = db?.columns ?? [];
-  return cols.find((c) => c.id === db?.primaryKey) ?? cols[0] ?? null;
+  return cols.find((c) => c.id === primaryKeyIds(db)[0]) ?? cols[0] ?? null; // a composite key (an array) shows its first column
 }
 
 /** The key text of a row, as displayed. */

@@ -58,12 +58,13 @@ export function colorCss(c, theme) {
 export function createRenderer(canvas, opts = {}) {
   const ctx = canvas.getContext("2d", { alpha: false });
   let g = null, radius = new Float32Array(0), icons = [], nodeColor = [], styleColors = [];
-  let colorIdx = new Uint16Array(0), palette = [];
+  let colorIdx = new Uint16Array(0), palette = [], paletteShape = [], shapes = null;
   let xy = new Float32Array(0), posVersion = 0, gridVersion = -1;
   let theme = opts.theme || readTheme(canvas.parentElement || document.body);
   let cssW = 1, cssH = 1, dpr = 1;
   let k = 1, tx = 0, ty = 0; // screen = world * k + t (CSS px)
   let autoFit = true, hover = -1, dragNode = -1, maxR = 4;
+  let armed = -1, linkDraw = null; // link mode: node armed by a tap, arrow being dragged { from, x, y, to }
   let raf = 0, dirty = true;
   const stats = { frames: 0, drawMs: 0, maxDrawMs: 0, draws: [], visibleNodes: 0, visibleEdges: 0, labels: 0 };
   const listeners = [];
@@ -74,15 +75,16 @@ export function createRenderer(canvas, opts = {}) {
     if (!g) return;
     const n = g.nodes.length;
     const map = new Map();
-    palette = [];
+    palette = []; paletteShape = [];
     colorIdx = new Uint16Array(n);
     nodeColor = new Array(n);
     for (let i = 0; i < n; i++) {
       const kind = g.nodes[i].kind;
-      const c = colorCss(styleColors[i], theme) || (i === g.focus ? theme.accent : kind === "row" ? theme.border : kind === "database" ? theme.text : theme.muted);
+      const c = colorCss(styleColors[i], theme) || (i === g.focus || kind === "main" ? theme.accent : kind === "row" ? theme.border : kind === "database" ? theme.text : theme.muted);
       nodeColor[i] = c;
-      let ci = map.get(c);
-      if (ci === undefined) { ci = palette.length; palette.push(c); map.set(c, ci); }
+      const sh = shapes ? shapes[i] | 0 : 0, key = sh + "|" + c;
+      let ci = map.get(key);
+      if (ci === undefined) { ci = palette.length; palette.push(c); paletteShape.push(sh); map.set(key, ci); }
       colorIdx[i] = ci;
     }
   }
@@ -169,6 +171,23 @@ export function createRenderer(canvas, opts = {}) {
     return best;
   }
 
+  /** Edge nearest to the screen point (CSS px) within `slop` px, or -1 (linear scan: used on taps only). */
+  function hitEdge(sx, sy, slop = 8) {
+    if (!g) return -1;
+    const wx = (sx - tx) / k, wy = (sy - ty) / k, tol = slop / k;
+    let best = -1, bestD = tol;
+    for (let e = 0; e < g.edgeCount; e++) {
+      const a = g.source[e], b = g.target[e];
+      const ax = xy[2 * a], ay = xy[2 * a + 1], bx = xy[2 * b], by = xy[2 * b + 1];
+      const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
+      let u = L2 ? ((wx - ax) * vx + (wy - ay) * vy) / L2 : 0;
+      u = u < 0 ? 0 : u > 1 ? 1 : u;
+      const d = Math.hypot(ax + u * vx - wx, ay + u * vy - wy);
+      if (d <= bestD) { best = e; bestD = d; }
+    }
+    return best;
+  }
+
   // ---------- drawing ----------
   let vis = new Uint32Array(0), bucket = new Uint32Array(0), lit = new Uint8Array(0), occ = new Uint8Array(0);
   function draw() {
@@ -195,21 +214,27 @@ export function createRenderer(canvas, opts = {}) {
     // edges: one batched path (dimmed while hovering), then the hovered node's edges on top
     const S = g.source, T = g.target, E = g.edgeCount;
     // exactly one device pixel: the rasteriser's hairline path, many times cheaper than wider strokes
-    ctx.lineWidth = 1 / (k * dpr);
+    ctx.lineWidth = opts.edgeWidth ? opts.edgeWidth / k : 1 / (k * dpr);
     ctx.strokeStyle = theme.muted;
     ctx.globalAlpha = dim ? 0.15 : dpr > 1 ? 0.75 : 0.55;
-    ctx.beginPath();
     let ve = 0;
     const arrows = opts.arrows !== false && k * 34 > 22;
-    for (let e = 0; e < E; e++) {
-      const s = S[e], t = T[e];
-      const ax = xy[2 * s], ay = xy[2 * s + 1], bx = xy[2 * t], by = xy[2 * t + 1];
-      if ((ax < wx0 && bx < wx0) || (ax > wx1 && bx > wx1) || (ay < wy0 && by < wy0) || (ay > wy1 && by > wy1)) continue;
-      if (dim && (s === hl || t === hl)) continue;
-      ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
-      if (++ve % EDGE_CHUNK === 0) { ctx.stroke(); ctx.beginPath(); }
+    const EK = g.edgeKind || null; // optional per-edge style: 1 = dashed (second relation column of a database graph)
+    for (let pass = 0; pass < (EK ? 2 : 1); pass++) {
+      if (EK) ctx.setLineDash(pass ? [6 / k, 4 / k] : []);
+      ctx.beginPath();
+      for (let e = 0; e < E; e++) {
+        if (EK && (EK[e] ? 1 : 0) !== pass) continue;
+        const s = S[e], t = T[e];
+        const ax = xy[2 * s], ay = xy[2 * s + 1], bx = xy[2 * t], by = xy[2 * t + 1];
+        if ((ax < wx0 && bx < wx0) || (ax > wx1 && bx > wx1) || (ay < wy0 && by < wy0) || (ay > wy1 && by > wy1)) continue;
+        if (dim && (s === hl || t === hl)) continue;
+        ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+        if (++ve % EDGE_CHUNK === 0) { ctx.stroke(); ctx.beginPath(); }
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
+    if (EK) ctx.setLineDash([]);
     if (arrows) drawArrows(wx0, wy0, wx1, wy1, dim ? hl : -1, false);
     const tEdges = performance.now();
     if (dim) {
@@ -242,18 +267,27 @@ export function createRenderer(canvas, opts = {}) {
       ctx.globalAlpha = dim && pass === 0 ? 0.25 : 1;
       for (let c = 0; c < P; c++) {
         if (counts[c] === counts[c + 1]) continue;
-        ctx.fillStyle = palette[c];
+        const sh = paletteShape[c];
+        ctx.fillStyle = sh === 1 ? theme.bg : palette[c];
         ctx.beginPath();
         let any = 0;
+        const flush = () => {
+          ctx.fill();
+          if (sh === 1) { ctx.strokeStyle = palette[c]; ctx.lineWidth = 2 / k; ctx.stroke(); }
+        };
         for (let j = counts[c]; j < counts[c + 1]; j++) {
           const i = bucket[j];
           if (dim && (pass === 0) === !!lit[i]) continue;
           const x = xy[2 * i], y = xy[2 * i + 1], r = radius[i];
           if (r * k < DOT_PX) ctx.rect(x - r, y - r, 2 * r, 2 * r);
+          else if (sh === 2) ctx.rect(x - r * 0.88, y - r * 0.88, r * 1.76, r * 1.76);
+          else if (sh === 3) { ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r * 1.2, y); ctx.lineTo(x, y + r * 1.2); ctx.lineTo(x - r * 1.2, y); ctx.closePath(); }
+          else if (sh === 4) { ctx.moveTo(x, y - r * 1.15); ctx.lineTo(x + r * 1.05, y + r * 0.8); ctx.lineTo(x - r * 1.05, y + r * 0.8); ctx.closePath(); }
+          else if (sh === 1) { ctx.moveTo(x + r - 1 / k, y); ctx.arc(x, y, r - 1 / k, 0, TAU); }
           else { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU); }
-          if (++any % NODE_CHUNK === 0) { ctx.fill(); ctx.beginPath(); }
+          if (++any % NODE_CHUNK === 0) { flush(); ctx.beginPath(); }
         }
-        if (any % NODE_CHUNK) ctx.fill();
+        if (any % NODE_CHUNK) flush();
       }
     }
     ctx.globalAlpha = 1;
@@ -267,6 +301,7 @@ export function createRenderer(canvas, opts = {}) {
       ctx.arc(xy[2 * i], xy[2 * i + 1], radius[i] + 3 / k, 0, TAU);
       ctx.stroke();
     }
+    drawLinkOverlay();
     // icons (only when big enough on screen)
     if (opts.iconImage) {
       for (let j = 0; j < nv; j++) {
@@ -294,6 +329,39 @@ export function createRenderer(canvas, opts = {}) {
     stats.parts = { edges: tEdges - t0, nodes: tNodes - tEdges, icons: tIcons - tNodes, labels: performance.now() - tIcons };
     stats.visibleNodes = nv; stats.visibleEdges = ve;
     finish(t0);
+  }
+  // Link mode overlay (world transform active): the armed node (tap, then tap a target), and the arrow following the pointer
+  // that latches onto the target node under it. Nodes never move.
+  function drawLinkOverlay() {
+    if (armed >= 0 && armed < g.nodes.length) {
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 2.5 / k;
+      ctx.setLineDash([4 / k, 3 / k]);
+      ctx.beginPath(); ctx.arc(xy[2 * armed], xy[2 * armed + 1], radius[armed] + 5 / k, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (!linkDraw || linkDraw.from >= g.nodes.length) return;
+    const f = linkDraw.from, fx = xy[2 * f], fy = xy[2 * f + 1];
+    let ex = (linkDraw.x - tx) / k, ey = (linkDraw.y - ty) / k, pad = 0;
+    const t = linkDraw.to;
+    if (t >= 0 && t < g.nodes.length) { ex = xy[2 * t]; ey = xy[2 * t + 1]; pad = radius[t] + 4 / k; }
+    let dx = ex - fx, dy = ey - fy;
+    const L = Math.hypot(dx, dy);
+    if (L < 1e-6) return;
+    dx /= L; dy /= L;
+    const sx = fx + dx * (radius[f] + 2 / k), sy = fy + dy * (radius[f] + 2 / k), px = ex - dx * pad, py = ey - dy * pad;
+    ctx.strokeStyle = theme.accent; ctx.fillStyle = theme.accent; ctx.lineWidth = 2.4 / k; ctx.lineCap = "round";
+    const a = 9 / k;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(px - dx * a * 0.8, py - dy * a * 0.8); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px - dx * a - dy * a * 0.55, py - dy * a + dx * a * 0.55);
+    ctx.lineTo(px - dx * a + dy * a * 0.55, py - dy * a - dx * a * 0.55);
+    ctx.closePath(); ctx.fill();
+    ctx.lineCap = "butt";
+    if (t >= 0) {
+      ctx.lineWidth = 2.5 / k;
+      ctx.beginPath(); ctx.arc(xy[2 * t], xy[2 * t + 1], radius[t] + 3 / k, 0, TAU); ctx.stroke();
+    }
   }
   function drawArrows(wx0, wy0, wx1, wy1, hl, onlyHl) {
     const S = g.source, T = g.target, W = g.twoWay, a = 5 / k;
@@ -398,13 +466,17 @@ export function createRenderer(canvas, opts = {}) {
     const pts = [...pointers.values()];
     if (pts.length >= 2) {
       if (mode === "node") endDrag();
+      linkDraw = null;
       const [a, b] = pts;
       mode = "pinch";
       start = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, k, tx, ty };
     } else if (pts.length === 1) {
       const p = pts[0];
       const i = hitTest(p.x, p.y, p.type === "mouse" ? 3 : 12);
-      if (i >= 0) {
+      if (i >= 0 && opts.linkMode?.()) {
+        mode = "link";
+        start = { x: p.x, y: p.y, i };
+      } else if (i >= 0) {
         mode = "node";
         start = { x: p.x, y: p.y, i, ox: xy[2 * i] - (p.x - tx) / k, oy: xy[2 * i + 1] - (p.y - ty) / k };
       } else {
@@ -434,6 +506,16 @@ export function createRenderer(canvas, opts = {}) {
           xy[2 * start.i] = wx; xy[2 * start.i + 1] = wy;
           posVersion++;
           opts.onDrag?.(start.i, wx, wy);
+          dirty = true;
+        }
+      }
+    } else if (mode === "link") {
+      const p = pointers.values().next().value;
+      if (p) {
+        if (!moved && Math.abs(p.x - start.x) + Math.abs(p.y - start.y) > 6) { moved = true; hover = -1; armed = -1; }
+        if (moved) {
+          const t = hitTest(p.x, p.y, p.type === "mouse" ? 8 : 22);
+          linkDraw = { from: start.i, x: p.x, y: p.y, to: t === start.i ? -1 : t };
           dirty = true;
         }
       }
@@ -475,6 +557,21 @@ export function createRenderer(canvas, opts = {}) {
     if (wasMode === "node") {
       if (wasMoved) endDrag();
       else if (e.type === "pointerup" && i >= 0) opts.onOpen?.(i);
+    } else if (wasMode === "link") {
+      const d = linkDraw;
+      linkDraw = null;
+      if (e.type === "pointerup") {
+        if (wasMoved) { if (d && d.to >= 0) opts.onLink?.(d.from, d.to); } // empty drop: nothing
+        else if (armed < 0) { armed = i; opts.onArm?.(i); }
+        else if (armed === i) { armed = -1; opts.onArm?.(-1); }
+        else { const f = armed; armed = -1; opts.onArm?.(-1); opts.onLink?.(f, i); }
+      }
+    } else if (wasMode === "pan" && !wasMoved && e.type === "pointerup" && opts.linkMode?.()) {
+      // a tap on an edge (or on empty space, which just disarms)
+      const p = local(e);
+      const ed = hitEdge(p.x, p.y, e.pointerType === "mouse" ? 6 : 14);
+      if (armed >= 0) { armed = -1; opts.onArm?.(-1); }
+      if (ed >= 0) opts.onEdgeTap?.(ed, e.clientX, e.clientY);
     }
     if (pointers.size) { beginGesture(); moved = true; } else mode = null;
     if (e.pointerType === "mouse") { hoverPos = local(e); pendingHover = true; }
@@ -510,7 +607,8 @@ export function createRenderer(canvas, opts = {}) {
     /** New graph + styles ({ radius, icon, color } from styleGraph) + positions. */
     setGraph(graph, style, positions) {
       g = graph;
-      radius = style.radius; icons = style.icon; styleColors = style.color;
+      radius = style.radius; icons = style.icon || []; styleColors = style.color; shapes = style.shape || null;
+      armed = -1; linkDraw = null;
       maxR = 4;
       for (let i = 0; i < radius.length; i++) if (radius[i] > maxR) maxR = radius[i];
       hover = -1; dragNode = -1; mode = null; pointers.clear();
@@ -537,7 +635,11 @@ export function createRenderer(canvas, opts = {}) {
     get hover() { return hover; },
     /** Centres the view on node i (without changing zoom). */
     centerOn(i) { if (i >= 0 && 2 * i < xy.length) { tx = cssW / 2 - xy[2 * i] * k; ty = cssH / 2 - xy[2 * i + 1] * k; autoFit = false; invalidate(); } },
-    hitTest, invalidate,
+    hitTest, hitEdge, invalidate,
+    /** Link mode: the node armed by a tap (-1 none). `disarm()` clears it. */
+    get armed() { return armed; },
+    disarm() { if (armed >= 0) { armed = -1; invalidate(); } },
+    arm(i) { armed = i; invalidate(); },
     /** Current gesture (for tests): { mode: null | "pan" | "node" | "pinch", pointers, dragNode } */
     get gesture() { return { mode, pointers: pointers.size, dragNode }; },
     /** Screen (CSS px) position of node i. */

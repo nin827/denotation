@@ -9,6 +9,9 @@
 //   {{embed:<pageId>|b|<blockId>,<blockId>}}   chosen blocks (1..EMBED_MAX_BLOCKS, order kept as chosen)
 //   {{xembed:...}}                             any embed above, hidden from the graph
 //   {{tref:<termId>|description}} or |name     a technical reference: the Term's current description / name as plain text
+//   {{cref:<dbId>|<colId>|description}} or |name or |label   a technical reference to a database column: its description, its
+//                                              identifier name, or its label (the name when it has none)
+//   {{pref:<pageId>|<propId>}}                 a technical reference to one page property: its current value as text
 // They are ordinary inline tokens (blocks/inline.js grammar, ids match [A-Za-z0-9_-]{1,64}, so UUIDs fit), and
 // they coexist with the older forms: `[text](#page-<id>)` markdown links, `@<pageId>.<blockId or alias>` plain block
 // references (blocks/inline.js) and `{{page:<id>}}` chips still render as before and count as links in `extractLinks`.
@@ -23,10 +26,13 @@
 //   ![[Title]]                                  a plain link too (the `!` is dropped)
 //   ![[Title][Heading text]]  ![[Title](blockId, blockId)]   embed of a heading section / of chosen blocks
 //   @@page.alias  @@page.alias.child  x@@...    block reference ({{bref}} / {{xbref}}); page = id or title with spaces as _ or -;
-//                                               each further .name steps into a block inside the previous one; `@@.alias` = this page
+//                                               each further .name steps into a block inside the previous one; `@@#self.alias` = this
+//                                               page (the older `@@.alias` still reads the same)
 //   !@@page  !@@page.alias[.child]  x!@@...     embed of the whole page ({{embed:<pageId>|p|}}) or of one block; `x` = {{xembed:...}}
-//   @#term.<Term name>.description  (or .name)  technical reference ({{tref:<termId>|description}}); other `@#xxx.` prefixes
-//                                               are reserved and stay literal text
+//   @#term.<Term name>.description  (or .name)  technical reference ({{tref:<termId>|description}}); `<domain>:<name>` picks the
+//                                               Term of that domain (`@#term.stat:Block.description`)
+//   @#column.<Column>.description  (or .name / .label)   a column of this page's database, or `@#column.<Database>.<Column>.…` / `#self`
+//   @#page.<Page>.<property>                    a page property (`@#page.#self.Status`); other `@#xxx.` prefixes stay literal text
 // Rules: titles and heading text may not contain  [ ] { } ` \  or a newline (use the picker for those; a stored
 // token never has this limit). Matching is case-insensitive, trimmed, inner whitespace collapsed. The `x` must be
 // at a word boundary (`box[[A]]` is the word "box" plus a normal link). Typed syntax is ignored in code spans, after
@@ -34,6 +40,8 @@
 import { scanTokens, readToken, buildToken, parseInline, stripInline, isTokenId, replaceTokens, tokenFallback, EMBED_MAX_BLOCKS } from "./blocks/inline.js";
 import { isTexty, find, plainText } from "./blocks/model.js";
 import { blocksToMarkdown } from "./blocks/markdown.js";
+import { findColumnLoose, colLabel } from "./columnNames.js";
+import { propText } from "./pageProps.js";
 
 export { EMBED_MAX_BLOCKS };
 
@@ -92,6 +100,111 @@ let termLookup = null;
 export const setTermLookup = (fn) => {
   termLookup = typeof fn === "function" ? fn : null;
 };
+const SELF_REF = "#self";
+const isSelfRef = (t) => normTitle(t) === SELF_REF;
+const listOf = (opts) => (Array.isArray(opts.pages) ? opts.pages : opts.pages instanceof Map ? [...opts.pages.values()] : []);
+/** The database the page being edited stands for: itself, the source of a linked view, or null. */
+function contextDb(opts) {
+  const id = opts.self?.id;
+  const p = (id && opts.pageGet?.(id)) || null;
+  const src = isObj(p) && p.sourceId ? opts.pageGet?.(p.sourceId) : null;
+  if (isObj(src) && src.type === "database") return src;
+  return isObj(p) && p.type === "database" ? p : null;
+}
+/** The one database a name means (a linked view counts as its source), or null when unknown or ambiguous. */
+function dbByName(name, opts) {
+  if (isSelfRef(name)) return contextDb(opts);
+  const want = normTitle(name);
+  if (!want) return null;
+  const hits = new Map();
+  for (const p of listOf(opts)) {
+    if (!isObj(p) || normTitle(p.title) !== want) continue;
+    const d = p.type === "database" ? p : p.sourceId ? opts.pageGet?.(p.sourceId) : null;
+    if (isObj(d) && d.type === "database") hits.set(d.id, d);
+  }
+  return hits.size === 1 ? [...hits.values()][0] : null;
+}
+/** [dbId, columnId] for the core of `@#column.<core>.<field>`, or null. */
+function resolveColumnRef(core, opts) {
+  const self = contextDb(opts);
+  const inDb = (db, ref) => {
+    const c = isObj(db) && ref.trim() ? findColumnLoose(db.columns, ref.trim()) : null;
+    return c && isTokenId(c.id) && isTokenId(db.id) ? [db.id, c.id] : null;
+  };
+  const t = core.trim();
+  const lead = /^#self\.(.+)$/i.exec(t);
+  if (lead) return inDb(self, lead[1]);
+  // a core with a dot is Database.Column: do not let the loose match ("Orders.price" -> orders_price) read it as a column here
+  const whole = t.includes(".") ? null : inDb(self, t);
+  if (whole) return whole;
+  for (let i = t.indexOf("."); i > 0; i = t.indexOf(".", i + 1)) {
+    const r = inDb(dbByName(t.slice(0, i), opts), t.slice(i + 1));
+    if (r) return r;
+  }
+  return null;
+}
+/**
+ * `@#column.<core>.<field>` at s[i], field = description | name | label. The core is the longest text before a `.field` that
+ * names a known column (a column may itself be called name or description). Returns { end, ids, field }, { miss: true }
+ * when the shape is there but nothing resolves, or null.
+ */
+function matchColumnRef(s, i, opts) {
+  const from = i + 9;
+  const m = /^[^\n\r{}`\\[\]]{1,200}/u.exec(s.slice(from, from + 260));
+  if (!m) return null;
+  const tail = m[0];
+  const hits = [];
+  for (const f of tail.matchAll(/\.(description|name|label)(?![\p{L}\p{N}_])/gu)) if (f.index > 0) hits.push(f);
+  for (let k = hits.length - 1; k >= 0; k--) {
+    const ids = resolveColumnRef(tail.slice(0, hits[k].index), opts);
+    if (ids) return { end: from + hits[k].index + hits[k][0].length, ids, field: hits[k][1] };
+  }
+  return hits.length ? { miss: true } : null;
+}
+/** The one page a name means (`#self`, an id, or a unique title), as the full page (with props), or null. */
+function pageForRef(name, resolveTitle, opts) {
+  if (isSelfRef(name)) {
+    if (opts.selfIsRow) return null; // a row page's id is its database's: `#self` has no page properties there
+    const id = opts.self?.id;
+    return (id && opts.pageGet?.(id)) || (isObj(opts.self) && Array.isArray(opts.self.props) ? opts.self : null);
+  }
+  const t = name.trim();
+  if (!t) return null;
+  const byId = opts.pageGet?.(t);
+  if (isObj(byId)) return byId;
+  const c = candidates(resolveTitle, t);
+  return c.length === 1 ? opts.pageGet?.(c[0].id) ?? c[0] : null;
+}
+const propByName = (page, name) => {
+  const want = normTitle(name);
+  return want && Array.isArray(page?.props) ? page.props.find((p) => isObj(p) && isTokenId(p.id) && normTitle(p.name) === want) ?? null : null;
+};
+/**
+ * `@#page.<Page>.<property>` at s[i]: { end, pageId, propId } for the longest text that names a known page and property;
+ * { miss: true } when it names none; { defer: true } while typing (`opts.typing`) when a space follows a name that another
+ * property of that page continues ("Status" before "Status note"); null when there is no property part.
+ */
+function matchPageRef(s, i, resolveTitle, opts) {
+  const from = i + 7;
+  const m = /^[^\n\r{}`\\[\]]{1,160}/u.exec(s.slice(from, from + 200));
+  if (!m) return null;
+  const tail = m[0];
+  for (let e = tail.length; e >= 3; e--) {
+    if (/\s/.test(tail[e - 1]) || WORD.test(s[from + e] ?? "")) continue;
+    const seg = tail.slice(0, e);
+    for (let d = seg.indexOf("."); d > 0; d = seg.indexOf(".", d + 1)) {
+      const page = pageForRef(seg.slice(0, d), resolveTitle, opts);
+      const prop = page && propByName(page, seg.slice(d + 1));
+      if (!prop || !isTokenId(page.id)) continue;
+      if (opts.typing && s[from + e] === " ") {
+        const w = `${normTitle(prop.name)} `;
+        if (page.props.some((p) => isObj(p) && typeof p.name === "string" && normTitle(p.name).startsWith(w))) return { defer: true };
+      }
+      return { end: from + e, pageId: page.id, propId: prop.id };
+    }
+  }
+  return tail.includes(".") ? { miss: true } : null;
+}
 const TITLE_OK = new RegExp(`^${T}$`);
 const WORD = /[\p{L}\p{N}_]/u;
 const prevChar = (s, i) => {
@@ -103,7 +216,7 @@ const wordBefore = (s, i) => WORD.test(prevChar(s, i));
 const blank = (s) => !s.trim();
 
 /** Every typed wiki form in `s` (same skipping rules as scanTokens): [{ start, end, form, title, heading?, refs? }]. */
-function scanWiki(s) {
+function scanWiki(s, resolveTitle = null, opts = {}) {
   const out = [];
   let i = 0;
   let m;
@@ -168,6 +281,23 @@ function scanWiki(s) {
         i += m[0].length;
         continue;
       }
+      const kind = s.startsWith("@#column.", i) ? "cref" : s.startsWith("@#page.", i) ? "pref" : null;
+      const r = kind === "cref" ? matchColumnRef(s, i, opts) : kind === "pref" ? matchPageRef(s, i, resolveTitle, opts) : null;
+      if (r?.defer) {
+        i += 2;
+        continue;
+      }
+      if (r?.miss) {
+        const end = i + (kind === "cref" ? 9 : 7);
+        out.push({ start: i, end, form: kind, miss: true });
+        i = end;
+        continue;
+      }
+      if (r) {
+        out.push({ start: i, end: r.end, form: kind, ids: kind === "cref" ? r.ids : [r.pageId, r.propId], field: r.field });
+        i = r.end;
+        continue;
+      }
     } else if ((ch === "@" && s[i + 1] === "@") || (ch === "x" && s[i + 1] === "@" && s[i + 2] === "@" && !wordBefore(s, i))) {
       const hidden = ch === "x";
       BREF_RE.lastIndex = hidden ? i + 1 : i;
@@ -221,7 +351,7 @@ export function makeTitleResolver(pages) {
 /** The page a typed `@@page` / `!@@page` names (an id, a title, or `self` for an empty name), or null when unknown or ambiguous. */
 function resolvePageRef(w, resolveTitle, opts) {
   let page = null;
-  if (w.title === "") page = opts.self ?? null;
+  if (w.title === "" || isSelfRef(w.title)) page = opts.self ?? null;
   else {
     const byId = opts.pageGet?.(w.title);
     if (isObj(byId)) page = byId;
@@ -287,12 +417,22 @@ export function parseWikiSyntax(text, resolveTitle, opts = {}) {
   if (!s.includes("[[") && !s.includes("@@") && !s.includes("@#")) return res;
   let out = "";
   let last = 0;
-  for (const w of scanWiki(s)) {
+  for (const w of scanWiki(s, resolveTitle, opts)) {
     out += s.slice(last, w.start);
     last = w.end;
     const raw = s.slice(w.start, w.end);
     const at = out.length;
     const entry = { start: at, end: at + raw.length, raw, form: w.form };
+    if ((w.form === "cref" || w.form === "pref") && w.miss) {
+      res.unresolved.push({ ...entry, what: w.form === "cref" ? "column" : "property" });
+      out += raw;
+      continue;
+    }
+    if (w.form === "cref" || w.form === "pref") {
+      out += w.form === "cref" ? buildToken("cref", [...w.ids, w.field]) : buildToken("pref", w.ids);
+      res.replaced++;
+      continue;
+    }
     if (w.form === "tref") {
       const id = (opts.termByName ?? termLookup)?.(w.title, opts);
       const token = isTokenId(id) ? buildToken("tref", [id, w.field]) : null;
@@ -720,6 +860,20 @@ export function trefValue(getTerm, id, field) {
   if (field === "name") return t.text;
   const def = typeof t.definition === "string" ? t.definition : typeof t.description === "string" ? t.description : "";
   return replaceTokens(def, (n) => (n.kind === "term" ? (getTerm(n.args[0])?.text ?? "Term") : tokenFallback(n)));
+}
+
+/** Plain text of a `{{cref:db|col|field}}` token: the column's name, its label (the name when none) or its description. `getPage(id)` returns a page; null when the column is gone. */
+export function crefValue(getPage, dbId, colId, field) {
+  const db = getPage(dbId);
+  const col = isObj(db) && Array.isArray(db.columns) ? db.columns.find((c) => isObj(c) && c.id === colId) : null;
+  if (!col) return null;
+  return field === "name" ? String(col.name ?? "") : field === "label" ? colLabel(col) : typeof col.description === "string" ? col.description : "";
+}
+/** Plain text of a `{{pref:page|prop}}` token: the property's current value; null when the page or property is gone. */
+export function prefValue(getPage, pageId, propId, titleOf = null) {
+  const page = getPage(pageId);
+  const prop = isObj(page) && Array.isArray(page.props) ? page.props.find((p) => isObj(p) && p.id === propId) : null;
+  return prop ? propText(prop, titleOf) : null;
 }
 
 // ---------- markdown export ----------

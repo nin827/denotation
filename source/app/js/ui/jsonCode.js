@@ -1,14 +1,16 @@
 // A JSON text editor with syntax highlighting, built on a plain <textarea> (so .value, input events and the keyboard all
 // work as usual): the coloured copy of the text sits behind a textarea whose own text is transparent. No libraries.
 import { h } from "./dom.js";
-import { tokenizeJson, formatJson, HIGHLIGHT_MAX } from "../jsonSyntax.js";
+import { tokenizeJson, tokenizeType, formatJson, HIGHLIGHT_MAX } from "../jsonSyntax.js";
 
 /**
  * Wrap `area` (a <textarea> that already exists) into a highlighted editor and return the wrapper element to put in the page.
  * Tab inserts two spaces (Shift+Tab removes them; Escape then Tab leaves the field); `area.value` stays the source of truth.
  * The returned element has `.format()`: pretty-print the text (returns false when it is not valid JSON).
+ * `{ language: "type" }` colours type text (Dictionary{…}, @Name) instead of JSON.
  */
-export function codeArea(area) {
+export function codeArea(area, { language = "json" } = {}) {
+  const tokenize = language === "type" ? tokenizeType : tokenizeJson;
   const code = h("code", {});
   const pre = h("pre", { class: "jc-hl", "aria-hidden": "true" }, code);
   area.classList.add("jc-input");
@@ -22,7 +24,7 @@ export function codeArea(area) {
       code.replaceChildren(text + "\n");
       return;
     }
-    code.replaceChildren(...tokenizeJson(text).map((t) => (t.t === "ws" ? t.v : h("span", { class: `jc-${t.t}` }, t.v))), "\n");
+    code.replaceChildren(...tokenize(text).map((t) => (t.t === "ws" ? t.v : h("span", { class: `jc-${t.t}${t.t === "ref" ? " jc-num" : ""}` }, t.v))), "\n");
   };
   const sync = () => {
     pre.scrollTop = area.scrollTop;

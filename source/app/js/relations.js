@@ -4,12 +4,16 @@
 // related rows' cached values and cached in row.values like a formula. Rollups read the related rows as they are stored,
 // so a rollup of a formula or of another rollup is as fresh as that database's own cache (one level, never recursive,
 // so relation cycles cannot loop). Rollups run before formulas, so formulas can read them.
+import { jsonView } from "./typeLibrary.js";
 import { choiceLabel } from "./choice.js";
 import { ROLLUP_FNS, isComposite, summarize, isRowId } from "./schema.js";
 export { rollupKind, rollupText } from "./schema.js";
 import { toText, isEmpty } from "./dbviews.js";
+import { newId } from "./ids.js";
+import { toColumnName, uniqueName, LABEL_MAX } from "./columnNames.js";
+import { primaryKeyColumns } from "./dbNames.js";
 import { check, evalRollupExpr } from "./formula.js";
-import { setTitles, titleEntry, indexedDbs, forgetTitles, relationTitles } from "./relationIndex.js";
+import { setTitles, titleEntry, indexedDbs, forgetTitles, relationTitles, isRelLike, setBackBroken } from "./relationIndex.js";
 
 const SHOW_MAX = 1000;
 const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -18,9 +22,8 @@ const dayOf = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10
 
 /** The column that names a database's rows: its primary key column if set, else its first text column, else null. */
 export function titleColumn(db) {
-  const cols = Array.isArray(db?.columns) ? db.columns : [];
-  const pk = cols.find((c) => c.id === db?.primaryKey && c.type !== "relation");
-  return pk ?? cols.find((c) => c.type === "text") ?? null;
+  // primaryKey is a column id or an array of them (composite): the title is the first key column
+  return primaryKeyColumns(db)[0] ?? null;
 }
 const titleText = (col, row) => (col ? toText(col, row?.values?.[col.id]).trim() : "") || "Untitled";
 /** The title of a row as relation cells show it. */
@@ -36,7 +39,7 @@ export function indexRows(db, rows, id = db?.id) {
   const col = db ? titleColumn(db) : null;
   const titles = new Map();
   if (db) for (const r of rows ?? []) if (r && typeof r.id === "string") titles.set(r.id, titleText(col, r));
-  setTitles(id, col, titles, db ? { columns: db.columns ?? [], rows: new Map((rows ?? []).filter((r) => r && typeof r.id === "string").map((r) => [r.id, r])) } : null);
+  setTitles(id, col, titles, db ? { columns: db.columns ?? [], rows: new Map((rows ?? []).filter((r) => r && typeof r.id === "string").map((r) => [r.id, r])), title: db.title ?? "" } : null);
 }
 /** Keep the title index current after a row was saved through the workspace. */
 export function noteRow(row) {
@@ -66,7 +69,7 @@ export function notePage(page) {
 function neededTargets(columns) {
   const out = new Set();
   // targets come from stored (possibly synced or imported) column definitions: only id-shaped strings are looked up
-  for (const c of columns ?? []) if (c?.type === "relation" && isRowId(c.config?.target)) out.add(c.config.target);
+  for (const c of columns ?? []) if (isRelLike(c) && isRowId(c.config?.target)) out.add(c.config.target);
   return out;
 }
 /**
@@ -107,25 +110,35 @@ export async function loadRelated(ws, columns, { cache = new Map(), pages = null
   // a rollup of a relation column shows that relation's titles: index its target too
   for (const c of columns ?? []) {
     if (c?.type !== "rollup") continue;
-    const rel = columns.find((x) => x.id === c.config?.relation && x.type === "relation");
+    const rel = columns.find((x) => x.id === c.config?.relation && isRelLike(x));
     const t = rel && cache.get(rel.config?.target);
     const tc = t?.db?.columns?.find((x) => x.id === c.config?.target);
-    if (tc?.type === "relation" && isRowId(tc.config?.target)) await load(tc.config.target);
+    if (isRelLike(tc) && isRowId(tc.config?.target)) await load(tc.config.target);
   }
   const out = new Map();
   for (const id of targets) out.set(id, cache.get(id));
   return out;
 }
+/**
+ * loadRelated, then fill the backlink columns of `rows` (for read paths that only render: previews, charts, pivots,
+ * exports). `rows` are the database's own rows (a self relation reads them too). Returns loadRelated's Map.
+ */
+export async function hydrateRelated(ws, columns, rows, opts = {}) {
+  const related = await loadRelated(ws, columns, { ...opts, self: opts.self ?? null });
+  applyBacklinks(columns, rows, related);
+  return related;
+}
 /** Does a database have columns whose values come from other databases? */
-export const hasRelations = (columns) => (columns ?? []).some((c) => c?.type === "relation" || c?.type === "rollup");
+export const hasRelations = (columns) => (columns ?? []).some((c) => c?.type === "relation" || c?.type === "rollup" || c?.type === "backlink");
 
 const sameValue = (a, b) => a === b || (a !== null && b !== null && typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
 const round = (n) => Number(n.toPrecision(12));
 const scalarOf = (v) => (v == null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : JSON.stringify(v));
 
 /** The values a related row contributes for target column `tc` (relation -> titles, lists flattened one level). */
-function valuesOf(tc, v, titles) {
-  if (tc.type === "relation") return titles(tc, Array.isArray(v) ? v : []);
+function valuesOf(tc, v0, titles) {
+  const v = tc.type === "json" && v0 != null ? jsonView(tc).toNames(v0) : v0; // names, never internal ids
+  if (isRelLike(tc)) return titles(tc, Array.isArray(v) ? v : []);
   if (Array.isArray(v) && tc.type === "multiSelect") return v.map((x) => (typeof x === "number" ? x : choiceLabel(tc.config, x)));
   if (Array.isArray(v)) return v.map(scalarOf);
   if (v != null && typeof v === "object") return [isComposite(tc) ? summarize(tc, v) : JSON.stringify(v)];
@@ -155,7 +168,7 @@ export function computeRollup(fn, tc, related, titles = relationTitles) {
     case "countUnique":
       return new Set(vals.map((x) => `${typeof x}:${x}`)).size;
     case "empty":
-      return per.filter((v) => tc.type !== "checkbox" && (tc.type === "relation" ? !titles(tc, Array.isArray(v) ? v : []).length : isEmpty(tc, v))).length;
+      return per.filter((v) => tc.type !== "checkbox" && (isRelLike(tc) ? !titles(tc, Array.isArray(v) ? v : []).length : isEmpty(tc, v))).length;
     case "notEmpty":
       return related.length - computeRollup("empty", tc, related, titles);
     case "sum":
@@ -184,6 +197,67 @@ export function computeRollup(fn, tc, related, titles = relationTitles) {
   }
 }
 
+/**
+ * Backlink support (two-way relations). A backlink column in database B ({ type: "backlink", config: { target: source
+ * database A, relation: A's relation column } }) shows, for each row of B, the rows of A whose relation includes it. The
+ * value is a list of A row ids (like a relation cell), computed from A's rows and never stored: `backlinkMap` inverts
+ * the relation in one pass, `applyBacklinks` puts the result on `row.values[col.id]` as a NON-ENUMERABLE property, so
+ * the cell reads like any other but never reaches the saved record (JSON / structured clone skip it).
+ */
+export function backlinkMap(srcRows, relId) {
+  const inv = new Map();
+  for (const r of srcRows ?? []) {
+    const ids = r?.values?.[relId];
+    if (!Array.isArray(ids) || typeof r.id !== "string") continue;
+    for (const t of new Set(ids)) {
+      if (typeof t !== "string") continue;
+      const list = inv.get(t);
+      if (list) list.push(r.id);
+      else inv.set(t, [r.id]);
+    }
+  }
+  return inv;
+}
+/** Fill the backlink columns of `rows` (mutated, nothing reported as changed: values are never saved). A missing source or relation gives []. */
+export function applyBacklinks(columns, rows, related) {
+  const bcols = (columns ?? []).filter((c) => c?.type === "backlink");
+  if (!bcols.length || !rows?.length) return;
+  for (const c of bcols) {
+    const cfg = c.config ?? {};
+    const src = isRowId(cfg.target) ? related?.get(cfg.target) : null;
+    const rel = src?.db?.columns?.find((x) => x.id === cfg.relation && x.type === "relation");
+    const inv = rel ? backlinkMap(src.rows, rel.id) : null;
+    const own = rows.find((r) => r?.dbId != null)?.dbId;
+    setBackBroken(c.id, !!rel && own != null && rel.config?.target !== own);
+    for (const row of rows) {
+      if (!row.values || typeof row.values !== "object") row.values = {};
+      const mine = inv && (row.dbId == null || rel.config?.target === row.dbId);
+      const ids = (mine && inv.get(row.id)) || [];
+      const d = Object.getOwnPropertyDescriptor(row.values, c.id);
+      if (d && !d.enumerable && sameValue(d.value, ids)) continue;
+      Object.defineProperty(row.values, c.id, { value: ids, enumerable: false, writable: true, configurable: true });
+    }
+  }
+}
+
+/** The backlink column of `columns` that mirrors relation column `relId` of database `srcId`, or null. */
+export const findBacklink = (columns, srcId, relId) => (columns ?? []).find((c) => c?.type === "backlink" && c.config?.target === srcId && c.config?.relation === relId) ?? null;
+/**
+ * A new backlink column for the target database's `columns`: name "<source>_<relation>" (a valid, unique column name),
+ * label "<Source database> (<relation label>)" (the person can rename it), config { target: srcId, relation: relId }.
+ */
+export function newBacklink({ srcId, srcTitle, relId, relName, relLabel }, columns) {
+  const title = String(srcTitle ?? "").trim() || "Untitled";
+  const taken = new Set((columns ?? []).map((c) => String(c?.name ?? "").toLowerCase()));
+  return {
+    id: newId(),
+    name: uniqueName(toColumnName(`${title}_${relName}`, (columns ?? []).length), taken),
+    label: `${title} (${relLabel || relName})`.slice(0, LABEL_MAX),
+    type: "backlink",
+    config: { target: srcId, relation: relId }
+  };
+}
+
 const isRollupFn = (fn) => ROLLUP_FNS.some((f) => f.id === fn);
 
 /**
@@ -192,6 +266,7 @@ const isRollupFn = (fn) => ROLLUP_FNS.some((f) => f.id === fn);
  * (pass opts.titles(col, ids) to override it).
  */
 export function applyRollups(columns, rows, related, opts = {}) {
+  applyBacklinks(columns, rows, related); // before the rollups: a rollup can roll up a backlink
   const rcols = (columns ?? []).filter((c) => c?.type === "rollup");
   if (!rcols.length || !rows?.length) return [];
   const titles = opts.titles ?? relationTitles;
@@ -199,7 +274,7 @@ export function applyRollups(columns, rows, related, opts = {}) {
   const changed = new Set();
   for (const c of rcols) {
     const cfg = c.config ?? {};
-    const rel = columns.find((x) => x.id === cfg.relation && x.type === "relation");
+    const rel = columns.find((x) => x.id === cfg.relation && isRelLike(x));
     const target = rel ? related?.get(rel.config?.target) : null;
     const tc = target?.db?.columns?.find((x) => x.id === cfg.target);
     // the related database itself missing or trashed: no related rows (not an error); a deleted column: #REF!
@@ -230,7 +305,7 @@ export function applyRollups(columns, rows, related, opts = {}) {
       }
       if (!broken && parsed) {
         try {
-          v = evalRollupExpr(parsed, columns, ctxRows, ctxRows === rows ? ri : ctxRows.indexOf(row), v, shared, { relationTitles: titles });
+          v = evalRollupExpr(parsed, columns, ctxRows, ctxRows === rows ? ri : ctxRows.indexOf(row), v, shared, { relationTitles: titles, db: opts.db, databases: opts.databases });
         } catch {
           v = "#ERROR!";
         }

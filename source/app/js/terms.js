@@ -12,6 +12,8 @@ export const MAX_TERM_TEXT = 80;
 export const MAX_TERM_ABBR = 20;
 export const MAX_TERM_DEF = 500;
 export const MAX_TERM_CAT = 40;
+export const MAX_TERM_DOMAIN = 32;
+export const DOMAIN_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const MAX_MEMBERS = 200;
 export const MAX_LEVEL = 9;
 // a {{term:<id>}} token inside a definition (shown as the term's current name; never expanded further)
@@ -71,6 +73,31 @@ export function findTermByName(list, name, category = "") {
   return (pool.find((t) => norm(t.text) === w) ?? pool.find((t) => norm(t.abbr) === w) ?? pool.find((t) => t.abbr && norm(termLabel(t, "both")) === w))?.id ?? null;
 }
 
+/**
+ * The Term a reference means: `<domain>:<name>` (that domain's Term), else the name as written: a Term without a domain
+ * first, then the only Term of that name in any domain (two in different domains: null). Null when nothing matches.
+ */
+export function findTermByRef(list, ref) {
+  const w = String(ref ?? "").trim();
+  if (!w) return null;
+  const m = /^([A-Za-z0-9_-]{1,32}):(\S.*)$/.exec(w);
+  if (m) {
+    const id = findTermByName((list ?? []).filter((t) => norm(t.domain) === norm(m[1])), m[2]);
+    if (id) return id;
+  }
+  const plain = findTermByName((list ?? []).filter((t) => !t.domain), w);
+  if (plain) return plain;
+  const hits = (list ?? []).filter((t) => t.domain && termHasName(t, w));
+  return hits.length === 1 ? hits[0].id : null;
+}
+/** `domain:name` for a Term with a domain, else its name: how a reference writes it. */
+export const termRefName = (t) => (t?.domain ? `${t.domain}:${t.text}` : String(t?.text ?? ""));
+/** Is the name already used by another Term in the same domain (no domain counts as its own domain)? */
+export const termNameTaken = (list, text, domain = "", exceptId = null) =>
+  (list ?? []).some((t) => t.id !== exceptId && norm(t.text) === norm(text) && norm(t.domain) === norm(domain));
+/** A domain value cleaned (letters, digits, _ and -, at most 32), or "" when empty or invalid. */
+export const cleanDomain = (v) => (typeof v === "string" && DOMAIN_RE.test(v.trim()) ? v.trim() : "");
+
 /** A hue from the 12 block colours, or null (none). */
 export const cleanHue = (v) => v == null || v === "" ? null : normColor(v);
 
@@ -89,6 +116,8 @@ export function cleanTerms(list) {
     if (abbr) t.abbr = abbr;
     const definition = multiLine(raw.definition, MAX_TERM_DEF);
     if (definition) t.definition = definition;
+    const domain = cleanDomain(raw.domain);
+    if (domain) t.domain = domain;
     const category = oneLine(raw.category, MAX_TERM_CAT);
     if (category) t.category = category;
     const subcategory = category ? oneLine(raw.subcategory, MAX_TERM_CAT) : "";
@@ -218,6 +247,44 @@ export function definitionText(definition, terms, mode = "full") {
   return String(definition ?? "").replace(DEF_TOKEN_RE, (_, id) => byId.has(id) ? termLabel(byId.get(id), mode) : "(missing term)");
 }
 
+/**
+ * Turn typed `@Name` (a Term's full name, abbreviation or `domain:name`, case-insensitive; `@` at a start or after a space
+ * or `(`) in a definition into `{{term:<id>}}`, longest name first. The name must be followed by a non-word character
+ * unless `atEnd` (the text ends there: leaving the field). While typing (not `atEnd`) a name is also left alone when a
+ * longer name continues it ("@Credit " while "Credit Limit" exists), so it converts once the longer name is complete, or
+ * on punctuation, change or blur. `selfId` is never converted. Returns { text, count }.
+ */
+export function convertDefinitionMentions(text, terms, { atEnd = false, selfId = null } = {}) {
+  const s = String(text ?? "");
+  if (!s.includes("@")) return { text: s, count: 0 };
+  const names = [];
+  for (const t of terms ?? []) {
+    if (t.id === selfId) continue;
+    for (const n of [termRefName(t), t.text, t.abbr]) if (typeof n === "string" && n.trim()) names.push([n.trim(), n.trim().toLowerCase(), t.id]);
+  }
+  names.sort((a, b) => b[0].length - a[0].length);
+  let out = "";
+  let last = 0;
+  let count = 0;
+  for (let i = s.indexOf("@"); i >= 0; i = s.indexOf("@", i + 1)) {
+    if (i < last || (i > 0 && !/[\s(]/.test(s[i - 1]))) continue;
+    for (const [n, nl, id] of names) {
+      const end = i + 1 + n.length;
+      if (end > s.length || s.slice(i + 1, end).toLowerCase() !== nl) continue; // compared in the text's own indexes, so case folding can't shift them
+      if (end < s.length ? /[\p{L}\p{N}_]/u.test(s[end]) : !atEnd) continue;
+      if (!atEnd && end < s.length) {
+        const tail = s.slice(i + 1).toLowerCase(); // everything typed after the @ so far
+        if (names.some(([m, ml]) => m.length > n.length && ml.startsWith(tail))) break;
+      }
+      out += `${s.slice(last, i)}{{term:${id}}}`;
+      last = end;
+      count++;
+      break;
+    }
+  }
+  return { text: out + s.slice(last), count };
+}
+
 /** Per-category defaults: [{ name, hue?, icon? }] (names compared case-insensitively). */
 export function cleanCategories(list) {
   const out = [];
@@ -300,7 +367,7 @@ export function resolveTerm(terms, categories, id, mode = "full") {
   const def = t.definition ?? "";
   return {
     id: t.id, text: termLabel(t, mode), name: t.text, abbr: t.abbr ?? "", definition: def, definitionText: definitionText(def, byId, mode), definitionParts: parts(def),
-    category, subcategory, hue, icon, level: t.level ?? 0, isGroup: isGroup(t),
+    domain: t.domain ?? "", category, subcategory, hue, icon, level: t.level ?? 0, isGroup: isGroup(t),
     parent: parent ? { id: parent.id, text: termLabel(parent, mode), definition: parent.definition ?? "", definitionParts: parts(parent.definition) } : null
   };
 }
@@ -313,18 +380,20 @@ export const termText = (repo, id) => {
 };
 
 const cmp = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+/** Sort order of Terms: level ascending (lower first), then name, then domain. */
+export const byLevelName = (a, b) => (a.level ?? 0) - (b.level ?? 0) || cmp(a.text, b.text) || cmp(a.domain ?? "", b.domain ?? "");
 /**
- * Tree order: bases in alphabetical order, each followed by its branches (alphabetical), as [{ term, depth }].
+ * Tree order: bases by level then name, each followed by its branches (level, then name), as [{ term, depth }].
  * A branch whose parent is missing is treated as a base. Pass `only` (a Set of ids) to keep just those.
  */
 export function treeOrder(terms, only = null) {
   const list = (terms ?? []).filter((t) => !only || only.has(t.id));
   const ids = new Set(list.map((t) => t.id));
-  const bases = list.filter((t) => !t.parentId || !ids.has(t.parentId)).sort((a, b) => cmp(a.text, b.text));
+  const bases = list.filter((t) => !t.parentId || !ids.has(t.parentId)).sort(byLevelName);
   const out = [];
   for (const b of bases) {
     out.push({ term: b, depth: 0 });
-    for (const c of list.filter((t) => t.parentId === b.id).sort((x, y) => cmp(x.text, y.text))) out.push({ term: c, depth: 1 });
+    for (const c of list.filter((t) => t.parentId === b.id).sort(byLevelName)) out.push({ term: c, depth: 1 });
   }
   return out;
 }
@@ -367,7 +436,7 @@ export function groupTerms(terms, only = null) {
 export function termMatches(t, query, byId = null, mode = "full") {
   const words = norm(query).split(/\s+/).filter(Boolean);
   const def = byId ? definitionText(t.definition, byId, mode) : t.definition ?? "";
-  const hay = norm(`${t.text} ${t.abbr ?? ""} ${def} ${t.category ?? ""} ${t.subcategory ?? ""}`);
+  const hay = norm(`${t.text} ${t.abbr ?? ""} ${t.domain ?? ""} ${def} ${t.category ?? ""} ${t.subcategory ?? ""}`);
   return words.every((w) => hay.includes(w));
 }
 /**

@@ -28,3 +28,22 @@ test("formatJson", () => {
   assert.equal(formatJson('{"a":[1,2]}'), '{\n  "a": [\n    1,\n    2\n  ]\n}');
   assert.equal(formatJson("{nope"), null);
 });
+
+test("tokenizeType covers every character and colours type text", async () => {
+  const { tokenizeType } = await import("../../source/app/js/jsonSyntax.js");
+  const text = 'Dictionary{name: String, "my key": int(0..10), tags: Array[("a", "b")], who: @Item | Foo, 0: any}';
+  const toks = tokenizeType(text);
+  assert.equal(toks.map((t) => t.v).join(""), text);
+  const of = (t) => toks.filter((x) => x.t === t).map((x) => x.v);
+  assert.deepEqual(of("key"), ["name", '"my key"', "tags", "who", "0"]);
+  assert.deepEqual(of("ref"), ["@Item"]);
+  assert.deepEqual(of("err"), ["Foo"]);
+  assert.ok(of("lit").includes("Dictionary") && of("lit").includes("int"));
+  assert.deepEqual(of("num"), ["0", "10"]);
+  let seed = 3;
+  for (let i = 0; i < 300; i++) {
+    let s = "";
+    for (let n = 0; n < 40; n++) s += "{}[]()@\"' :,|.-09aZ\n\\é"[(seed = (seed * 1664525 + 1013904223) >>> 0) % 21];
+    assert.equal(tokenizeType(s).map((t) => t.v).join(""), s);
+  }
+});

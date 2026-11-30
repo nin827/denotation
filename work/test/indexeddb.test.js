@@ -433,3 +433,118 @@ test("store.js auto without IndexedDB keeps using localStorage", async () => {
   assert.equal(s.name, "local");
   assert.equal(s.note, undefined);
 });
+
+// ---------- rows-by-database index (version 2) ----------
+const ids = (list) => list.map((r) => r.id).sort();
+test("dbidx: list(rows, {dbId}) uses the index and matches a full scan through set, setMany, remove, records.set", async () => {
+  const fake = createFakeIndexedDB();
+  const a = await open(fake);
+  await a.setMany("rows", [row(1, "dbA"), row(2, "dbB"), row(3, "dbA")]);
+  await a.set("rows", "r4", row(4, "dbA"));
+  const dumpOf = async () => dump(fake, "dbidx");
+  assert.deepEqual([...(await dumpOf()).entries()].sort(), [["rows:r1", { dbId: "dbA" }], ["rows:r2", { dbId: "dbB" }], ["rows:r3", { dbId: "dbA" }], ["rows:r4", { dbId: "dbA" }]]);
+  assert.deepEqual(ids(await a.list("rows", { dbId: "dbA" })), ["r1", "r3", "r4"]);
+  await a.remove("rows", "r3");
+  await a.set("rows", "r1", row(1, "dbB")); // moved to another database
+  assert.deepEqual(ids(await a.list("rows", { dbId: "dbA" })), ["r4"]);
+  assert.deepEqual(ids(await a.list("rows", { dbId: "dbB" })), ["r1", "r2"]);
+  assert.deepEqual(ids(await a.list("rows", { dbId: "none" })), []);
+  assert.deepEqual(ids(await a.list("rows", { dbId: "dbB", id: "r2" })), ["r2"], "other filter keys still apply");
+  assert.equal((await a.list("rows")).length, 3);
+  // the compare-and-set used by browser-copy encryption keeps it current too
+  const cur = await a.records.get("rows:r4");
+  assert.equal(await a.records.set("rows:r4", JSON.stringify(row(4, "dbZ")), cur), true);
+  assert.deepEqual(ids(await a.list("rows", { dbId: "dbZ" })), ["r4"]);
+  assert.deepEqual(ids(await a.list("rows", { dbId: "dbA" })), []);
+  // pages never enter it
+  await a.set("pages", "p1", page(1));
+  assert.equal((await dumpOf()).has("pages:p1"), false);
+  a.close();
+});
+test("dbidx: a version-1 database is upgraded safely and the index is filled once from the rows already there", async () => {
+  const fake = createFakeIndexedDB();
+  // a version-1 database as the previous app wrote it
+  await new Promise((res, rej) => {
+    const r = fake.indexedDB.open(IDB_NAME, 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore("records");
+      r.result.createObjectStore("meta");
+    };
+    r.onsuccess = () => {
+      const t = r.result.transaction(["records", "meta"], "readwrite");
+      t.objectStore("records").put(JSON.stringify(row(1, "dbA")), "rows:r1");
+      t.objectStore("records").put(JSON.stringify(row(2, "dbB")), "rows:r2");
+      t.objectStore("records").put(JSON.stringify(page(1)), "pages:p1");
+      t.objectStore("meta").put({ v: 1 }, "migrated-from-localstorage");
+      t.oncomplete = () => {
+        r.result.close();
+        res();
+      };
+      t.onabort = () => rej(t.error);
+    };
+  });
+  const a = await open(fake);
+  assert.deepEqual(ids(await a.list("rows", { dbId: "dbA" })), ["r1"]);
+  assert.equal((await a.get("pages", "p1")).title, "Page 1", "nothing else changed");
+  a.close();
+  const again = await open(fake); // the marker stops a second fill; data is intact
+  assert.deepEqual(ids(await again.list("rows", { dbId: "dbB" })), ["r2"]);
+  again.close();
+});
+test("dbidx: encrypted rows never put their database id in the index, and are still found", async () => {
+  const fake = createFakeIndexedDB();
+  const storage = memStorage();
+  const { ring: keyring } = await keyringFor(storage, "on");
+  const a = await open(fake, storage, { keyring });
+  await a.set("rows", "r1", row(1, "dbA"));
+  await a.set("rows", "r2", row(2, "dbB"));
+  assert.deepEqual([...(await dump(fake, "dbidx")).values()], [{ enc: 1 }, { enc: 1 }]);
+  assert.deepEqual(ids(await a.list("rows", { dbId: "dbA" })), ["r1"]);
+  a.close();
+});
+test("dbidx: with the index off the same answers come from a full scan", async () => {
+  const fake = createFakeIndexedDB();
+  const a = await open(fake, memStorage(), { useIndex: false });
+  await a.setMany("rows", [row(1, "dbA"), row(2, "dbB")]);
+  assert.deepEqual(ids(await a.list("rows", { dbId: "dbA" })), ["r1"]);
+  a.close();
+});
+test("dbidx: rows written around the adapter (a script, an older app version) are never hidden; the index heals", async () => {
+  const fake = createFakeIndexedDB();
+  const a = await open(fake);
+  await a.set("rows", "r1", row(1, "dbA"));
+  a.close();
+  // write a row straight into the records store, as seed scripts and older versions do
+  await new Promise((res, rej) => {
+    const r = fake.indexedDB.open(IDB_NAME, 2);
+    r.onsuccess = () => {
+      const t = r.result.transaction("records", "readwrite");
+      t.objectStore("records").put(JSON.stringify(row(2, "dbA")), "rows:r2");
+      t.oncomplete = () => {
+        r.result.close();
+        res();
+      };
+      t.onabort = () => rej(t.error);
+    };
+  });
+  const b = await open(fake); // opening notices the count mismatch and refills the index
+  assert.deepEqual(ids(await b.list("rows", { dbId: "dbA" })), ["r1", "r2"]);
+  // and a write that lands after the adapter opened: the list still sees it (full scan), then the index heals
+  await new Promise((res, rej) => {
+    const r = fake.indexedDB.open(IDB_NAME, 2);
+    r.onsuccess = () => {
+      const t = r.result.transaction("records", "readwrite");
+      t.objectStore("records").put(JSON.stringify(row(3, "dbA")), "rows:r3");
+      t.oncomplete = () => {
+        r.result.close();
+        res();
+      };
+      t.onabort = () => rej(t.error);
+    };
+  });
+  assert.deepEqual(ids(await b.list("rows", { dbId: "dbA" })), ["r1", "r2", "r3"]);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(ids(await b.list("rows", { dbId: "dbA" })), ["r1", "r2", "r3"]);
+  assert.equal((await dump(fake, "dbidx")).size, 3);
+  b.close();
+});

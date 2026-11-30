@@ -9,13 +9,17 @@ import { cleanProps, propsFromRow, valuesFromProps, propsSearchText, remapPropOp
 import { diffOptions, optionEdit, isOptionEdit, remapOptionValue, takeColumnEdit } from "./choice.js";
 import { choiceSlots, remapStructuredChoices } from "./structured.js";
 import { cleanRules } from "./autoCallouts.js";
+import { followTextRenames, followOwnFormulas, followGraphRules, graphUsage } from "./renameFollow.js";
 import { formulaShown } from "./formula.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
 import { termsOf, definitionText, termLabel, termDisplayOf } from "./terms.js";
 import { constantById, formatConstant, statusById } from "./constants.js";
 import { noteRow, noteRowRemoved, notePage, loadRelated } from "./relations.js";
 import { columnNamesPending, migrateColumnNames, columnsFromHeaders, followColumnRenames } from "./columnNames.js";
+import { needsTreeMigration, migrateColumnToTree, jsonView, inlineColumnTypes, remapTypeIds } from "./typeLibrary.js";
 import { repoNamesPending, migrateRepoNames, newRepoName, repoNameProblem, repoLabelProblem } from "./repoNames.js";
+import { dbNamesPending, planDbNames, newDbName, dbNameProblem, primaryKeyProblem, cleanPrimaryKey } from "./dbNames.js";
+import { renameDatabaseRefs, renameDbColumnRefs } from "./formula.js";
 
 // id -> page index per pages array, so isTrashed / ancestors over a whole list stay O(n) instead of rebuilding the map per call.
 // Holds references, so in-place edits (trashedAt, parentId) are seen; a changed length drops it.
@@ -158,19 +162,47 @@ export function createWorkspace(store) {
    * Column names (ticket 032): database pages from older versions (local data, sync pulls, imports, the MCP server) have
    * free-text column names. Every page list checks for them; when there are any, columnNames.migrateColumnNames converts
    * them (with the formulas, LOOKUP strings, row templates and rules that refer to them) and the changed pages are saved
-   * at once through the normal save path (new updatedAt), so the folder / cloud sync pushes them like any edit. The
+   * at once with their updatedAt unchanged (a converted copy must never beat another device's newer edit in last-write-wins
+   * merging; the conversion is the same everywhere). The
    * conversion is deterministic and idempotent: devices that convert the same page get the same result.
    */
   let migrating = null;
   const migrateNames = async () => {
     const list = await store.list("pages");
     // column names (referring pages first, renamed databases last), then repository names (repo.name, see repoNames.js)
-    const { changed: cols } = migrateColumnNames(list);
+    const { changed: cols, renames } = migrateColumnNames(list);
     const changed = [...cols, ...migrateRepoNames(list)];
+    // database names (dbNames.js, used by #column.<db>.<col> / #row.<db>.<row>): set on the page copy that already changed, else on a copy of the stored page
+    for (const [id, name] of planDbNames(list)) {
+      let t = changed.find((c) => c.id === id);
+      if (!t) changed.push((t = structuredClone(list.find((p) => p.id === id))));
+      t.name = name;
+    }
+    // graph style rules naming a column by its old (spaced) name follow the conversion (ticket 031): one map per repository (a name
+    // that two databases convert differently is left alone), and a rule is kept while another property of the repository still uses the old name
+    const have = new Map(list.map((p) => [p.id, p]));
+    const perRepo = new Map(); // repoId -> Map(from -> to | null when ambiguous)
+    for (const [dbId, m] of renames) {
+      let repo = null;
+      for (let p = have.get(have.get(dbId)?.parentId), n = 0; p && n < 100; p = have.get(p.parentId), n++) if (p.type === "repo") { repo = p; break; }
+      if (!repo || !Array.isArray(repo.graphRules)) continue;
+      const mm = perRepo.get(repo.id) ?? perRepo.set(repo.id, new Map()).get(repo.id);
+      for (const r of m.values()) mm.set(r.from, mm.has(r.from) && mm.get(r.from) !== r.to ? null : r.to);
+    }
+    for (const [repoId, mm] of perRepo) {
+      const propRenames = new Map([...mm].filter(([, to]) => to != null));
+      const usage = graphUsage(list, repoId, (dbId, c) => renames.get(dbId)?.has(c.id));
+      let target = changed.find((c) => c.id === repoId);
+      const fresh = !target;
+      const next = followGraphRules((target ?? have.get(repoId)).graphRules, { propRenames, usage });
+      if (!next) continue;
+      if (fresh) changed.unshift((target = structuredClone(have.get(repoId))));
+      target.graphRules = next;
+    }
     if (!changed.length) return 0;
-    const now = Date.now();
+    // updatedAt is kept: the conversion is deterministic, so devices that convert the same page write the same content, and a
+    // converted copy must never beat another device's newer edit in last-write-wins merging.
     for (const p of changed) {
-      p.updatedAt = now;
       await store.set("pages", p.id, p);
       track("pages", p);
     }
@@ -178,7 +210,7 @@ export function createWorkspace(store) {
     return changed.length;
   };
   const ensureColumnNames = async (list) => {
-    if (!columnNamesPending(list) && !repoNamesPending(list)) return list;
+    if (!columnNamesPending(list) && !repoNamesPending(list) && !dbNamesPending(list)) return list;
     try {
       await (migrating ??= migrateNames().finally(() => {
         migrating = null;
@@ -188,8 +220,72 @@ export function createWorkspace(store) {
     }
     return store.list("pages");
   };
+  /**
+   * Lazy migration of Custom (JSON) columns (ticket 025): a column with legacy typeText becomes its own tree with internal ids and its
+   * rows' values are rewritten from names to ids. Order: the column with the tree (the old text kept as `typeBackup`, marking the run
+   * unfinished), then the changed rows, then the column without the backup. Deterministic (ids from the text and the column id), so
+   * devices agree and an interrupted run simply continues. Every write re-reads its record first and changes only the column /
+   * `values[column id]` if it is still what was converted (anything edited meanwhile is left alone); updatedAt is kept (a migrated
+   * copy must not beat a newer edit elsewhere). A column that cannot be converted stays as it is and is listed by skippedJsonColumns().
+   * Never throws (a store that cannot save keeps the old form).
+   */
+  let migratingJson = null;
+  const jsonSkipped = new Map(); // "<db>:<col>:<typeText>" -> { dbId, dbTitle, colId, name, reason }
+  const jsonKey = (db, col) => `${db.id}:${col.id}:${col.typeText ?? ""}`;
+  const jsonPending = (p) => p.type === "database" && !p.sourceId && Array.isArray(p.columns) && p.columns.some((c) => needsTreeMigration(c) && !jsonSkipped.has(jsonKey(p, c)));
+  const sameCol = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const patchColumn = async (dbId, colId, expect, next) => {
+    const fresh = await store.get("pages", dbId);
+    const cur = fresh?.columns?.find?.((c) => c.id === colId);
+    if (!cur || !sameCol(cur, expect)) return false;
+    fresh.columns = fresh.columns.map((c) => c.id === colId ? next : c);
+    await put("pages", dbId, fresh); // no updatedAt change
+    return true;
+  };
+  const migrateJsonTypes = async () => {
+    for (const db of (await store.list("pages")).filter(jsonPending)) {
+      for (const col of db.columns.filter((c) => needsTreeMigration(c) && !jsonSkipped.has(jsonKey(db, c)))) {
+        const bad = (reason) => jsonSkipped.set(jsonKey(db, col), { dbId: db.id, dbTitle: db.title || "Untitled", colId: col.id, name: col.name, reason });
+        const probe = migrateColumnToTree(col, []);
+        if (probe.status !== "ok") {
+          bad(probe.error ?? "the type text does not parse");
+          continue;
+        }
+        const rowsNow = await listRows(db.id);
+        const orig = new Map(rowsNow.map((r) => [r.id, r.values?.[col.id]]));
+        const m = migrateColumnToTree(col, rowsNow);
+        if (m.status !== "ok") {
+          bad(m.error ?? "a value would not survive");
+          continue;
+        }
+        let at = col;
+        if (!col.schema) {
+          if (!(await patchColumn(db.id, col.id, col, m.column))) continue; // changed meanwhile: next load
+          at = m.column;
+        }
+        for (const row of m.rows) {
+          const fresh = await store.get("rows", row.id);
+          if (!fresh || JSON.stringify(fresh.values?.[col.id]) !== JSON.stringify(orig.get(row.id))) continue; // edited meanwhile: left as it is
+          fresh.values = { ...fresh.values, [col.id]: row.values[col.id] };
+          await put("rows", fresh.id, fresh); // no updatedAt change
+        }
+        await patchColumn(db.id, col.id, at, m.finalColumn);
+      }
+    }
+  };
+  const ensureJsonTypes = async (list) => {
+    if (!list.some(jsonPending)) return list;
+    try {
+      await (migratingJson ??= migrateJsonTypes().finally(() => {
+        migratingJson = null;
+      }));
+    } catch {
+      return list;
+    }
+    return store.list("pages");
+  };
   const listPages = async () => {
-    const list = (await ensureColumnNames(await store.list("pages"))).sort(byCreated);
+    const list = (await ensureJsonTypes(await ensureColumnNames(await store.list("pages")))).sort(byCreated);
     links.syncPages(list); // pages changed outside the workspace (sync pulls, imports) are re-indexed here
     return list;
   };
@@ -214,6 +310,7 @@ export function createWorkspace(store) {
       page.views = [newView(viewType || "table", src, viewType ? void 0 : "Table")];
       page.icon = "icon:link-2";
     } else if (type === "database") {
+      page.name = newDbName(title, await store.list("pages"));
       page.columns = [{ id: newId(), name: "name", label: "Name", type: "text", config: {} }];
       page.rowPages = false; // new databases: rows are data only until Row pages is turned on
       if (viewType === "sheet") {
@@ -246,6 +343,56 @@ export function createWorkspace(store) {
       repo.name = name;
     }
     return savePage(repo);
+  };
+  /**
+   * Database title (label) and name (identifier used by #column.<name>.<col> / #row.<name>.<row>; unique among databases ignoring
+   * case). Either may be left out. A new name is followed by the formulas of every database that referred to the old one.
+   * Throws with the reason when the name is not valid or taken. Returns the saved database.
+   */
+  const renameDatabase = async (id, { label, name } = {}) => {
+    const db = await getPage(id);
+    if (!db || db.type !== "database" || db.sourceId) throw new Error("That database was not found.");
+    const list = await store.list("pages");
+    const old = db.name;
+    if (label !== undefined) {
+      const t = String(label).trim();
+      if (t.length > 200) throw new Error("The label is too long (200 characters at most)");
+      db.title = t;
+    }
+    if (name !== undefined && name !== old) {
+      const why = dbNameProblem(name, list, id);
+      if (why) throw new Error(why);
+      db.name = name;
+      if (typeof old === "string" && old) {
+        for (const p of list) {
+          if (p.type !== "database" || p.sourceId || !Array.isArray(p.columns)) continue;
+          const target = p.id === id ? db : p;
+          let touched = false;
+          const cols = target.columns.map((c) => {
+            const e = c.type === "formula" || (c.type === "rollup" && c.config?.expr) ? c.config?.expr : null;
+            const n = e ? renameDatabaseRefs(e, old, name, db.title) : e;
+            if (!e || n === e) return c;
+            touched = true;
+            return { ...c, config: { ...c.config, expr: n } };
+          });
+          if (!touched) continue;
+          target.columns = cols;
+          if (p.id !== id) await savePage(target);
+        }
+      }
+    }
+    return savePage(db);
+  };
+  /** The primary key of a database: an array of its column ids (one or more); empty = the first text column. */
+  const setPrimaryKey = async (id, ids) => {
+    const db = await getPage(id);
+    if (!db || db.type !== "database" || db.sourceId) throw new Error("That database was not found.");
+    const why = primaryKeyProblem(db, ids);
+    if (why) throw new Error(why);
+    const key = cleanPrimaryKey(ids);
+    if (key === undefined) delete db.primaryKey;
+    else db.primaryKey = key;
+    return savePage(db);
   };
   const CSV_MAX_ROWS = 5e3;
   // imported cells: valid values as they are, others reconciled (choice keeps its known options) or defaulted
@@ -298,7 +445,7 @@ export function createWorkspace(store) {
     id: newId(),
     dbId: db.id,
     createdAt: (lastCreated = Math.max(Date.now(), lastCreated + 1e-3)),
-    values: { ...Object.fromEntries(db.columns.map((c) => [c.id, defaultValue(c)])), ...patch }
+    values: { ...Object.fromEntries(db.columns.filter((c) => c.type !== "backlink").map((c) => [c.id, defaultValue(c)])), ...patch }
   });
   /** Save many records of one collection in one batch (store.setMany when the adapter has it), then notify once. */
   const putMany = async (col, list) => {
@@ -344,21 +491,42 @@ export function createWorkspace(store) {
       const e = columnEditFor(before.get(c.id), c);
       if (e) edits.set(c.id, e);
     }
+    followOwnFormulas(columns, before, edits); // formula literals compared with a renamed option
     db.columns = columns;
     for (const [id, e] of edits) remapFilterValues(db.views, id, e);
     // renamed columns: LOOKUP strings in other databases, row templates and rules follow (the editor renames this database's formulas)
     if (columns.some((c) => before.has(c.id) && before.get(c.id).name !== c.name)) {
       const follow = followColumnRenames(await store.list("pages"), db, oldColumns, columns);
       if (follow.autoCallouts) db.autoCallouts = follow.autoCallouts;
-      for (const p of follow.pages) await savePage(p);
+      // formulas of other databases that read a renamed column of this one: #column.<db>.<col>, #row.<db>.<row>.<col>, VALUE("<db>", key, "<col>")
+      const renamed = columns.filter((c) => before.has(c.id) && before.get(c.id).name !== c.name).map((c) => [before.get(c.id).name, c.name]);
+      const out = new Map(follow.pages.map((p) => [p.id, p]));
+      for (const p of await store.list("pages")) {
+        if (p.id === db.id || p.type !== "database" || p.sourceId || !Array.isArray(p.columns)) continue;
+        let target = out.get(p.id) ?? p;
+        let touched = false;
+        const cols = target.columns.map((c) => {
+          const e = c.type === "formula" || (c.type === "rollup" && c.config?.expr) ? c.config?.expr : null;
+          if (!e) return c;
+          const n = renamed.reduce((x, [a, b]) => renameDbColumnRefs(x, db, a, b), e);
+          if (n === e) return c;
+          touched = true;
+          return { ...c, config: { ...c.config, expr: n } };
+        });
+        if (!touched) continue;
+        out.set(p.id, { ...target, columns: cols });
+      }
+      for (const p of out.values()) await savePage(p);
     }
     await savePage(db);
     if ([...edits.values()].some((e) => e.map?.size || e.clear?.size)) await followOptionEdits(db, columns, before, edits);
     const changed = [];
+    // a Custom (JSON) column that becomes another type: its values (internal ids) are carried over as names
+    const leaving = new Map(columns.filter((c) => c.type !== "json" && before.get(c.id)?.type === "json").map((c) => [c.id, jsonView(before.get(c.id))]));
     for (const row of rows) {
       const next = Object.fromEntries(columns.map((c) => [
         c.id,
-        c.id in row.values ? reconcile(c, applyColumnEdit(c, row.values[c.id], edits.get(c.id))) : defaultValue(c)
+        c.id in row.values ? reconcile(c, applyColumnEdit(c, leaving.has(c.id) && row.values[c.id] != null ? leaving.get(c.id).toNames(row.values[c.id]) : row.values[c.id], edits.get(c.id))) : defaultValue(c)
       ]));
       if (JSON.stringify(next) !== JSON.stringify(row.values)) {
         row.values = next;
@@ -366,6 +534,28 @@ export function createWorkspace(store) {
       }
     }
     await saveRows(changed);
+    // last, so a failure part-way leaves rules that lag behind the data (as before this feature) rather than ahead of it
+    await followNamesInText(db, oldColumns, edits);
+  };
+  /**
+   * Names stored as text follow decided renames (ticket 031): automatic-callout rules (templates, rows), graph style rules of the
+   * repository, view-block custom views and inline value() lookups. This database's rows are read again here (after their values
+   * were saved), so only fields the follow changes are written over fresh data. Other databases' rows are listed only for a
+   * column-name or option rename, and only those whose body holds a view block or inline formula are touched.
+   */
+  const followNamesInText = async (db, oldColumns, edits) => {
+    const nameChanged = db.columns.some((c) => oldColumns.some((o) => o.id === c.id && o.name !== c.name));
+    const labelChanged = db.columns.some((c) => oldColumns.some((o) => o.id === c.id && (o.label ?? "") !== (c.label ?? "")));
+    const optionsChanged = [...edits.values()].some((e) => e.map?.size);
+    if (!nameChanged && !labelChanged && !optionsChanged) return;
+    const pages = (await store.list("pages")).filter((p) => p.id !== db.id);
+    const own = await listRows(db.id);
+    const others = nameChanged || optionsChanged
+      ? (await store.list("rows")).filter((r) => r.dbId !== db.id && Array.isArray(r.blocks) && r.blocks.length && /"dbview"|\{\{=/.test(JSON.stringify(r.blocks)))
+      : [];
+    const out = followTextRenames({ db, pages, rows: [...own, ...others], oldColumns, edits });
+    for (const p of out.pages) await savePage(p);
+    if (out.rows.length) await saveRows(out.rows);
   };
   /** Linked views (their filters) and row templates (their Select / Choice properties) of a database follow option edits. */
   const followOptionEdits = async (db, columns, before, edits) => {
@@ -610,6 +800,46 @@ export function createWorkspace(store) {
     else delete p.hidden;
     return savePage(p);
   };
+  // Sidebar order among siblings. A page's sort key is `order` if set, else its createdAt, so unordered pages need no write.
+  // `ids` = the siblings as the sidebar shows them in their NEW order; only `movedId` is written (midpoint between its new
+  // neighbours' keys). If the gap is used up, the shown siblings that already have an order are renumbered (rare).
+  const reorderPages = async (parentId, ids, movedId) => {
+    const pgs = [];
+    for (const id of ids) {
+      const p = await getPage(id);
+      if (!p || (p.parentId ?? null) !== (parentId ?? null)) return 0;
+      pgs.push(p);
+    }
+    const i = ids.indexOf(movedId);
+    if (i < 0) return 0;
+    const key = (p) => Number.isFinite(p.order) ? p.order : Number.isFinite(p.createdAt) ? p.createdAt : 0;
+    const prev = i > 0 ? key(pgs[i - 1]) : null;
+    const next = i < pgs.length - 1 ? key(pgs[i + 1]) : null;
+    let order;
+    if (prev === null && next === null) return 0;
+    if (prev === null) order = next - 1;
+    else if (next === null) order = prev + 1;
+    else order = (prev + next) / 2;
+    const ok = (prev === null || order > prev) && (next === null || order < next);
+    if (ok) {
+      if (pgs[i].order === order) return 0;
+      pgs[i].order = order;
+      await savePage(pgs[i]);
+      return 1;
+    }
+    // no room between the neighbours: renumber the shown pages that already have an order, plus the moved one
+    const base = Math.min(...pgs.map(key));
+    let n = 0;
+    for (const [k, p] of pgs.entries()) {
+      if (p.id !== movedId && !Number.isFinite(p.order)) continue;
+      const want = base + k;
+      if (p.order === want) continue;
+      p.order = want;
+      await savePage(p);
+      n++;
+    }
+    return n;
+  };
   const movePage = async (id, parentId) => {
     const pages = await listPages();
     const p = pages.find((x) => x.id === id);
@@ -617,8 +847,28 @@ export function createWorkspace(store) {
     if (!p || p.type === "repo") return false;
     if (!parentId && pages.some((x) => x.type === "repo")) return false;
     if (parentId && (!target || !["doc", "repo"].includes(target.type) || descendantIds(pages, id).has(parentId))) return false;
+    const repoOf = (pid) => {
+      const by = new Map(pages.map((x) => [x.id, x]));
+      for (let q = by.get(pid), n = 0; q && n < 100; q = by.get(q.parentId), n++) if (q.type === "repo") return q;
+      return null;
+    };
+    const fromRepo = repoOf(id);
     p.parentId = parentId ?? null;
+    delete p.order; // joins the new parent's list at the end
+    const toRepo = repoOf(id);
+    // columns linked to the old repository's types keep their type as their own copy (same ids: values stay valid)
+    const others = [];
+    if (fromRepo && fromRepo.id !== toRepo?.id && Array.isArray(fromRepo.types) && fromRepo.types.length) {
+      for (const d of pages.filter((x) => descendantIds(pages, id).has(x.id) && x.type === "database" && !x.sourceId && Array.isArray(x.columns))) {
+        const next = d.columns.map((c) => inlineColumnTypes(c, fromRepo.types));
+        if (next.some((c, i) => c !== d.columns[i])) {
+          d.columns = next;
+          if (d !== p) others.push(d);
+        }
+      }
+    }
     await savePage(p);
+    for (const d of others) await savePage(d);
     return true;
   };
   const duplicatePage = async (id) => {
@@ -629,6 +879,7 @@ export function createWorkspace(store) {
     const clones = [];
     for (const old of pages.filter((p) => ids.has(p.id))) {
       const c = JSON.parse(JSON.stringify(old));
+      delete c.order; // the copy sorts by its new createdAt
       c.id = idMap.get(old.id);
       c.parentId = old.id === id ? old.parentId : idMap.get(old.parentId);
       c.createdAt = c.updatedAt = now + clones.length;
@@ -652,6 +903,21 @@ export function createWorkspace(store) {
       }
       clones.push(c);
     }
+    // a copied repository gets its own types (new ids), and its copied columns point at them: editing the copy never touches the original
+    const typeIds = new Map();
+    for (const c of clones) if (c.type === "repo" && Array.isArray(c.types)) for (const t of c.types) typeIds.set(t.id, `t_${newId().replace(/-/g, "").slice(0, 12)}`);
+    if (typeIds.size) {
+      for (const c of clones) {
+        if (c.type === "repo" && Array.isArray(c.types)) c.types = c.types.map((t) => ({ ...t, id: typeIds.get(t.id), schema: remapTypeIds(t.schema, typeIds) }));
+        if (c.type === "database" && Array.isArray(c.columns)) {
+          c.columns = c.columns.map((col) => col.type !== "json" ? col : {
+            ...col,
+            ...(typeIds.has(col.typeRef) ? { typeRef: typeIds.get(col.typeRef) } : {}),
+            ...(col.schema ? { schema: remapTypeIds(col.schema, typeIds) } : {})
+          });
+        }
+      }
+    }
     // relations between databases copied together point at the copies (rows too); others keep pointing at the originals
     const copiedRows = [];
     const rowMap = new Map();
@@ -669,6 +935,8 @@ export function createWorkspace(store) {
       if (c.type !== "database" || !Array.isArray(c.columns)) continue;
       const cols = c.columns.filter((col) => col.type === "relation" && idMap.has(col.config?.target));
       for (const col of cols) col.config.target = idMap.get(col.config.target);
+      // a copied back-reference follows its copied source database (the source relation column keeps its id)
+      for (const col of c.columns) if (col.type === "backlink" && idMap.has(col.config?.target)) col.config.target = idMap.get(col.config.target);
       if (cols.length) remapped.set(c.id, cols);
     }
     for (const r of copiedRows) {
@@ -816,7 +1084,10 @@ export function createWorkspace(store) {
   return {
     store,
     listPages,
+    skippedJsonColumns: () => [...jsonSkipped.values()],
     renameRepo,
+    renameDatabase,
+    setPrimaryKey,
     getPage,
     savePage,
     createPage,
@@ -842,6 +1113,7 @@ export function createWorkspace(store) {
     emptyTrash,
     setFavorite,
     setHidden,
+    reorderPages,
     movePage,
     duplicatePage,
     createSync,

@@ -42,6 +42,7 @@ const MD = [
     const setMode = async (value) => {
       await page.locator(".act-more").click();
       await page.locator(".menu-item", { hasText: "Settings" }).click();
+      await page.locator(".set-nav-item[data-tab=privacy]").click();
       await page.locator("#set-remote-images").selectOption(value);
       await page.keyboard.press("Escape");
       await page.waitForSelector(".modal", { state: "detached" });

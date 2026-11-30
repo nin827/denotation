@@ -31,7 +31,7 @@
 //   { cloud: "gdrive", v: 1, tokenKey, folder, space, account: { id, hint } }
 //   Full access with a picked folder adds { folderId, path }: folder is then only the folder's display name, and path a
 //   display path such as "Work/Notes/folder_a" ("/" inside a name is replaced, so no "/" means a top-level folder).
-import { authorize, tokenStore, authedFetch, permissionError, clientId, cloudWarning, MAX_CLOUD_FILE_BYTES, PROVIDERS, onRedirectPurpose, registerLocationFromRedirect, newTokenKey, validTokenKey } from "./oauth.js";
+import { authorize, tokenStore, authedFetch, permissionError, clientId, cloudWarning, MAX_CLOUD_FILE_BYTES, MAX_CLOUD_ORIGINAL_BYTES, PROVIDERS, onRedirectPurpose, registerLocationFromRedirect, newTokenKey, validTokenKey } from "./oauth.js";
 
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
@@ -233,7 +233,7 @@ export function gdriveProvider(handle, deps = {}) {
     rec.account = h.account?.id ? h.account : acct;
     await tokens.put(h.tokenKey, rec);
   }
-  const http = (url, init = {}) => authedFetch(url, init, { getToken, label: "Google Drive", fetch: fetchFn, sleep: deps.sleep, isRateLimit });
+  const http = (url, init = {}, accept = []) => authedFetch(url, init, { getToken, label: "Google Drive", fetch: fetchFn, sleep: deps.sleep, isRateLimit, accept });
   const json = async (url, init) => {
     const res = await http(url, init);
     if (!res.ok) throw Object.assign(new Error(`Google Drive request failed (HTTP ${res.status}).`), { status: res.status });
@@ -311,19 +311,26 @@ export function gdriveProvider(handle, deps = {}) {
     });
     return rootP;
   }
-  /** Folder ids for a sub-folder ("" = the workspace folder). create: make it when missing. */
+  /**
+   * Folder ids for a folder path ("" = the workspace folder, "<repo>/pages" = nested; each level is looked up under the ids
+   * of the level above). create: make missing levels. Duplicates of one level are all returned, oldest first.
+   */
   async function dirIds(dir, create) {
     const r = await root();
     if (!dir) return [r];
+    const i = dir.lastIndexOf("/");
+    const parents = i < 0 ? [r] : await dirIds(dir.slice(0, i), create);
+    if (!parents.length) return [];
+    const name = dir.slice(i + 1);
     let p = dirs.get(dir);
     if (!p) {
-      p = search(`name = ${q(dir)} and mimeType = ${q(FOLDER_MIME)} and ${q(r)} in parents and trashed = false`, [r]).then((l) => oldestFirst(l).map((f) => f.id));
+      p = search(`name = ${q(name)} and mimeType = ${q(FOLDER_MIME)} and ${inParents(parents)} and trashed = false`, parents).then((l) => oldestFirst(l).map((f) => f.id));
       dirs.set(dir, p);
       p.then((ids) => ids.length || dirs.get(dir) !== p || dirs.delete(dir), () => dirs.delete(dir)); // not found: ask again next time
     }
     let ids = await p;
     if (!ids.length && create) {
-      p = createFolder(dir, r).then((f) => [f.id]);
+      p = createFolder(name, parents[0]).then((f) => [f.id]);
       dirs.set(dir, p);
       p.catch(() => dirs.delete(dir));
       ids = await p;
@@ -441,6 +448,90 @@ export function gdriveProvider(handle, deps = {}) {
       if (!e) return;
       for (const id of [e.id, ...e.dups]) await deleteId(id);
       files.delete(path);
+    },
+    /** A file's bytes (Uint8Array), or null when it is missing. */
+    async readBytes(path) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const e = await resolve(path, { fresh: attempt > 0 });
+        if (!e) return null;
+        const res = await http(`${API}/files/${own(e.id)}?alt=media`);
+        if (res.ok) return new Uint8Array(await res.arrayBuffer());
+        files.delete(path);
+      }
+      return null;
+    },
+    /**
+     * Upload an original file with a resumable session (8 MiB pieces; a broken piece asks the session how much it has and
+     * carries on from there). Files over 25 MB are refused before any request (the caller keeps them in the browser).
+     */
+    async writeBytes(path, bytes, type = "application/octet-stream") {
+      if (bytes.length > MAX_CLOUD_ORIGINAL_BYTES) {
+        cloudWarning({ type: "too-large", provider: "gdrive", location: gdriveName(h), path, size: bytes.length });
+        throw Object.assign(new Error(`${path} is larger than ${MAX_CLOUD_ORIGINAL_BYTES / 1048576} MB and is not copied to Google Drive.`), { code: "too-large" });
+      }
+      const e = await resolve(path);
+      const [dir, name] = split(path);
+      let start;
+      if (e) {
+        start = await http(`${UPLOAD}/files/${own(e.id)}?uploadType=resumable&fields=id,modifiedTime`, { method: "PATCH", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": type, "X-Upload-Content-Length": String(bytes.length) }, body: "{}" });
+      } else {
+        const parent = (await dirIds(dir, true))[0];
+        own(parent);
+        start = await http(`${UPLOAD}/files?uploadType=resumable&fields=id,modifiedTime`, { method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": type, "X-Upload-Content-Length": String(bytes.length) }, body: JSON.stringify({ name, parents: [parent], mimeType: type }) });
+      }
+      if (!start.ok) throw Object.assign(new Error(`Google Drive couldn't start saving ${path} (HTTP ${start.status}).`), { status: start.status });
+      const session = start.headers.get("Location");
+      if (!session || !session.startsWith(`${UPLOAD}/`)) throw new Error("Google Drive didn't open an upload session.");
+      const total = bytes.length;
+      const PIECE = 8 * 1048576;
+      let offset = 0;
+      let made = null;
+      let failures = 0; // broken pieces in a row; a piece that goes through resets it
+      const received = (res) => Number(/bytes=0-(\d+)/.exec(res.headers.get("Range") ?? "")?.[1] ?? -1) + 1; // 308 without Range: nothing yet
+      while (!made) {
+        const end = Math.min(total, offset + PIECE);
+        let res;
+        try {
+          res = await http(session, { method: "PUT", headers: { "Content-Range": total ? `bytes ${offset}-${end - 1}/${total}` : "bytes */0" }, body: bytes.subarray(offset, end) }, [308]);
+          failures = 0;
+        } catch (err) {
+          if (err?.name === "NotAllowedError" || ++failures > 3) throw err;
+          // ask the session what it has, then carry on from there
+          const st = await http(session, { method: "PUT", headers: { "Content-Range": `bytes */${total}` } }, [308]);
+          if (st.ok) made = await st.json();
+          else if (st.status === 308) offset = received(st);
+          else throw err;
+          continue;
+        }
+        if (res.status === 308) offset = received(res);
+        else if (res.ok) made = await res.json();
+        else throw Object.assign(new Error(`Google Drive couldn't save ${path} (HTTP ${res.status}).`), { status: res.status });
+      }
+      if (typeof made?.id !== "string" || !made.id) throw new Error(`Google Drive didn't confirm ${path}.`);
+      known.add(made.id);
+      files.set(path, { id: made.id, dups: [], at: now(), mine: e?.mine ?? now() });
+      if (e) for (const d of e.dups) await deleteId(d).catch(() => {});
+    },
+    /** A file's size in bytes, or null when it is missing. */
+    async size(path) {
+      const e = await resolve(path, { fresh: true });
+      if (!e) return null;
+      const res = await http(`${API}/files/${own(e.id)}?fields=id,size`);
+      if (!res.ok) return null;
+      const n = Number((await res.json()).size);
+      return Number.isFinite(n) ? n : null;
+    },
+    /** Trash an EMPTY folder (one with anything in it is left alone). */
+    async removeDir(path) {
+      const ids = await dirIds(path, false);
+      for (const id of ids) {
+        const kids = await search(`${inParents([id])} and trashed = false`, [id]);
+        if (kids.length) continue;
+        await deleteId(id);
+        known.delete(id);
+      }
+      dirs.delete(path);
+      for (const k of [...files.keys()]) if (k.startsWith(`${path}/`)) files.delete(k);
     },
     async list(dir) {
       const ids = await dirIds(dir, false);

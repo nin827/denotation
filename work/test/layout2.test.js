@@ -1,0 +1,835 @@
+// Layout v2 (ticket 029): one folder per repository, files/ with sidecars, migration from the flat layout.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createMemoryAdapter } from "../../source/app/js/adapters/memory.js";
+import { createFolderAdapter } from "../../source/app/js/adapters/folder.js";
+import { createLocationRegistry, memoryHandles } from "../../source/app/js/adapters/locations.js";
+import { createMemoryFileStore, addFile } from "../../source/app/js/fileStore.js";
+import { fakeFs } from "./fixtures/fake-fs.js";
+import { stableJson } from "../../source/app/js/sync.js";
+
+const memStorage = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) };
+};
+const T0 = 1_700_000_000_000;
+const repo = (id, title, extra = {}) => ({ id, type: "repo", title, parentId: null, name: title.toLowerCase().replace(/\W+/g, "_"), createdAt: T0 + 1, updatedAt: T0 + 1, blocks: [], ...extra });
+const doc = (id, title, parentId, extra = {}) => ({ id, type: "doc", title, parentId, createdAt: T0 + 2, updatedAt: T0 + 2, blocks: [], ...extra });
+const db = (id, title, parentId) => ({ id, type: "database", title, parentId, createdAt: T0 + 2, updatedAt: T0 + 2, blocks: [], columns: [{ id: "c1", name: "name", type: "text" }], views: [] });
+const row = (id, dbId, extra = {}) => ({ id, dbId, values: { c1: id }, createdAt: T0 + 3, updatedAt: T0 + 3, ...extra });
+const json = (r) => JSON.stringify(r, null, 2);
+
+/** An adapter on its own memory cache and file store. */
+function device(opts = {}) {
+  const cache = createMemoryAdapter();
+  const files = opts.files === null ? null : createMemoryFileStore();
+  const storage = memStorage();
+  const adapter = createFolderAdapter(cache, { storage, registry: createLocationRegistry({ storage, handles: memoryHandles() }), mergeOnFocus: false, cooldownMs: 0, pollMs: 0, files, ...opts });
+  return { cache, files, adapter };
+}
+const seedFlat = (dir, { pages = [], rows = [], tombs = [] } = {}) => {
+  dir.put("denotation.json", JSON.stringify({ app: "denotation", format: "json", version: 1, exportedAt: "2026-01-01T00:00:00.000Z" }));
+  for (const p of pages) dir.put(`pages/${p.id}.json`, json(p));
+  for (const r of rows) dir.put(`rows/${r.id}.json`, json(r));
+  for (const t of tombs) dir.put(`tombstones/${t.id}.json`, json(t));
+};
+const readJson = (dir, path) => JSON.parse(dir.read(path));
+const manifest = (dir) => readJson(dir, "denotation.json");
+
+const WORKSPACE = {
+  pages: [repo("r1", "Notes"), repo("r2", "Work: Plans/2026"), doc("d1", "Intro", "r1"), doc("d2", "Sub", "d1"), db("db1", "Tasks", "r2"), doc("loose", "Loose page", null)],
+  rows: [row("row1", "db1"), row("row2", "db1")],
+  tombs: [{ id: "gone", collection: "pages", deletedAt: Date.now() - 1000 }]
+};
+
+// ---------- migration ----------
+test("a flat location moves to one folder per repository on the first sync; the old files go last", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  dir.put("pages/notes.txt", "mine");
+  dir.put("pages/broken.json", "{not json");
+  dir.put("Photos/cat.jpg", "jpeg");
+  const { adapter, cache } = device();
+  await adapter.connect(dir);
+  assert.equal(manifest(dir).layout, 2);
+  // layout
+  assert.deepEqual(readJson(dir, "Notes/repo.json").id, "r1");
+  assert.equal(readJson(dir, "Notes/pages/d1.json").title, "Intro");
+  assert.equal(readJson(dir, "Notes/pages/d2.json").parentId, "d1");
+  assert.equal(readJson(dir, "Work Plans 2026/repo.json").id, "r2", "illegal characters in the title are replaced");
+  assert.equal(readJson(dir, "Work Plans 2026/pages/db1.json").type, "database");
+  assert.equal(readJson(dir, "Work Plans 2026/rows/row1.json").dbId, "db1");
+  assert.equal(readJson(dir, "_workspace/pages/loose.json").title, "Loose page");
+  assert.equal(readJson(dir, "_workspace/tombstones/gone.json").collection, "pages");
+  // the old flat records are gone; what is not ours is untouched
+  for (const id of ["r1", "r2", "d1", "d2", "db1", "loose"]) assert.equal(dir.exists(`pages/${id}.json`), false, id);
+  assert.equal(dir.exists("rows/row1.json"), false);
+  assert.equal(dir.exists("tombstones/gone.json"), false);
+  assert.equal(dir.read("pages/notes.txt"), "mine");
+  assert.equal(dir.read("pages/broken.json"), "{not json");
+  assert.equal(dir.read("Photos/cat.jpg"), "jpeg");
+  // the browser copy holds every record, unchanged
+  assert.equal((await cache.list("pages")).length, 6);
+  assert.equal((await cache.list("rows")).length, 2);
+  assert.equal(stableJson(await cache.get("pages", "d1")), stableJson(WORKSPACE.pages[2]));
+  // the repository pages are only in repo.json (not also in pages/)
+  assert.equal(dir.exists("Notes/pages/r1.json"), false);
+});
+
+test("a second sync changes nothing (no writes) once the location is in layout 2", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  const { adapter } = device();
+  await adapter.connect(dir);
+  const writes = dir.stats.writes;
+  const removes = dir.stats.removes;
+  await adapter.syncNow();
+  assert.equal(dir.stats.writes - writes <= 1, true, "at most the manifest stamp");
+  assert.equal(dir.stats.removes, removes);
+});
+
+test("migration interrupted by a failing disk keeps every flat file; a retry finishes it with nothing lost", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  const before = dir.files().filter((f) => f.startsWith("pages/") || f.startsWith("rows/") || f.startsWith("tombstones/"));
+  let n = 0;
+  dir.hooks.beforeWrite = (path) => {
+    if (path.startsWith("Notes/") || path.startsWith("Work")) {
+      if (++n === 3) throw Object.assign(new Error("disk full"), { name: "QuotaExceededError" });
+    }
+  };
+  const { adapter } = device();
+  await assert.rejects(adapter.connect(dir), /disk full/);
+  assert.equal(manifest(dir).layout, undefined, "the location is still layout 1");
+  for (const f of before) assert.ok(dir.exists(f), `${f} is still there`);
+  dir.hooks.beforeWrite = null;
+  await adapter.syncNow();
+  assert.equal(manifest(dir).layout, 2);
+  for (const f of before) assert.equal(dir.exists(f), false, `${f} moved`);
+  assert.equal(readJson(dir, "Notes/pages/d2.json").title, "Sub");
+  assert.equal(readJson(dir, "Work Plans 2026/rows/row2.json").id, "row2");
+});
+
+test("interrupted after the manifest says layout 2 but before the old files are removed: strays are absorbed, nothing lost", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  let armed = true;
+  dir.hooks.beforeRemove = (path) => {
+    if (armed && /^(pages|rows|tombstones)\//.test(path)) throw new Error("connection lost");
+  };
+  const { adapter, cache } = device();
+  await assert.rejects(adapter.connect(dir), /connection lost/);
+  assert.equal(manifest(dir).layout, 2, "the new layout was verified and stamped first");
+  assert.ok(dir.exists("pages/d1.json"), "the old copy is still there");
+  armed = false;
+  await adapter.syncNow();
+  assert.equal(dir.exists("pages/d1.json"), false);
+  assert.equal((await cache.list("pages")).length, 6);
+  assert.equal(readJson(dir, "Notes/pages/d1.json").title, "Intro");
+});
+
+test("migration verifies what it wrote: a silently damaged write aborts it and the flat files stay", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  dir.hooks.beforeWrite = (path, data) => (path === "Notes/pages/d2.json" ? new TextEncoder().encode('{"id":"d2","type":"doc"}') : undefined);
+  const { adapter } = device();
+  await assert.rejects(adapter.connect(dir), /check failed/);
+  assert.equal(manifest(dir).layout, undefined);
+  assert.ok(dir.exists("pages/d2.json"));
+  assert.ok(dir.exists("pages/d1.json"));
+});
+
+test("a flat copy newer than the one in the repository folder wins when the migration is run again", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, { pages: [repo("r1", "Notes"), doc("d1", "Old title", "r1")] });
+  dir.put("Notes/repo.json", json(repo("r1", "Notes")));
+  dir.put("Notes/pages/d1.json", json(doc("d1", "Old title", "r1", { updatedAt: T0 + 10 })));
+  dir.put("pages/d1.json", json(doc("d1", "Newer title", "r1", { updatedAt: T0 + 20 })));
+  const { adapter } = device({});
+  await adapter.connect(dir);
+  assert.equal(readJson(dir, "Notes/pages/d1.json").title, "Newer title");
+  assert.equal(dir.exists("pages/d1.json"), false);
+});
+
+test("an empty new location starts in layout 2", async () => {
+  const dir = fakeFs("Vault");
+  const { adapter, cache } = device();
+  await cache.set("pages", "r1", repo("r1", "Notes"));
+  await cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+  await cache.set("pages", "x", doc("x", "Loose", null));
+  await adapter.connect(dir);
+  assert.equal(manifest(dir).layout, 2);
+  assert.equal(readJson(dir, "Notes/repo.json").title, "Notes");
+  assert.equal(readJson(dir, "Notes/pages/d1.json").title, "Intro");
+  assert.equal(readJson(dir, "_workspace/pages/x.json").title, "Loose");
+  assert.equal(dir.exists("pages"), false, "no flat folders are created");
+});
+
+test("a location written by a newer layout is never written", async () => {
+  const dir = fakeFs("Vault");
+  dir.put("denotation.json", JSON.stringify({ app: "denotation", format: "json", version: 1, layout: 3 }));
+  dir.put("Future/repo.json", json(repo("r9", "Future")));
+  const { adapter, cache } = device();
+  await cache.set("pages", "d1", doc("d1", "Mine", null));
+  const files = dir.files();
+  const before = dir.stats.writes;
+  await assert.rejects(adapter.connect(dir), (e) => e.code === "newer-layout");
+  assert.equal(adapter.status().state, "error");
+  assert.deepEqual(dir.files(), files);
+  assert.equal(dir.stats.writes, before);
+});
+
+// ---------- placement, renames and moves ----------
+test("renaming a repository renames its folder; moving a page moves its subtree; old folders disappear", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  const { adapter, cache } = device();
+  await adapter.connect(dir);
+  // rename Notes -> Journal
+  const r1 = await cache.get("pages", "r1");
+  await adapter.set("pages", "r1", { ...r1, title: "Journal", updatedAt: T0 + 100 });
+  await adapter.syncNow();
+  assert.equal(readJson(dir, "Journal/repo.json").title, "Journal");
+  assert.equal(readJson(dir, "Journal/pages/d1.json").title, "Intro");
+  assert.equal(readJson(dir, "Journal/pages/d2.json").parentId, "d1");
+  assert.equal(dir.exists("Notes/repo.json"), false);
+  assert.equal(dir.dirs().includes("Notes"), false, "the empty old folder is removed");
+  // move d1 (and so d2) to the other repository
+  const d1 = await cache.get("pages", "d1");
+  await adapter.set("pages", "d1", { ...d1, parentId: "r2", updatedAt: T0 + 200 });
+  await adapter.syncNow();
+  assert.equal(readJson(dir, "Work Plans 2026/pages/d1.json").parentId, "r2");
+  assert.equal(readJson(dir, "Work Plans 2026/pages/d2.json").title, "Sub", "the sub-page followed without being edited");
+  assert.equal(dir.exists("Journal/pages/d1.json"), false);
+  assert.equal(dir.exists("Journal/pages/d2.json"), false);
+});
+
+test("repositories with the same title get a short id tag; swapping two titles never overwrites a repo.json", async () => {
+  const dir = fakeFs("Vault");
+  const { adapter, cache } = device();
+  await cache.set("pages", "aaa111", repo("aaa111", "Alpha", { createdAt: T0 + 1, name: "alpha" }));
+  await cache.set("pages", "bbb222", repo("bbb222", "Beta", { createdAt: T0 + 2, name: "beta" }));
+  await cache.set("pages", "ccc333", repo("ccc333", "alpha", { createdAt: T0 + 3, name: "alpha2" }));
+  await adapter.connect(dir);
+  assert.equal(readJson(dir, "Alpha/repo.json").id, "aaa111");
+  assert.equal(readJson(dir, "alpha (ccc333)/repo.json").id, "ccc333", "a title that differs only by case is a clash on most file systems");
+  // swap Alpha <-> Beta
+  await adapter.set("pages", "aaa111", { ...(await cache.get("pages", "aaa111")), title: "Beta", updatedAt: T0 + 50 });
+  await adapter.set("pages", "bbb222", { ...(await cache.get("pages", "bbb222")), title: "Alpha", updatedAt: T0 + 50 });
+  await adapter.syncNow();
+  await adapter.syncNow();
+  const seen = new Set();
+  for (const f of dir.files().filter((x) => x.endsWith("/repo.json"))) seen.add(readJson(dir, f).id);
+  assert.deepEqual([...seen].sort(), ["aaa111", "bbb222", "ccc333"], "all three repositories survive");
+  assert.equal(readJson(dir, "Beta/repo.json").id, "aaa111");
+  assert.equal(readJson(dir, "Alpha/repo.json").id, "bbb222");
+});
+
+test("a repository folder is found by the id in repo.json, not by its name", async () => {
+  const dir = fakeFs("Vault");
+  const { adapter, cache } = device();
+  await cache.set("pages", "r1", repo("r1", "Notes"));
+  await cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+  await adapter.connect(dir);
+  // the user renames the folder by hand in the file manager
+  const files = dir.files().filter((f) => f.startsWith("Notes/"));
+  for (const f of files) dir.put(f.replace("Notes/", "My notes/"), dir.read(f));
+  for (const f of files) dir.remove(f);
+  const other = device();
+  await other.adapter.connect(dir);
+  assert.equal((await other.cache.get("pages", "d1")).title, "Intro", "found under its new folder name");
+  // and the next sync gives the folder its title again
+  await other.adapter.syncNow();
+  assert.equal(readJson(dir, "Notes/pages/d1.json").title, "Intro");
+  assert.equal(dir.exists("My notes/repo.json"), false);
+});
+
+test("folders that are not repositories are left alone and their names are not taken", async () => {
+  const dir = fakeFs("Vault");
+  dir.put("Notes/readme.txt", "my own folder");
+  const { adapter, cache } = device();
+  await cache.set("pages", "r1", repo("r1", "Notes"));
+  await adapter.connect(dir);
+  assert.equal(dir.read("Notes/readme.txt"), "my own folder");
+  assert.equal(readJson(dir, "Notes (r1)/repo.json").id, "r1");
+});
+
+test("a deleted row's tombstone sits next to where the row was; another device drops its copy", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  const a = device();
+  await a.adapter.connect(dir);
+  const b = device();
+  await b.adapter.connect(dir);
+  await a.adapter.remove("rows", "row1");
+  await a.adapter.syncNow();
+  assert.equal(dir.exists("Work Plans 2026/rows/row1.json"), false);
+  assert.equal(readJson(dir, "Work Plans 2026/tombstones/row1.json").collection, "rows");
+  await b.adapter.syncNow();
+  assert.equal(await b.cache.get("rows", "row1"), null);
+  assert.ok(await b.cache.get("rows", "row2"));
+});
+
+test("an older app writing flat files into a layout-2 location is absorbed on the next sync", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  const a = device();
+  await a.adapter.connect(dir);
+  // an old version (no layout check) pushes an edit and a new page the flat way
+  dir.put("pages/d1.json", json(doc("d1", "Edited by an old version", "r1", { updatedAt: T0 + 500 })));
+  dir.put("pages/fresh.json", json(doc("fresh", "Fresh", "r1", { updatedAt: T0 + 501 })));
+  await a.adapter.syncNow();
+  assert.equal((await a.cache.get("pages", "d1")).title, "Edited by an old version");
+  assert.equal(readJson(dir, "Notes/pages/d1.json").title, "Edited by an old version");
+  assert.equal(readJson(dir, "Notes/pages/fresh.json").title, "Fresh");
+  assert.equal(dir.exists("pages/d1.json"), false);
+  assert.equal(dir.exists("pages/fresh.json"), false);
+});
+
+test("autoPush writes edits into the right folder and a moved page triggers a full merge for its subtree", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  const a = device();
+  await a.adapter.connect(dir);
+  await a.adapter.set("pages", "d2", { ...(await a.cache.get("pages", "d2")), title: "Sub edited", updatedAt: T0 + 300 });
+  await a.adapter.pushNow();
+  assert.equal(readJson(dir, "Notes/pages/d2.json").title, "Sub edited");
+  const d1 = await a.cache.get("pages", "d1");
+  await a.adapter.set("pages", "d1", { ...d1, parentId: "r2", updatedAt: T0 + 400 });
+  await a.adapter.pushNow();
+  assert.equal(readJson(dir, "Work Plans 2026/pages/d1.json").parentId, "r2");
+  assert.equal(dir.exists("Notes/pages/d1.json"), false);
+  assert.equal(readJson(dir, "Work Plans 2026/pages/d2.json").title, "Sub edited", "the sub-page moved with it");
+  // a new repository gets its folder (repo.json first)
+  await a.adapter.set("pages", "r3", repo("r3", "Fresh repo", { createdAt: T0 + 600, updatedAt: T0 + 600 }));
+  await a.adapter.set("pages", "n1", doc("n1", "In the new repo", "r3", { updatedAt: T0 + 601 }));
+  await a.adapter.pushNow();
+  assert.equal(readJson(dir, "Fresh repo/repo.json").id, "r3");
+  assert.equal(readJson(dir, "Fresh repo/pages/n1.json").title, "In the new repo");
+});
+
+// ---------- files ----------
+const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 1, 2, 3, 4, 5, 6, 7, 8]);
+const imgBlock = (fileId) => ({ id: `b-${fileId}`, type: "image", src: "data:image/png;base64,AAAA", caption: "", file: `file:${fileId}` });
+
+test("an uploaded original is stored in the repository's files/ with a sidecar; unchanged files are never sent again", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Pics", "r1", { blocks: [imgBlock("f1")] }));
+  await addFile(a.files, { id: "f1", bytes: PNG, name: "Holiday photo.PNG", type: "image/png", width: 4, height: 6, alt: "A photo" });
+  await a.adapter.connect(dir);
+  assert.deepEqual([...dir.readBytes("Notes/files/f1.png")], [...PNG]);
+  const side = readJson(dir, "Notes/files/f1.png.json");
+  assert.equal(side.name, "Holiday photo.PNG");
+  assert.equal(side.type, "image/png");
+  assert.equal(side.size, PNG.length);
+  assert.match(side.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(side.alt, "A photo");
+  const bytesWritten = dir.stats.bytesWritten;
+  const writes = dir.stats.writes;
+  await a.adapter.syncNow();
+  await a.adapter.syncNow();
+  assert.equal(dir.stats.bytesWritten - bytesWritten < 400, true, "only the manifest stamp may be written again");
+  assert.equal(dir.stats.writes - writes <= 2, true);
+  // editing the caption sends the sidecar, not the bytes
+  await a.files.update("f1", { caption: "Beach" }, T0 + 9_000_000_000);
+  const before = dir.stats.bytesWritten;
+  await a.adapter.syncNow();
+  assert.equal(readJson(dir, "Notes/files/f1.png.json").caption, "Beach");
+  assert.equal(dir.stats.bytesWritten - before < 1500, true, "the original was not re-sent");
+});
+
+test("another device gets the sidecar at once and the bytes on demand, checked against the checksum", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Pics", "r1", { blocks: [imgBlock("f1")] }));
+  await addFile(a.files, { id: "f1", bytes: PNG, name: "p.png", type: "image/png" });
+  await a.adapter.connect(dir);
+  const b = device();
+  await b.adapter.connect(dir);
+  const meta = await b.files.getMeta("f1");
+  assert.equal(meta.name, "p.png");
+  assert.equal(await b.files.hasBytes("f1"), false, "not downloaded yet");
+  assert.deepEqual([...(await b.files.load("f1"))], [...PNG]);
+  assert.equal(await b.files.hasBytes("f1"), true, "kept after the first load");
+  // a damaged original is refused
+  dir.put("Notes/files/f1.png", new Uint8Array([1, 2, 3]));
+  const c = device();
+  await c.adapter.connect(dir);
+  await assert.rejects(c.files.load("f1"), /checksum|match/);
+});
+
+test("moving a page to another repository moves its file", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "r2", repo("r2", "Work", { createdAt: T0 + 2 }));
+  await a.cache.set("pages", "d1", doc("d1", "Pics", "r1", { blocks: [imgBlock("f1")] }));
+  await addFile(a.files, { id: "f1", bytes: PNG, name: "p.png", type: "image/png" });
+  await a.adapter.connect(dir);
+  assert.ok(dir.exists("Notes/files/f1.png"));
+  await a.adapter.set("pages", "d1", { ...(await a.cache.get("pages", "d1")), parentId: "r2", updatedAt: T0 + 700 });
+  await a.adapter.syncNow();
+  assert.deepEqual([...dir.readBytes("Work/files/f1.png")], [...PNG]);
+  assert.ok(dir.exists("Work/files/f1.png.json"));
+  assert.equal(dir.exists("Notes/files/f1.png"), false);
+  assert.equal(dir.exists("Notes/files/f1.png.json"), false);
+});
+
+test("an unreferenced file stays where it is; a repository rename moves it with the repository", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await addFile(a.files, { id: "orphan", bytes: PNG, name: "o.png", type: "image/png" });
+  await a.cache.set("pages", "d1", doc("d1", "Pics", "r1", { blocks: [imgBlock("orphan")] }));
+  await a.adapter.connect(dir);
+  await a.adapter.set("pages", "d1", { ...(await a.cache.get("pages", "d1")), blocks: [], updatedAt: T0 + 5000 });
+  await a.adapter.syncNow();
+  assert.ok(dir.exists("Notes/files/orphan.png"), "nothing is deleted when the last reference goes");
+  await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), title: "Renamed", updatedAt: T0 + 6000 });
+  await a.adapter.syncNow();
+  assert.ok(dir.exists("Renamed/files/orphan.png"));
+  assert.equal(dir.exists("Notes/files/orphan.png"), false);
+});
+
+test("files without a place to live (no IndexedDB, no file store) are simply not synced", async () => {
+  const dir = fakeFs("Vault");
+  const a = device({ files: null });
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.adapter.connect(dir);
+  assert.ok(dir.exists("Notes/repo.json"));
+  assert.equal(dir.files().some((f) => f.includes("/files/")), false);
+});
+
+test("an embedded picture gets a file with a deterministic id, the preview stays, updatedAt is unchanged, and it syncs", async () => {
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const dir = fakeFs("Vault");
+  seedFlat(dir, { pages: [repo("r1", "Notes"), doc("d1", "Pics", "r1", { blocks: [{ id: "b1", type: "image", src: png, caption: "x" }], iconFile: { src: png, name: "logo.svg", size: 999, width: 40, height: 40, type: "image/svg+xml" } })] });
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", JSON.parse(dir.read("pages/d1.json")));
+  await a.adapter.connect(dir);
+  const d1 = await a.cache.get("pages", "d1");
+  assert.match(d1.blocks[0].file, /^file:img-[0-9a-f]{32}$/);
+  assert.equal(d1.blocks[0].src, png, "the preview is kept");
+  assert.equal(d1.updatedAt, T0 + 2, "linking does not touch the edit time");
+  assert.equal(d1.iconFile.file, d1.blocks[0].file, "the same picture is stored once");
+  const id = d1.blocks[0].file.slice(5);
+  assert.ok(dir.exists(`Notes/files/${id}.png`));
+  const side = readJson(dir, `Notes/files/${id}.png.json`);
+  assert.equal(side.legacy, true);
+  // a second device ends with the same ids
+  const b = device();
+  await b.adapter.connect(dir);
+  assert.equal((await b.cache.get("pages", "d1")).blocks[0].file, d1.blocks[0].file);
+});
+
+// ---------- encryption ----------
+import { createKeyFile, createKeyring, isEnvelope, isSealedBytes, openBytes, decryptText } from "../../source/app/js/crypto.js";
+const FASTK = 1000;
+async function encSetup() {
+  const storage = memStorage();
+  const keyring = createKeyring({ storage });
+  const { file, dek } = await createKeyFile({ pin: "1234", iterations: FASTK });
+  keyring.adopt(dek, file);
+  return { storage, keyring, dek, file };
+}
+const encDevice = (enc, extra = {}) => {
+  const cache = createMemoryAdapter();
+  const files = createMemoryFileStore();
+  const adapter = createFolderAdapter(cache, { storage: enc.storage, keyring: enc.keyring, registry: createLocationRegistry({ storage: memStorage(), handles: memoryHandles() }), mergeOnFocus: false, cooldownMs: 0, pollMs: 0, files, ...extra });
+  return { cache, files, adapter };
+};
+const allText = (dir) => dir.files().map((f) => `${f}\n${new TextDecoder("latin1").decode(dir.readBytes(f))}`).join("\n");
+
+test("encrypted location in layout 2: folders are named by id (no titles), records, sidecars and originals are encrypted", async () => {
+  const enc = await encSetup();
+  const dir = fakeFs("Vault");
+  seedFlat(dir, { pages: [repo("r1", "Secret diary"), doc("d1", "Private page", "r1", { blocks: [imgBlock("f1")] })], rows: [] });
+  const a = encDevice(enc);
+  await a.cache.set("pages", "r1", repo("r1", "Secret diary"));
+  await a.cache.set("pages", "d1", doc("d1", "Private page", "r1", { blocks: [imgBlock("f1")] }));
+  await addFile(a.files, { id: "f1", bytes: PNG, name: "passport scan.png", type: "image/png" });
+  await a.adapter.connect(dir);
+  const res = await a.adapter.setEncryption(true);
+  assert.equal(res[0].error, undefined, res[0].error);
+  await a.adapter.syncNow();
+  const text = allText(dir);
+  assert.ok(!/Secret diary|Private page|passport|diary/.test(text), "no title or file name in clear, in names or content");
+  assert.ok(dir.exists("r1/repo.json"), "folder named by the repository id");
+  assert.ok(isEnvelope(readJson(dir, "r1/repo.json")));
+  assert.ok(isEnvelope(readJson(dir, "r1/pages/d1.json")));
+  assert.ok(isEnvelope(readJson(dir, "r1/files/f1.png.json")));
+  assert.ok(isSealedBytes(dir.readBytes("r1/files/f1.png")));
+  assert.ok(!dir.dirs().includes("Secret diary"));
+  // another browser with the key reads it all, and gets the original on demand
+  const b = encDevice(enc);
+  await b.adapter.connect(dir);
+  assert.equal((await b.cache.get("pages", "d1")).title, "Private page");
+  assert.equal((await b.files.getMeta("f1")).name, "passport scan.png");
+  assert.deepEqual([...(await b.files.load("f1"))], [...PNG]);
+  // turning it off again restores titles as folder names and plain files
+  const off = await a.adapter.setEncryption(false);
+  assert.equal(off[0].error, undefined, off[0].error);
+  assert.ok(dir.exists("Secret diary/repo.json"), "titles are back");
+  assert.equal(dir.exists("r1/repo.json"), false, dir.files().join(", "));
+  assert.equal(readJson(dir, "Secret diary/pages/d1.json").title, "Private page");
+  assert.deepEqual([...dir.readBytes("Secret diary/files/f1.png")], [...PNG]);
+  assert.equal(readJson(dir, "Secret diary/files/f1.png.json").name, "passport scan.png");
+});
+
+test("an encrypted flat location is migrated with its records re-written as envelopes under opaque folder names", async () => {
+  const enc = await encSetup();
+  const { encryptText } = await import("../../source/app/js/crypto.js");
+  const dir = fakeFs("Vault");
+  dir.put("denotation.json", JSON.stringify({ app: "denotation", format: "json", version: 1, encrypted: true, keyId: enc.keyring.kid }));
+  dir.put("keys.json", JSON.stringify(enc.file));
+  for (const [col, rec] of [["pages", repo("r1", "Secret diary")], ["pages", doc("d1", "Private page", "r1")], ["rows", row("row1", "db1")], ["pages", db("db1", "Tasks", "r1")]]) {
+    dir.put(`${col}/${rec.id}.json`, JSON.stringify(await encryptText(enc.dek, enc.keyring.kid, col, rec.id, JSON.stringify(rec))));
+  }
+  const a = encDevice(enc);
+  await a.adapter.connect(dir);
+  assert.equal(manifest(dir).layout, 2);
+  assert.equal(manifest(dir).encrypted, true, "encryption fields survive");
+  assert.ok(isEnvelope(readJson(dir, "r1/repo.json")));
+  assert.equal(JSON.parse(await decryptText(enc.dek, "pages", "d1", readJson(dir, "r1/pages/d1.json"))).title, "Private page");
+  assert.equal(dir.exists("pages/d1.json"), false);
+  assert.ok(!/Secret diary|Private page/.test(allText(dir)));
+  assert.equal((await a.cache.get("rows", "row1")).dbId, "db1");
+});
+
+test("without the key an encrypted layout-2 location is locked and nothing is written", async () => {
+  const enc = await encSetup();
+  const dir = fakeFs("Vault");
+  const a = encDevice(enc);
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.adapter.connect(dir);
+  await a.adapter.setEncryption(true);
+  const files = dir.files();
+  const writes = dir.stats.writes;
+  const other = { storage: memStorage(), keyring: createKeyring({ storage: memStorage() }) };
+  const b = encDevice(other);
+  await b.cache.set("pages", "x", doc("x", "Mine", null));
+  await assert.rejects(b.adapter.connect(dir), /locked|encrypted|unlock/i);
+  assert.deepEqual(dir.files(), files);
+  assert.equal(dir.stats.writes, writes);
+});
+
+// ---------- backups, manual mode, interrupted uploads ----------
+test("a backup in layout 2 is copy-only: foreign records stay, renames and files follow, a flat backup is migrated", async () => {
+  const main = fakeFs("Main");
+  const bak = fakeFs("Backup");
+  seedFlat(bak, { pages: [repo("r1", "Notes"), doc("old", "Only in the backup", "r1")] });
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Intro", "r1", { blocks: [imgBlock("f1")] }));
+  await addFile(a.files, { id: "f1", bytes: PNG, name: "p.png", type: "image/png" });
+  await a.adapter.connect(main);
+  await a.adapter.addLocation(bak, { role: "backup" });
+  assert.equal(manifest(bak).layout, 2, "the flat backup was moved");
+  assert.equal(readJson(bak, "Notes/pages/old.json").title, "Only in the backup", "a record only the backup has is kept");
+  assert.equal(readJson(bak, "Notes/pages/d1.json").title, "Intro");
+  assert.ok(bak.exists("Notes/files/f1.png"));
+  await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), title: "Journal", updatedAt: T0 + 90 });
+  await a.adapter.syncNow();
+  await a.adapter.backupNow();
+  assert.equal(readJson(bak, "Journal/pages/d1.json").title, "Intro");
+  assert.equal(readJson(bak, "Journal/pages/old.json").title, "Only in the backup", "followed the rename, not deleted");
+  assert.ok(bak.exists("Journal/files/f1.png"));
+  assert.equal(bak.exists("Notes/pages/d1.json"), false);
+});
+
+test("manual mode: connecting only reads (a flat location is not touched); Push migrates it", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, WORKSPACE);
+  const before = dir.files();
+  const a = device({ mode: "manual" });
+  await a.adapter.connect(dir);
+  assert.deepEqual(dir.files(), before, "nothing written or moved");
+  assert.equal(a.adapter.status().incoming > 0, true);
+  await a.adapter.pull({ force: true });
+  assert.deepEqual(dir.files(), before, "pull never writes to the location");
+  assert.equal((await a.cache.list("pages")).length, 6);
+  await a.adapter.push({ force: true });
+  assert.equal(manifest(dir).layout, 2);
+  assert.equal(readJson(dir, "Notes/pages/d1.json").title, "Intro");
+});
+
+test("an upload that fails halfway leaves no sidecar (bytes first, sidecar last); the retry completes it", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Pics", "r1", { blocks: [imgBlock("f1")] }));
+  await addFile(a.files, { id: "f1", bytes: PNG, name: "p.png", type: "image/png" });
+  dir.hooks.beforeWrite = (path) => {
+    if (path.endsWith("files/f1.png")) throw new Error("connection lost");
+  };
+  await a.adapter.connect(dir); // one bad file does not fail the sync: the records are in, the file is reported
+  assert.equal(dir.exists("Notes/files/f1.png.json"), false);
+  assert.match(a.adapter.status().locations[0].fileProblems[0], /connection lost/);
+  assert.equal(readJson(dir, "Notes/repo.json").id, "r1");
+  dir.hooks.beforeWrite = null;
+  await a.adapter.syncNow();
+  assert.deepEqual([...dir.readBytes("Notes/files/f1.png")], [...PNG]);
+  assert.ok(dir.exists("Notes/files/f1.png.json"));
+});
+
+test("a damaged sidecar or an unrelated file in files/ is skipped, never removed", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.adapter.connect(dir);
+  dir.put("Notes/files/bad.png.json", "{oops");
+  dir.put("Notes/files/readme.txt", "mine");
+  dir.put("Notes/pages/odd.json", "[1,2]");
+  const b = device();
+  await b.adapter.connect(dir);
+  await b.adapter.syncNow();
+  assert.equal(dir.read("Notes/files/bad.png.json"), "{oops");
+  assert.equal(dir.read("Notes/files/readme.txt"), "mine");
+  assert.equal(dir.read("Notes/pages/odd.json"), "[1,2]");
+});
+
+// ---------- review regressions (data-loss cases) ----------
+import { fakeFs as fakeFsCi } from "./fixtures/fake-fs-ci.js";
+
+test("deleting a repository and its page: the tombstones stay visible, nothing is resurrected on any device", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+  await a.cache.set("pages", "keep", doc("keep", "Keep", null));
+  await a.adapter.connect(dir);
+  const b = device();
+  await b.adapter.connect(dir);
+  assert.ok(await b.cache.get("pages", "d1"));
+  await a.adapter.remove("pages", "d1");
+  await a.adapter.remove("pages", "r1");
+  await a.adapter.syncNow();
+  await b.adapter.syncNow();
+  assert.equal(await b.cache.get("pages", "d1"), null);
+  assert.equal(await b.cache.get("pages", "r1"), null);
+  await a.adapter.syncNow();
+  assert.equal(await a.cache.get("pages", "d1"), null, "not resurrected");
+  assert.equal(await a.cache.get("pages", "r1"), null);
+  assert.ok(await a.cache.get("pages", "keep"));
+});
+
+test("an interrupted repository rename loses nothing: records stay found, the next sync finishes it", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+  await a.cache.set("pages", "d2", doc("d2", "Two", "r1"));
+  await a.adapter.connect(dir);
+  await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), title: "Journal", updatedAt: T0 + 100 });
+  dir.hooks.beforeWrite = (p) => {
+    if (p.startsWith("Journal/pages/")) throw new Error("network lost");
+  };
+  await assert.rejects(a.adapter.syncNow(), /network lost/);
+  dir.hooks.beforeWrite = null;
+  const b = device();
+  await b.adapter.connect(dir);
+  assert.ok(await b.cache.get("pages", "d1"));
+  assert.ok(await b.cache.get("pages", "d2"));
+  await a.adapter.syncNow();
+  assert.equal(readJson(dir, "Journal/pages/d1.json").title, "Intro");
+  assert.equal(dir.exists("Notes/repo.json"), false, "the old repo.json went last, with the folder empty");
+  assert.equal(dir.dirs().includes("Notes"), false);
+});
+
+test("an edit made while the flat files are being migrated is not deleted unseen", async () => {
+  const dir = fakeFs("Vault");
+  seedFlat(dir, { pages: [repo("r1", "Notes"), doc("d1", "Intro", "r1")] });
+  let fired = false;
+  dir.hooks.beforeWrite = (p) => {
+    if (!fired && p === "Notes/pages/d1.json") {
+      fired = true;
+      queueMicrotask(() => dir.put("pages/d1.json", json(doc("d1", "EDITED BY AN OLD APP", "r1", { updatedAt: T0 + 999 }))));
+    }
+  };
+  const a = device();
+  await a.adapter.connect(dir);
+  const mid = (await a.cache.get("pages", "d1")).title;
+  assert.ok(["Intro", "EDITED BY AN OLD APP"].includes(mid));
+  await a.adapter.syncNow();
+  assert.equal((await a.cache.get("pages", "d1")).title, "EDITED BY AN OLD APP");
+  assert.equal(readJson(dir, "Notes/pages/d1.json").title, "EDITED BY AN OLD APP");
+  assert.equal(dir.exists("pages/d1.json"), false);
+});
+
+test("a case-only rename on a case-insensitive storage keeps everything", async () => {
+  const dir = fakeFsCi("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+  await a.adapter.connect(dir);
+  await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), title: "notes", updatedAt: T0 + 100 });
+  await a.adapter.syncNow();
+  await a.adapter.syncNow();
+  const b = device();
+  await b.adapter.connect(dir);
+  assert.equal((await b.cache.get("pages", "r1")).title, "notes");
+  assert.equal((await b.cache.get("pages", "d1")).title, "Intro");
+  assert.equal(dir.files().filter((f) => /repo\.json$/i.test(f)).length, 1);
+});
+
+test("a stale device can't bring back a row deleted before a repository rename (tombstones move with the rename)", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+  await a.cache.set("pages", "d2", doc("d2", "Doomed", "r1"));
+  await a.adapter.connect(dir);
+  await a.adapter.remove("pages", "d2");
+  await a.adapter.syncNow();
+  await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), title: "Journal", updatedAt: T0 + 100 });
+  await a.adapter.syncNow();
+  assert.ok(Object.keys(Object.fromEntries(dir.files().map((f) => [f, 1]))).some((f) => /tombstones\/d2\.json$/.test(f)));
+  const b = device();
+  await b.cache.set("pages", "r1", repo("r1", "Notes"));
+  await b.cache.set("pages", "d2", doc("d2", "Doomed", "r1"));
+  await b.adapter.connect(dir);
+  await a.adapter.syncNow();
+  assert.equal(await a.cache.get("pages", "d2"), null);
+  assert.equal(await b.cache.get("pages", "d2"), null);
+});
+
+test("a repo.json that can't be read aborts the sync; nothing is written, moved or resurrected", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+  await a.adapter.connect(dir);
+  dir.put("Notes/repo.json", "{damaged");
+  const files = dir.files();
+  const writes = dir.stats.writes;
+  await assert.rejects(a.adapter.syncNow(), (e) => e.code === "unreadable");
+  assert.deepEqual(dir.files(), files);
+  assert.equal(dir.stats.writes, writes);
+});
+
+test("one damaged original does not fail the sync; other files and the records go on", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Pics", "r1", { blocks: [imgBlock("f1"), imgBlock("f2")] }));
+  await addFile(a.files, { id: "f1", bytes: PNG, name: "one.png", type: "image/png" });
+  await addFile(a.files, { id: "f2", bytes: new Uint8Array([5, 5, 5, 5]), name: "two.png", type: "image/png" });
+  await a.adapter.connect(dir);
+  dir.put("Notes/files/f1.png", new Uint8Array([9, 9]));
+  await a.files.update("f1", { caption: "x" }, T0 * 2); // new sidecar edit: re-sent with the bytes check
+  await a.cache.set("pages", "r1", repo("r1", "Renamed", { updatedAt: T0 + 50 }));
+  await a.adapter.syncNow();
+  assert.ok(dir.exists("Renamed/files/f2.png") || dir.exists("Notes/files/f2.png"), "the other file is fine");
+  assert.equal(a.adapter.status().state, "synced");
+});
+
+test("an auto push never overwrites another repository's repo.json with a stale folder name", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.adapter.connect(dir);
+  // another repository took the name "Notes" in the meantime (same stamp left alone, so no full merge is forced)
+  dir.put("Notes/repo.json", json(repo("r9", "Notes")));
+  await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), blocks: [{ id: "b", type: "p", text: "x" }], updatedAt: T0 + 5 });
+  await a.adapter.pushNow().catch(() => {});
+  assert.equal(readJson(dir, "Notes/repo.json").id, "r9", "the other repository's file is untouched");
+});
+
+// ---------- second review ----------
+const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+test("a page with a legacy embedded picture can be deleted and its repository renamed; nothing comes back after 91 days", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d0", doc("d0", "plain", "r1"));
+  await a.adapter.connect(dir);
+  dir.put("Notes/pages/d1.json", json(doc("d1", "Pic", "r1", { updatedAt: T0 + 50, blocks: [{ id: "b1", type: "image", src: PIXEL }] }))); // an older app / the MCP server
+  await a.adapter.syncNow();
+  assert.ok((await a.cache.get("pages", "d1")).blocks[0].file, "linked in the browser copy");
+  await a.adapter.remove("pages", "d1");
+  await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), title: "Journal", updatedAt: T0 + 100 });
+  await a.adapter.syncNow();
+  await a.adapter.syncNow();
+  assert.equal(dir.files().some((f) => /pages\/d1\.json$/.test(f)), false, "the deleted page's file is gone");
+  const real = Date.now;
+  Date.now = () => real() + 91 * 24 * 3600 * 1000;
+  try {
+    await a.adapter.syncNow();
+    await a.adapter.syncNow();
+    const b = device();
+    await b.adapter.connect(dir);
+    assert.equal(await a.cache.get("pages", "d1"), null);
+    assert.equal(await b.cache.get("pages", "d1"), null);
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("the user's own copy of a repository folder (with or without repo.json) is not consumed", async () => {
+  for (const withRepo of [true, false]) {
+    const dir = fakeFs("Vault");
+    const a = device();
+    await a.cache.set("pages", "r1", repo("r1", "Notes"));
+    await a.cache.set("pages", "d1", doc("d1", "Intro v1", "r1"));
+    await a.adapter.connect(dir);
+    for (const f of dir.files().filter((x) => x.startsWith("Notes/"))) if (withRepo || !f.endsWith("repo.json")) dir.put(f.replace("Notes/", "Notes backup 2025/"), dir.read(f));
+    const backup = dir.files().filter((f) => f.startsWith("Notes backup 2025/")).map((f) => [f, dir.read(f)]);
+    await a.adapter.set("pages", "d1", { ...(await a.cache.get("pages", "d1")), title: "Intro v2", updatedAt: T0 + 500 });
+    await a.adapter.syncNow();
+    await a.adapter.syncNow();
+    assert.equal(readJson(dir, "Notes/pages/d1.json").title, "Intro v2");
+    for (const [f, text] of backup) assert.equal(dir.read(f), text, `${f} (repo.json: ${withRepo}) untouched`);
+  }
+});
+
+test("deleting a repository on one device leaves the files other repositories use readable by everyone", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await addFile(a.files, { bytes: new Uint8Array([1, 2, 3, 4]), name: "x.bin", type: "application/octet-stream", id: "f1" });
+  await a.cache.set("pages", "r1", repo("r1", "Alpha"));
+  await a.cache.set("pages", "r2", repo("r2", "Beta", { createdAt: T0 + 2 }));
+  await a.cache.set("pages", "d1", doc("d1", "A", "r1", { blocks: [{ id: "b", type: "image", src: "data:image/png;base64,AAAA", file: "file:f1" }] }));
+  await a.cache.set("pages", "d2", doc("d2", "B", "r2", { blocks: [{ id: "b", type: "image", src: "data:image/png;base64,AAAA", file: "file:f1" }] }));
+  await a.adapter.connect(dir);
+  const b = device();
+  await b.adapter.connect(dir);
+  await b.adapter.remove("pages", "d1");
+  await b.adapter.remove("pages", "r1");
+  await b.adapter.pushNow();
+  await b.adapter.syncNow();
+  assert.ok(dir.files().some((f) => /^Beta\/files\/f1\./.test(f)), "the shared file moved to the repository that still uses it");
+  const c = device();
+  await c.adapter.connect(dir);
+  assert.deepEqual([...(await c.files.load("f1"))], [1, 2, 3, 4]);
+});
+
+test("registered flush hooks run before another tab's database upgrade closes this tab's connection", async () => {
+  const { createFakeIndexedDB } = await import("./fixtures/fake-idb.js");
+  const { openIndexedDbAdapter, registerFlushHook, IDB_NAME } = await import("../../source/app/js/adapters/indexeddb.js");
+  const fake = createFakeIndexedDB();
+  const a = await openIndexedDbAdapter({ indexedDB: fake.indexedDB, IDBKeyRange: fake.IDBKeyRange, storage: memStorage(), Channel: null, locks: null });
+  let flushed = 0;
+  const off = registerFlushHook(async () => void flushed++);
+  const reloads = [];
+  globalThis.location = { reload: () => reloads.push(1) };
+  try {
+    await new Promise((res) => {
+      const r = fake.indexedDB.open(IDB_NAME, 3);
+      r.onupgradeneeded = () => {};
+      r.onsuccess = () => {
+        r.result.close();
+        res();
+      };
+    });
+    assert.equal(flushed, 1);
+    assert.equal(reloads.length, 1);
+  } finally {
+    off();
+    delete globalThis.location;
+    a.close();
+  }
+});

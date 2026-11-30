@@ -90,7 +90,7 @@ test("initialize, ping, tools/list and protocol errors", async (t) => {
   s.send({ jsonrpc: "2.0", method: "notifications/initialized" });
   assert.deepEqual((await s.request("ping")).result, {});
   const names = (await s.request("tools/list")).result.tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ["add_row", "create_page", "delete_page", "delete_row", "evaluate_formula", "export", "get_links", "get_reference", "list_pages", "read_page", "search", "update_page", "update_row"]);
+  assert.deepEqual(names, ["add_row", "create_page", "delete_page", "delete_row", "evaluate_formula", "export", "get_links", "get_reference", "list_files", "list_pages", "read_page", "search", "update_page", "update_row"]);
   for (const tool of (await s.request("tools/list")).result.tools) assert.equal(tool.inputSchema.type, "object");
   assert.equal((await s.request("nope/method")).error.code, -32601);
   assert.equal((await s.request("tools/call", { name: "rm_rf" })).error.code, -32602);
@@ -277,7 +277,7 @@ test("--read-only hides and refuses write tools", async (t) => {
   const s = startServer(dir, ["--read-only"]);
   t.after(() => s.stop());
   const names = (await s.request("tools/list")).result.tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ["evaluate_formula", "export", "get_links", "get_reference", "list_pages", "read_page", "search"]);
+  assert.deepEqual(names, ["evaluate_formula", "export", "get_links", "get_reference", "list_files", "list_pages", "read_page", "search"]);
   const r = await s.request("tools/call", { name: "update_page", arguments: { id: "doc-shared", title: "x" } });
   assert.ok(r.error);
   assert.equal((await s.call("read_page", { id: "doc-diary" })).data.title, "Diary");
@@ -330,6 +330,16 @@ function dirHandle(p) {
   };
 }
 
+/** Path of a record file in a layout-2 folder (any repository folder or _workspace), or null. */
+function findRecord(dir, col, id) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    const f = path.join(dir, ent.name, col, `${id}.json`);
+    if (fs.existsSync(f)) return f;
+  }
+  return fs.existsSync(path.join(dir, col, `${id}.json`)) ? path.join(dir, col, `${id}.json`) : null;
+}
+
 test("end to end: the app's folder sync picks up MCP writes and deletes; app writes permissions.json", async (t) => {
   const { createMemoryAdapter } = await import("../../source/app/js/adapters/memory.js");
   const { createFolderAdapter } = await import("../../source/app/js/adapters/folder.js");
@@ -362,11 +372,12 @@ test("end to end: the app's folder sync picks up MCP writes and deletes; app wri
   assert.ok(await app.get("rows", made.data.created.id));
   assert.equal(await app.get("rows", "row-milk"), null, "row deleted by the assistant is not pushed back");
   await app.flush();
-  assert.ok(!fs.existsSync(path.join(dir, "rows", "row-milk.json")));
-  // A row the app changed after the deletion wins and is written back.
+  assert.ok(!findRecord(dir, "rows", "row-milk"), "no copy of the deleted row is left (the app moved the folder to layout 2 on connect)");
+  // A row the app changed after the deletion wins and is written back (into its repository's folder).
   await app.set("rows", "row-eggs", { ...(await app.get("rows", "row-eggs")), updatedAt: Date.now() + 1000 });
   await app.flush();
-  assert.ok(fs.existsSync(path.join(dir, "rows", "row-eggs.json")));
+  assert.ok(findRecord(dir, "rows", "row-eggs"));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "denotation.json"), "utf8")).layout, 2);
 });
 
 test("embedded images survive a read -> update round trip", async (t) => {
@@ -428,4 +439,69 @@ test("archived pages are hidden from list_pages and search unless asked", async 
   const hits = await s.call("search", { query: "archived-status", includeArchived: true });
   assert.deepEqual(hits.data.results.map((h) => [h.id, h.archived]), [["doc-arch", true]]);
   assert.equal((await s.call("list_pages", { includeArchived: "yes" })).error, true);
+});
+
+test("layout 2: the server reads repository folders and _workspace, writes into the right folder, lists files without content", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "denotation-l2-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const put = (p, v) => {
+    fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
+    fs.writeFileSync(path.join(dir, p), typeof v === "string" ? v : JSON.stringify(v));
+  };
+  const NOW = Date.now();
+  const page = (id, type, title, parentId) => ({ id, type, title, parentId, createdAt: NOW, updatedAt: NOW, blocks: [] });
+  put("denotation.json", { app: "denotation", format: "json", version: 1, layout: 2, rev: 1, writer: "w-x", updatedAt: NOW });
+  put("Notes/repo.json", page("repo-open", "repo", "Notes", null));
+  put("Notes/pages/doc-a.json", page("doc-a", "doc", "Alpha", "repo-open"));
+  put("_workspace/pages/doc-loose.json", page("doc-loose", "doc", "Loose", null));
+  put("Notes/files/f1.png", "BYTES");
+  put("Notes/files/f1.png.json", { id: "f1", name: "Cat photo.png", type: "image/png", size: 5, sha256: "a".repeat(64), ext: "png", createdAt: 1, updatedAt: 1, alt: "A cat" });
+  put("pages/doc-stray.json", page("doc-stray", "doc", "Stray from an old version", "repo-open"));
+  put("permissions.json", { v: 1, updatedAt: NOW, broad: { read: "yes", create: "yes", edit: "yes", delete: "yes" }, pages: {} });
+  const s = startServer(dir);
+  t.after(() => s.stop());
+  const list = await s.call("list_pages", {});
+  const ids = list.data.pages.map((p) => p.id).sort();
+  assert.deepEqual(ids, ["doc-a", "doc-loose", "doc-stray", "repo-open"]);
+  const files = await s.call("list_files", {});
+  assert.equal(files.data.files.length, 1);
+  assert.equal(files.data.files[0].name, "Cat photo.png");
+  assert.equal(files.data.files[0].repository, "Notes");
+  assert.ok(!files.text.includes("BYTES"));
+  const made = await s.call("create_page", { title: "New doc", parentId: "repo-open" });
+  assert.equal(made.error, false, made.text);
+  assert.ok(fs.existsSync(path.join(dir, "Notes/pages", `${made.data.created?.id ?? made.data.id}.json`)), "written in the repository's folder");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "denotation.json"), "utf8")).layout, 2, "the stamp keeps layout 2");
+  assert.equal((await s.call("update_page", { id: "doc-stray", title: "Edited" })).error, false);
+  assert.ok(fs.existsSync(path.join(dir, "Notes/pages/doc-stray.json")) && !fs.existsSync(path.join(dir, "pages/doc-stray.json")), "a stray flat copy moves into the folder");
+  // a newer layout is refused
+  put("denotation.json", { app: "denotation", format: "json", version: 1, layout: 3 });
+  const bad = await s.call("list_pages", {});
+  assert.equal(bad.error, true);
+});
+
+test("layout 2: a hand-made copy of a repository folder doesn't pick the folder; stale copies are only removed when unchanged and ours", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "denotation-l2b-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const put = (p, v) => {
+    fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
+    fs.writeFileSync(path.join(dir, p), JSON.stringify(v));
+  };
+  const NOW = Date.now();
+  const page = (id, type, title, parentId, extra = {}) => ({ id, type, title, parentId, createdAt: NOW, updatedAt: NOW, blocks: [], ...extra });
+  put("denotation.json", { app: "denotation", format: "json", version: 1, layout: 2, rev: 1, writer: "w-x", updatedAt: NOW });
+  put("Notes/repo.json", page("repo-open", "repo", "Notes", null, { updatedAt: NOW + 10 }));
+  put("Notes/pages/doc-a.json", page("doc-a", "doc", "Alpha", "repo-open"));
+  // a copy made by hand, older, whose name sorts before "Notes"
+  put("Archive/repo.json", page("repo-open", "repo", "Notes", null, { updatedAt: NOW }));
+  put("Archive/pages/doc-a.json", page("doc-a", "doc", "Alpha OLD", "repo-open", { updatedAt: NOW - 5 }));
+  put("permissions.json", { v: 1, updatedAt: NOW, broad: { read: "yes", create: "yes", edit: "yes", delete: "yes" }, pages: {} });
+  const s = startServer(dir);
+  t.after(() => s.stop());
+  const made = await s.call("create_page", { title: "New doc", parentId: "repo-open" });
+  assert.equal(made.error, false, made.text);
+  const id = made.data.created?.id ?? made.data.id;
+  assert.ok(fs.existsSync(path.join(dir, "Notes/pages", `${id}.json`)), "the repository's newest folder is used");
+  assert.equal((await s.call("update_page", { id: "doc-a", title: "Alpha 2" })).error, false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "Archive/pages/doc-a.json"), "utf8")).title, "Alpha OLD", "the user's older copy is left alone");
 });

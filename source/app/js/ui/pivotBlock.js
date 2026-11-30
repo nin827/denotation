@@ -1,6 +1,6 @@
 import { colLabel } from "../columnNames.js";
 import { h } from "./dom.js";
-import { loadRelated, hasRelations } from "../relations.js";
+import { hydrateRelated, hasRelations } from "../relations.js";
 import { ico } from "../icons/index.js";
 import { setBlockMenu } from "./blockExtras.js";
 import {
@@ -70,7 +70,7 @@ export function pivotBody(b, inst, a) {
     else {
       const rows = await ctx.ws.listRows(data.id);
       // relation fields group by their rows' titles
-      if (hasRelations(data.columns)) await loadRelated(ctx.ws, data.columns, { pages: ctx.livePages?.() ?? null, self: { db: data, rows } }).catch(() => null);
+      if (hasRelations(data.columns)) await hydrateRelated(ctx.ws, data.columns, rows, { pages: ctx.livePages?.() ?? null, self: { db: data, rows } }).catch(() => null);
       const t = pivotTable(data.columns, rows, cfg);
       const num = (v, cls) => h("td", { class: cls }, formatCell(v));
       body = h("div", { class: "pivot-wrap" }, h(

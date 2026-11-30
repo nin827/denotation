@@ -5,7 +5,7 @@
 // Layout: the app's own folder (scope Files.ReadWrite.AppFolder; "Apps/<app name>" in the user's OneDrive),
 //   one sub-folder per workspace: approot/<folder>/denotation.json, pages/<id>.json, ...
 //   Paths map 1:1 onto Graph path addressing (/me/drive/special/approot:/<folder>/<path>:), which also creates
-//   missing parent folders on upload. OneDrive names are unique per folder, so there are no duplicates.
+//   missing parent folders on upload (so layout v2's <repository>/pages/<id>.json needs no extra calls). OneDrive names are unique per folder, so there are no duplicates.
 // Lost updates: denotation.json and keys.json are written with If-Match (the eTag from this device's last read)
 //   or If-None-Match: * (it was missing when read). On a conflict (412) for denotation.json the file is written
 //   again with its rev raised by one more, so every reader, this device included, sees a changed stamp and runs a
@@ -204,6 +204,13 @@ export function onedriveProvider(handle, deps = {}) {
         throw Object.assign(new Error(`${path} was changed on another device at the same time. Try again.`), { code: "conflict" });
       }
       throw fail(`save ${path}`, res);
+    },
+    /** Delete an EMPTY folder (one with anything in it is left alone). Original files (readBytes / writeBytes) are not copied to OneDrive yet. */
+    async removeDir(path) {
+      const kids = await this.list(path);
+      if (kids.length) return;
+      const res = await http(item(path), { method: "DELETE" });
+      if (!res.ok && res.status !== 404) throw fail(`delete ${path}`, res);
     },
     async remove(path) {
       const res = await http(item(path), { method: "DELETE" });

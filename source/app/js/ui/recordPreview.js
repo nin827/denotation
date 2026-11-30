@@ -7,7 +7,7 @@ import { setBlockMenu } from "./blockExtras.js";
 import { confirmDialog, toast } from "./dialogs.js";
 import { computedCell } from "./cellEditors.js";
 import { summarize, isComputed } from "../schema.js";
-import { loadRelated, hasRelations } from "../relations.js";
+import { hydrateRelated, hasRelations } from "../relations.js";
 import { columnDisplay, sectionColumns, headerRows, OBFUSCATED } from "../columns.js";
 import { numberFace, hasNumberLook } from "./numberVisual.js";
 import { cellText, jsonIssues, watchMarquee } from "./cellEditors.js";
@@ -71,7 +71,7 @@ export function recordPreviewBody(b, inst, a) {
     if (!data || data.type !== "database") return { data: null, rows: [], missing: !!b.dbId };
     const rows = await ctx.ws.listRows(data.id);
     // relation titles are read synchronously by the cells: load them first
-    if (hasRelations(data.columns)) await loadRelated(ctx.ws, data.columns, { pages: ctx.livePages(), self: { db: data, rows } }).catch(() => null);
+    if (hasRelations(data.columns)) await hydrateRelated(ctx.ws, data.columns, rows, { pages: ctx.livePages(), self: { db: data, rows } }).catch(() => null);
     return { data, rows, missing: false };
   }
   const saveDb = async (data) => {

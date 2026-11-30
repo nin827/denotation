@@ -7,7 +7,7 @@ import { openModal } from "./modal.js";
 import { toast, confirmDialog } from "./dialogs.js";
 import { saveTextFile, saveBinaryFile } from "./files.js";
 import { createZip, readZip } from "../zip.js";
-import { toJsonFiles, toMarkdownFiles, importFiles } from "../vault.js";
+import { toJsonFiles, toMarkdownFiles, createAttachments, importFiles } from "../vault.js";
 import { folderSupported } from "../adapters/folder.js";
 import { LOCATION_TYPES, PUSH_MINUTES, locationTypeConfigured, cloudProvider, sweepOrphanTokens } from "../adapters/locations.js";
 import { connectGdrive, gdriveName, cleanFolderName, signInGdrivePick, takePendingGdrivePick, gdriveFolderBrowser, gdrivePickedHandle, pathSegment } from "../adapters/gdrive.js";
@@ -100,7 +100,10 @@ export function createVaultUi(ctx) {
   };
   const filesFor = async (format) => {
     const d = await data();
-    return format === "markdown" ? toMarkdownFiles(d) : toJsonFiles(d);
+    if (format !== "markdown") return toJsonFiles(d);
+    const attachments = createAttachments();
+    await attachments.load(...d.pages.map((p) => p.blocks), ...d.rows.map((r) => r.blocks));
+    return toMarkdownFiles(d, { attachments });
   };
   const run = async (label, job) => {
     try {

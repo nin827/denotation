@@ -207,7 +207,7 @@ export function valuesFromProps(columns, props) {
     const name = String(col.name).toLowerCase();
     const label = typeof col.label === "string" ? col.label.trim().toLowerCase() : "";
     const p = byName.get(name) ?? (label ? byName.get(label) : undefined) ?? legacy.get(name);
-    if (!p || col.type === "formula" || col.type === "rollup" || col.type === "relation") continue;
+    if (!p || col.type === "formula" || col.type === "rollup" || col.type === "relation" || col.type === "backlink") continue;
     if (col.type === "multiSelect") {
       out[col.id] = Array.isArray(p.value) ? p.value : typeof p.value === "string" && p.value ? [p.value] : [];
       continue;

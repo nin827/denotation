@@ -6,11 +6,13 @@
 //           | "(" str ("," str)* ")"                 enum: one of the words
 //           | Array ("[" type "]")?                  Array[("a","b")] is an enum list: any of the words
 //           | Dictionary ("{" field ("," field)* ","? "}" | "[" type "]")?
+//           | "@" name                               a type of the repository's library: @Item or @"Item stats"
 //   range  := "(" num? ".." num? ")"
 //   field  := key ":" type        key: letters, digits, _ or -, or a quoted string
 //
 // Specs: { kind: "string" | "bool" | "any" | "dict" }, { kind: "int" | "float", min?, max? }, { kind: "enum" | "enumlist",
-// choices }, { kind: "array" | "map", of }, { kind: "struct", keys: [{ key, spec }] }, { kind: "union", alts }.
+// choices }, { kind: "array" | "map", of }, { kind: "struct", keys: [{ key, spec }] }, { kind: "union", alts },
+// { kind: "ref", name } (only in authoring text: typeTree.js turns it into a library id and inlines it before values are checked).
 
 const ANY = Object.freeze({ kind: "any" });
 const KEYWORDS = {
@@ -156,6 +158,20 @@ function parser(src) {
       i++;
       return { kind: "enum", choices: choices() };
     }
+    if (c === "@") {
+      i++;
+      ws();
+      let name;
+      if (src[i] === '"' || src[i] === "'") name = quoted();
+      else {
+        const m = /^[\w-]+/.exec(src.slice(i));
+        if (!m) fail('Expected a type name after "@"');
+        name = m[0];
+        i += name.length;
+      }
+      if (!name.trim()) fail("A type name cannot be empty");
+      return { kind: "ref", name };
+    }
     const at = i;
     const word = ident();
     if (!word) fail(`Unexpected "${src[i]}"`);
@@ -233,6 +249,7 @@ export function formatType(spec) {
     case "dict": return "Dictionary";
     case "map": return `Dictionary[${formatType(spec.of)}]`;
     case "union": return spec.alts.map(formatType).join(" | ");
+    case "ref": return `@${keyText(spec.name)}`;
     default: return "any";
   }
 }

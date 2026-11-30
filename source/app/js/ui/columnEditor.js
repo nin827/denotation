@@ -1,7 +1,8 @@
 import { colLabel, columnNameProblem, NAME_RULE, NAME_MAX, LABEL_MAX, toColumnName, uniqueName } from "../columnNames.js";
 import { numberSettings } from "./numberSettings.js";
-import { previewFormula, formatResult, FUNCTIONS } from "../formula.js";
-import { choicePairs, COLUMN_TYPES, COLUMN_TYPE_LABELS, SCALAR_TYPES, ROLLUP_FNS, validateColumn, reconcile } from "../schema.js";
+import { previewFormula, formatResult, FUNCTIONS, formulaCycles, formulaDbRefs } from "../formula.js";
+import { loadFormulaEnv } from "../formulaRefresh.js";
+import { choicePairs, COLUMN_TYPES, COLUMN_TYPE_LABELS, SCALAR_TYPES, ROLLUP_FNS, validateColumn, reconcile, rollupShown } from "../schema.js";
 import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
@@ -15,7 +16,9 @@ import { ico, iconNode } from "../icons/index.js";
 import { colIcon as colIconNode, DESC_MAX } from "./colDesc.js";
 import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
-import { parseType, formatType, leafPaths } from "../typespec.js";
+import { jsonTypeSection } from "./jsonTypeEditor.js";
+import { findRepo } from "../constants.js";
+import { findBacklink, newBacklink, applyRollups, rowTitle } from "../relations.js";
 import { DISPLAY_MODES, DISPLAY_LABEL, DISPLAY_HINT } from "../columns.js";
 
 const FUNCTION_GROUPS = {
@@ -23,7 +26,8 @@ const FUNCTION_GROUPS = {
   Logic: "IF IFS AND OR NOT XOR IFERROR IFNA SWITCH ISBLANK ISNUMBER ISTEXT ISERROR",
   Text: "CONCAT CONCATENATE TEXTJOIN LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM SUBSTITUTE REPLACE FIND SEARCH REPT EXACT VALUE TEXT FORMATNUMBER",
   Date: "TODAY NOW DATE YEAR MONTH DAY WEEKDAY DAYS DATEDIF EDATE EOMONTH",
-  Rows: "ALL LOOKUP INDEX SUMIF COUNTIF AVERAGEIF ROW ROWS"
+  Rows: "ALL LOOKUP INDEX SUMIF COUNTIF AVERAGEIF ROW ROWS",
+  Arrays: "FILTER UNIQUE RANK MATCH SORT JOIN"
 };
 const defaultConfig = (type) => structuredClone({
   select: { options: [] },
@@ -90,7 +94,9 @@ export async function confirmRenames(diff, where = "") {
 export function openColumnEditor({ column, columns = [], rows = [], ws = null, dbId = null, onSave, onDelete }) {
   const draft = column ? structuredClone(column) : { id: newId(), name: "", type: "text", config: {} };
   const configBox = h("div", {});
+  let jsonSection = null; // the Custom (JSON) type section (ui/jsonTypeEditor.js), kept while the column is json
   let refreshStyleRows = null;
+  const relCache = new Map(); // related databases loaded for the rollup preview
   let styleTimer = 0;
   // All pages, for relation targets and rollup columns: null while loading (or when there is no workspace).
   let pages = null;
@@ -106,6 +112,11 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
   };
   const databases = () => (pages || []).filter((p) => p.type === "database" && !p.sourceId && !isTrashed(pages, p));
   const dbName = (p) => `${p.title || "Untitled"}${p.id === dbId ? " (this database)" : ""}`;
+  // Two-way relation: the switch (UI state; the truth is whether the related database holds the back column).
+  let twoWay = false;
+  let twoWayWas = false;
+  /** The stored columns of a database (this one: the live list passed in, which the caller saves). */
+  const storedColumns = (id) => (id === dbId ? columns : (pages || []).find((p) => p.id === id)?.columns ?? []);
   if (ws?.listPages) {
     ws.listPages().then((list) => {
       pages = Array.isArray(list) ? list : [];
@@ -113,7 +124,9 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       pages = [];
       pagesFailed = true;
     }).then(() => {
-      if (draft.type === "relation" || draft.type === "rollup") drawConfig();
+      // two-way: on when the related database already has this relation's back column
+      if (column?.type === "relation" && column.config?.target) twoWay = twoWayWas = !!findBacklink(storedColumns(column.config.target), dbId, column.id);
+      if (draft.type === "relation" || draft.type === "rollup" || draft.type === "backlink" || draft.type === "json") drawConfig();
     });
   }
   /** A hint shown while the page list is not available; null once it is. */
@@ -178,50 +191,29 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
         draft.type = e.target.value;
         draft.config = defaultConfig(draft.type);
         if (keepOptions && Array.isArray(options)) draft.config.options = [...options];
+        jsonSection = null;
         if (draft.type === "json") draft.typeText ??= "";
-        else delete draft.typeText;
+        else {
+          delete draft.typeText;
+          delete draft.typeRef;
+          delete draft.schema;
+        }
       }
       drawConfig();
     }
-  }, typeOptions(COLUMN_TYPES));
+  }, typeOptions(draft.type === "backlink" ? COLUMN_TYPES : COLUMN_TYPES.filter((t) => t !== "backlink")));
+  // a back-reference is made by the Two-way switch of a relation column, never picked as a type
+  if (draft.type === "backlink") typeSelect.disabled = true;
   function drawConfig() {
     const c = draft.config;
     const parts = [];
     if (draft.type === "json") {
-      const status = h("p", { class: "hint type-status", role: "status" });
-      const input = h("textarea", {
-        class: "formula-input type-input",
-        rows: 3,
-        spellcheck: false,
-        placeholder: "e.g. Dictionary{name: String, level: int(1..99)}",
-        value: draft.typeText ?? "",
-        onInput: (e) => {
-          draft.typeText = e.target.value;
-          refresh();
-        }
-      });
-      const refresh = () => {
-        const t = draft.typeText ?? "";
-        const r = parseType(t);
-        status.classList.toggle("bad", !r.ok);
-        status.replaceChildren(r.ok ? ico("circle-check") : ico("triangle-exclamation-point"), " ", !t.trim() ? "Empty: any JSON value." : r.ok ? `Reads as ${formatType(r.spec)}${leafPaths(r.spec).length ? `. Fields for filters and sorts: ${leafPaths(r.spec).map((p) => p.path).join(", ")}` : ""}` : r.error);
-      };
-      parts.push(
-        h("label", {}, "Type", input),
-        status,
-        h("div", { class: "formula-cols" }, JSON_EXAMPLES.map(([name, text]) => h("button", { class: "chip-btn", type: "button", title: text, onClick: () => {
-          input.value = text;
-          draft.typeText = text;
-          refresh();
-        } }, name))),
-        h(
-          "details",
-          { class: "formula-help" },
-          h("summary", {}, "Type text"),
-          h("p", { class: "hint" }, "String, bool, int, float; ranges int(0..10), float(..1.5); choices (\"a\", \"b\"); several choices Array[(\"a\", \"b\")]; lists Array[T]; fixed fields Dictionary{key: T, …} (nest freely); any object Dictionary; a map Dictionary[T]; alternatives A | B. Values that do not match are kept and flagged.")
-        )
-      );
-      refresh();
+      const hint = ws?.listPages ? pagesHint() : null;
+      if (hint) parts.push(hint);
+      else {
+        jsonSection ??= jsonTypeSection({ draft, column, ws, dbId, rows, examples: JSON_EXAMPLES, getRepo: () => (pages && dbId ? findRepo(pages, dbId) : null) });
+        parts.push(...jsonSection.parts);
+      }
     }
     if (draft.type === "relation") {
       const hint = pagesHint();
@@ -238,6 +230,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
               "select",
               { value: c.target || "", onChange: (e) => {
                 c.target = e.target.value || null;
+                drawConfig();
               } },
               h("option", { value: "" }, "Choose a database…"),
               missing ? h("option", { value: c.target }, "(missing database)") : null,
@@ -257,15 +250,31 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
               h("option", { value: "one" }, "One row")
             )
           ),
+          c.target ? h(
+            "label",
+            { class: "two-way" },
+            h("input", { type: "checkbox", checked: twoWay, "aria-label": "Two-way", onChange: (e) => {
+              twoWay = e.target.checked;
+            } }),
+            " Two-way",
+            h("span", { class: "field-note" }, "The related database gets a read-only column listing the rows that link to it. It is computed, never stored, so it cannot go out of sync. Rows are linked here only.")
+          ) : null,
           dbs.length ? null : h("p", { class: "hint" }, "No databases yet. Create one first.")
         );
       }
+    }
+    if (draft.type === "backlink") {
+      const src = getDb(c.target);
+      const rel = src?.columns?.find((x) => x.id === c.relation && x.type === "relation");
+      parts.push(!pages ? pagesHint() : rel
+        ? h("p", { class: "hint" }, `Back-reference of "${colLabel(rel) || "Untitled"}" in "${src.title || "Untitled"}": it lists the rows there that link to this row. It is read-only and computed, so change the links in ${src.title || "Untitled"}. Delete this column (or turn off Two-way on that relation) to remove it.`)
+        : h("p", { class: "hint formula-status bad" }, ico("triangle-exclamation-point"), " Source removed: the relation this column mirrored is gone. You can delete this column."));
     }
     if (draft.type === "rollup") {
       const hint = pagesHint();
       if (hint) parts.push(hint);
       else {
-        const rels = liveColumns().filter((x) => x.type === "relation" && x.id !== draft.id);
+        const rels = liveColumns().filter((x) => (x.type === "relation" || x.type === "backlink") && x.id !== draft.id);
         const rel = rels.find((x) => x.id === c.relation) || null;
         const target = rel ? getDb(rel.config?.target) : null;
         const targetCols = target?.columns || [];
@@ -301,7 +310,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
               } },
               h("option", { value: "" }, "Choose a column…"),
               c.target && !tcol ? h("option", { value: c.target }, "(missing column)") : null,
-              targetCols.filter((x) => x.id !== draft.id).map((x) => h("option", { value: x.id }, `${colLabel(x) || "Untitled"} (${COLUMN_TYPE_LABELS[x.type] ?? x.type})`))
+              targetCols.filter((x) => x.id !== draft.id && x.type !== "backlink").map((x) => h("option", { value: x.id }, `${colLabel(x) || "Untitled"} (${COLUMN_TYPE_LABELS[x.type] ?? x.type})`))
             )
           ));
         }
@@ -332,7 +341,58 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
             refreshRollupExpr();
           }
         });
+        // live preview: the rollup of the first few rows, computed with the real rollup code on loaded rows
+        const preview = h("div", { class: "rollup-preview", role: "status", "aria-live": "polite" });
+        let previewSeq = 0;
+        let previewTimer = 0;
+        const runPreview = async () => {
+          const seq = ++previewSeq;
+          const show = (...kids) => {
+            if (seq === previewSeq) preview.replaceChildren(...kids.filter(Boolean));
+          };
+          const head = h("strong", { class: "rollup-preview-head" }, "Preview");
+          if (!rel || !target || !tcol) return show(head, h("span", { class: "hint" }, " Choose a relation and a column to see the result."));
+          if (!(c.fn || (c.expr || "").trim())) return show(head, h("span", { class: "hint" }, " Choose a function or write a formula."));
+          if (!rows.length) return show(head, h("span", { class: "hint" }, " \u2014 (this database has no rows yet)"));
+          // a private `related` (never loadRelated: that rewrites the app's shared title index from these rows)
+          const selfDb = { ...(pages?.find((p) => p.id === dbId) || {}), id: dbId, columns: liveColumns() };
+          const cols = selfDb.columns.filter((x) => x.type !== "backlink" || x.id === rel.id);
+          let related = null;
+          try {
+            const tid = rel.config.target;
+            let entry = tid === dbId ? { db: selfDb, rows, byId: new Map(rows.map((r) => [r.id, r])) } : relCache.get(tid);
+            if (!entry) {
+              const db = getDb(tid);
+              const trows = db ? await ws.listRows(tid) : [];
+              entry = { db: db || null, rows: trows, byId: new Map(trows.map((r) => [r.id, r])) };
+              relCache.set(tid, entry);
+            }
+            related = new Map([[tid, entry]]);
+          } catch {
+            related = null;
+          }
+          if (seq !== previewSeq) return;
+          if (!related) return show(head, h("span", { class: "hint" }, " \u2014"));
+          const sample = rows.slice(0, 3).map((r) => ({ ...r, values: { ...(r.values || {}) } }));
+          const all = rows.map((r, i) => (i < 3 ? sample[i] : r));
+          try {
+            applyRollups(cols, sample, related, { allRows: all });
+          } catch {
+            return show(head, h("span", { class: "hint" }, " \u2014"));
+          }
+          const col = { ...draft, config: c };
+          show(head, h("ul", { class: "rollup-preview-list" }, sample.map((r, i) => {
+            const v = r.values[draft.id];
+            const t = rollupShown(col, v);
+            return h("li", {}, h("span", { class: "rollup-preview-row" }, rowTitle(selfDb, rows[i]) || "Untitled"), h("span", { class: "rollup-preview-arrow", "aria-hidden": "true" }, " \u2192 "), h("span", { class: "rollup-preview-val" }, t === "" ? "\u2014" : t));
+          })));
+        };
+        const schedulePreview = () => {
+          clearTimeout(previewTimer);
+          previewTimer = setTimeout(runPreview, 120);
+        };
         const refreshRollupExpr = () => {
+          schedulePreview();
           const src = (c.expr || "").trim();
           if (!src) {
             const none = !c.fn;
@@ -344,7 +404,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           exprStatus.classList.toggle("bad", !r.ok);
           exprStatus.textContent = r.ok ? "Formula OK." : r.error;
         };
-        parts.push(h("label", {}, "Formula (optional)", exprInput), h("p", { class: "hint" }, "Use #self for the rollup value (the list of values when no function is set); use [Column] for this row's columns. FORMATNUMBER(...) as the outermost call shows the number formatted."), exprStatus);
+        parts.push(h("label", {}, "Formula (optional)", exprInput), h("p", { class: "hint" }, "Use #self for the rollup value (the list of values when no function is set); use [Column] for this row's columns. FORMATNUMBER(...) as the outermost call shows the number formatted."), exprStatus, preview);
         refreshRollupExpr();
         const suits = tcol && ROLLUP_SUITS[tcol.type];
         if (suits) parts.push(h("p", { class: "hint" }, `Suits ${(COLUMN_TYPE_LABELS[tcol.type] ?? tcol.type).toLowerCase()} columns: ${suits}.`));
@@ -436,15 +496,32 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           refresh();
         }
       });
-      const refresh = () => {
+      // other databases' rows for #column.<db>.<col> / #row.<db>.<row> (loaded once per set of databases the formula names)
+      let fdbs = [];
+      let fdbsFor = "";
+      const loadDbs = async () => {
+        const key = formulaDbRefs(c.expr).map((x) => `${x.br ? "[" : ""}${x.v}`).join("|");
+        if (!ws || !pages || key === fdbsFor) return;
+        fdbsFor = key;
+        try {
+          fdbs = await loadFormulaEnv(ws, pages, getDb(dbId) ?? { id: dbId, columns: liveColumns() });
+        } catch {
+          fdbs = [];
+        }
+        refresh(false);
+      };
+      const refresh = (load = true) => {
         if (!(c.expr || "").trim()) {
           status.textContent = "Write a formula. Click a column to insert it.";
           status.classList.remove("bad");
           return;
         }
-        const r = previewFormula(c.expr, columns, rows, 0);
+        if (load) loadDbs();
+        const db = getDb(dbId);
+        const cyc = formulaCycles(liveColumns(), { db, override: { id: draft.id, expr: c.expr } }).get(draft.id);
+        const r = cyc ? { ok: false, error: cyc } : previewFormula(c.expr, columns, rows, 0, { db, databases: fdbs });
         status.classList.toggle("bad", !r.ok);
-        status.textContent = r.ok ? `Row 1 result: ${r.note ?? (formatResult(r.value) || "(blank)")}` : r.error;
+        status.textContent = r.ok ? `Row 1 result: ${r.note ?? (formatResult(r.value) || "(blank)")}${r.detail ? ` (${r.detail})` : ""}` : r.error;
       };
       const insert = (text) => {
         const a = input.selectionStart ?? input.value.length;
@@ -463,7 +540,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           "details",
           { class: "formula-help" },
           h("summary", {}, "Functions"),
-          h("p", { class: "hint" }, 'Use [name] (the column name, not its label) for this row, ALL([name]) for every row, LOOKUP([relation], "name") for a related column, & to join text, dates as "YYYY-MM-DD". #self.name is the same as [name], #self.id the row id, #self.title and bare #self the row title. FORMATNUMBER(x, 2, "$") as the outermost call shows the number formatted (the value stays a number). Errors look like #DIV/0!.'),
+          h("p", { class: "hint" }, 'Use [name] (the column name, not its label) for this row, ALL([name]) for every row, LOOKUP([relation], "name") for a related column, & to join text, dates as "YYYY-MM-DD". #self.name is the same as [name], #self.id the row id, #self.title and bare #self the row title. FORMATNUMBER(x, 2, "$") as the outermost call shows the number formatted (the value stays a number). #column.name is every value of a column (#column.database.name for another database); #row.database.row is a row (by id or primary key; [a|b] for a composite key), #row.database.row.name one value. Operators work on #column arrays item by item. Errors look like #DIV/0!.'),
           Object.entries(FUNCTION_GROUPS).map(([g, names]) => h("p", {}, h("strong", {}, `${g}: `), names.split(" ").filter((n) => n in FUNCTIONS || ["IF", "IFS", "AND", "OR", "IFERROR", "IFNA", "SWITCH", "ALL", "LOOKUP", "ROW", "ROWS"].includes(n)).join(", ")))
         )
       );
@@ -566,9 +643,19 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       label: "Delete column",
       class: "danger",
       run: async () => {
-        const ok = await confirmDialog(`Delete column "${colLabel(draft)}" and its data?`, { title: "Delete column", confirmLabel: "Delete column" });
+        const oldT = column?.type === "relation" ? column.config?.target : null;
+        const back = oldT ? findBacklink(storedColumns(oldT), dbId, column.id) : null;
+        const ok = await confirmDialog(`Delete column "${colLabel(draft)}" and its data?${back ? ` Its back-reference column in "${(pages || []).find((p) => p.id === oldT)?.title || "the related database"}" is removed too.` : ""}`, { title: "Delete column", confirmLabel: "Delete column" });
         if (!ok) return false;
-        await onDelete();
+        const at = back && oldT === dbId ? columns.indexOf(back) : -1;
+        if (at >= 0) columns.splice(at, 1); // this database's own back column: gone before the caller saves the rest
+        try {
+          await onDelete();
+        } catch (e) {
+          if (at >= 0) columns.splice(at, 0, back);
+          throw e;
+        }
+        if (back && oldT !== dbId) await editOther(oldT, (cols) => cols.filter((x) => x.id !== back.id));
       }
     });
   }
@@ -607,9 +694,66 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       if (badName) throw new Error(badName);
       const err = validateColumn(draft, pages && !pagesFailed ? { columns: liveColumns(), getDb } : null);
       if (err) throw new Error(err);
-      await onSave(draft);
+      if (draft.type === "formula") {
+        const cyc = formulaCycles(liveColumns(), { db: getDb(dbId) }).get(draft.id);
+        if (cyc) throw new Error(cyc);
+      }
+      const plan = await backPlan();
+      if (!plan) return false;
+      // this database's own back column joins or leaves the live list before the caller saves it; another database is edited afterwards
+      const undo = [];
+      if (plan.remove && plan.removeId === dbId) {
+        undo.push(() => columns.splice(Math.min(plan.at, columns.length), 0, plan.remove));
+        columns.splice(plan.at, 1);
+      }
+      if (plan.add && plan.addId === dbId) {
+        columns.push(plan.add);
+        undo.push(() => columns.splice(columns.indexOf(plan.add), 1));
+      }
+      try {
+        if (draft.type === "json" && jsonSection && !(await jsonSection.commit())) {
+          for (const u of undo.reverse()) u();
+          return false;
+        }
+        await onSave(draft);
+      } catch (e) {
+        for (const u of undo.reverse()) u();
+        throw e;
+      }
+      if (draft.type === "json") await jsonSection?.finish?.(); // planned row writes and view path renames, after the column is saved
+      if (plan.remove && plan.removeId !== dbId) await editOther(plan.removeId, (cols) => cols.filter((x) => x.id !== plan.remove.id));
+      if (plan.addId && plan.addId !== dbId) await editOther(plan.addId, (cols) => (findBacklink(cols, plan.info.srcId, plan.info.relId) ? cols : [...cols, newBacklink(plan.info, cols)]));
     }
   });
+  /** Changes another database's columns through the workspace (the related database's back column). */
+  async function editOther(id, fn) {
+    const p = await ws.getPage(id);
+    if (p && p.type === "database") await ws.updateColumns(p, fn(Array.isArray(p.columns) ? p.columns : []));
+  }
+  /**
+   * What the Two-way switch changes on Save: the back column to remove (turned off, another related database, or the
+   * column is no longer a relation; asks first) and the one to add. null when cancelled.
+   */
+  async function backPlan() {
+    const oldT = column?.type === "relation" ? column.config?.target : null;
+    const newT = draft.type === "relation" ? draft.config?.target : null;
+    const want = !!(twoWay && newT);
+    const oldBack = twoWayWas && oldT ? findBacklink(storedColumns(oldT), dbId, column.id) : null;
+    const remove = oldBack && (!want || oldT !== newT) ? oldBack : null;
+    const add = want && !findBacklink(storedColumns(newT), dbId, draft.id);
+    if (remove) {
+      const title = (pages || []).find((p) => p.id === oldT)?.title || "the related database";
+      const ok = await confirmDialog(`Remove the back-reference column "${colLabel(remove)}" from "${title}"? Nothing is lost: it is computed from this relation, and turning Two-way on again recreates it.`, { title: "Turn off two-way", confirmLabel: "Remove column" });
+      if (!ok) return null;
+    }
+    const src = (pages || []).find((p) => p.id === dbId);
+    return {
+      remove, removeId: remove ? oldT : null, at: remove && oldT === dbId ? columns.indexOf(remove) : -1,
+      add: add && newT === dbId ? newBacklink({ srcId: dbId, srcTitle: src?.title, relId: draft.id, relName: draft.name, relLabel: colLabel(draft) }, columns) : null,
+      addId: add ? newT : null,
+      info: { srcId: dbId, srcTitle: src?.title, relId: draft.id, relName: draft.name, relLabel: colLabel(draft) }
+    };
+  }
   /** The rows to check before saving: fresh from the workspace when it can, else the ones passed in. */
   const currentRows = async () => {
     if (ws?.listRows && dbId) {

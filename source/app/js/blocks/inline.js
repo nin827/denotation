@@ -22,7 +22,7 @@ export function detectShortcut(text) {
 // {{embed:<pageId>|p|}} (the whole page); {{xembed:...}} is the same, hidden from the graph. {{bref:<pageId>|<blockId>}} and
 // {{xbref:...}}: a reference to one block (typed @@page.alias). {{tref:<termId>|description}} or {{tref:<termId>|name}}:
 // technical reference to a Term field (typed @#term.<Name>.description).
-export const TOKEN_KINDS = ["value", "date", "preset", "const", "page", "check", "status", "formula", "link", "xlink", "bref", "xbref", "embed", "xembed", "tref", "img", "term", "math", "plot", "chart"];
+export const TOKEN_KINDS = ["value", "date", "preset", "const", "page", "check", "status", "formula", "link", "xlink", "bref", "xbref", "embed", "xembed", "tref", "cref", "pref", "img", "term", "math", "plot", "chart"];
 export const EMBED_MAX_BLOCKS = 12;
 export const FORMULA_MAX = 500;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -85,6 +85,14 @@ function checkToken(kind, args) {
   if (kind === "tref") {
     // {{tref:<termId>|description}} or {{tref:<termId>|name}}: technical reference to a field of a Term (@#term.<name>.<field>)
     return args.length === 2 && isTokenId(args[0]) && (args[1] === "description" || args[1] === "name") ? { t: "inline", kind, args: [args[0], args[1]] } : null;
+  }
+  if (kind === "cref") {
+    // {{cref:<dbId>|<colId>|description}}, |name or |label: technical reference to a database column (@#column.<Column>.<field>)
+    return args.length === 3 && isTokenId(args[0]) && isTokenId(args[1]) && (args[2] === "description" || args[2] === "name" || args[2] === "label") ? { t: "inline", kind, args: [args[0], args[1], args[2]] } : null;
+  }
+  if (kind === "pref") {
+    // {{pref:<pageId>|<propId>}}: technical reference to a page property (@#page.<Page>.<property>)
+    return args.length === 2 && isTokenId(args[0]) && isTokenId(args[1]) ? { t: "inline", kind, args: [args[0], args[1]] } : null;
   }
   if (kind === "embed" || kind === "xembed") {
     // {{embed:<pageId>|p|}} the whole page, |h|<headingId> a section, |b|<ids> chosen blocks; xembed = hidden (no graph edge)
@@ -231,6 +239,8 @@ export function tokenFallback(n) {
     case "embed": case "xembed": return "Embed";
     case "tref": return n.args[1] === "name" ? "Term" : "Term description";
     case "term": return "Term";
+    case "cref": return n.args[2] === "description" ? "Column description" : "Column";
+    case "pref": return "Page property";
     case "math": return `$${n.args[0]}$`;
     case "img": return n.args[3] || "Image";
     default: return n.args[1];

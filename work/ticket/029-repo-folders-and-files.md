@@ -1,6 +1,6 @@
 # 029: One folder per repository, and a `files/` store for media and attachments
 
-Status: resolved (planned for 0.3, group H)
+Status: done (0.3)
 Raised: 2026-11-30
 
 ## Request

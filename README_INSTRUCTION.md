@@ -45,9 +45,9 @@ To stop it, press Ctrl+C in the terminal. Your pages stay in the browser and wil
 Denotation is published on GitHub Pages (`https://<user>.github.io/<repo>/`; the repository root forwards to the app in `source/app/`), so you can use it straight from the web address, with nothing to install and no account.
 
 - **Try it first.** Just open the address and use it in a tab; installing is optional and keeps the same data.
-- **Install.** Open **⋯ → Install app**. Where the browser allows it (Chrome, Edge, Android) its install dialog opens; otherwise it tells you where to find install in your browser menu. **⋯ → Settings → App** shows the same, plus the version. On iPhone and iPad, tap **Share → Add to Home Screen**. An installed app has its own window and icon.
+- **Install.** Open **⋯ → Install app**. Where the browser allows it (Chrome, Edge, Android) its install dialog opens; otherwise it tells you where to find install in your browser menu. **⋯ → Settings → About** shows the same, plus the version. On iPhone and iPad, tap **Share → Add to Home Screen**. An installed app has its own window and icon.
 - **Offline.** After the first visit the whole app is saved on your device, so it opens and works with no connection. Your data stays on your device (or in the folder you chose) either way.
-- **Updates.** When a new version is published, an **Update available · Reload** message appears. Pending edits are saved first, then the app reloads on the new version. Nothing changes until you tap Reload. To check straight away, open **Settings → App → Check for updates**: if there's a newer version it saves your work, updates and reloads; otherwise it says you're on the latest version (this needs a connection).
+- **Updates.** When a new version is published, an **Update available · Reload** message appears. Pending edits are saved first, then the app reloads on the new version. Nothing changes until you tap Reload. To check straight away, open **Settings → About → Check for updates**: if there's a newer version it saves your work, updates and reloads; otherwise it says you're on the latest version (this needs a connection).
 - **Keeping your data.** The app asks the browser to keep its data. Safari may still clear it after about 7 days without use unless the app is added to the Home Screen.
 
 ### C. Inside a Claude artifact
@@ -67,8 +67,8 @@ The sidebar is on the left. From top to bottom:
 | **New** button | Opens a menu to create a page, database, sheet, or a database from a CSV file |
 | Search icon | Opens quick find |
 | Pin icon | Keep the sidebar open (on a wide screen). When it is already pinned the icon hides the sidebar instead. On a phone it just closes the sidebar |
-| **⋯** (workspace menu) | Everything that applies to the whole workspace: **Settings** ([Appearance](#8-appearance)), **[Feedback](#6-feedback)**, **Trash**, **Archive**, **Repository ▸** (pick which repository the sidebar shows, or create one; it also holds the current repository's **Open**, **Rename…**, **Constants…**, **Statuses…**, **Terms…**, **Repository graph** and **AI access…**. The repository itself is not a row in the sidebar: its pages and databases sit at the top level), **Install app**, **Import / Export ▸** and, when a main storage location is connected, **Pull** / **Push**. **Storage…** and **AI access…** now live in **Settings → Storage and access** |
-| **Favorites** | Pages you starred (only shown when you have some) |
+| **⋯** (workspace menu) | Everything that applies to the whole workspace: **Settings** (sections: [Appearance](#8-appearance), Privacy, Storage & sync, AI, About), **[Feedback](#6-feedback)**, **Trash**, **Archive**, **Repository ▸** (pick which repository the sidebar shows, or create one; it also holds the current repository's **Open**, **Rename…**, **Constants…**, **Statuses…**, **Terms…**, **Types…**, **Repository graph** and **AI access…**. The repository itself is not a row in the sidebar: its pages and databases sit at the top level), **Install app**, **Import / Export ▸** and, when a main storage location is connected, **Pull** / **Push**. **Storage…** and **AI access…** are in **Settings → Storage & sync** and **Settings → AI** |
+| **Favourites** | Pages you starred (only shown when you have some). Folds; the fold is remembered |
 | The repository | The repository you picked (**⋯ → Repository**), with its pages nested underneath. Opening a page in another repository switches to it |
 | Footer | Where your data is stored (this browser, or the connected folder) |
 
@@ -137,7 +137,9 @@ Every item in the sidebar has its own menu:
 - **Phone or tablet:** press and hold it for about half a second.
 - **Keyboard:** Tab to the item and press **Shift+F10** (or the Menu key). This uses your browser's standard context-menu key, so it can depend on your system.
 
-The menu has **Open**, **Add sub-page** (or **Add page or database** on a repository), **Rename**, **Add to favorites** / **Remove from favorites**, **Duplicate**, **Archive** and **Move to trash**.
+The menu has **Open**, **Add sub-page** (or **Add page or database** on a repository), **Rename**, **Add to favorites** / **Remove from favorites**, **Move up** / **Move down**, **Duplicate**, **Archive** and **Move to trash**.
+
+**Reorder and nest.** Pages in the tree are ordered by creation until you move one. With a mouse or pen, drag a page up or down among its siblings; drop it on the middle of another page to nest it inside. **Move up** and **Move down** in the menu do the same from the keyboard or on touch (touch has no dragging, so a long-press never starts a drag). Only the page you moved changes; the others keep their place. Repositories, favourites and templates are not reordered.
 
 When you are on a page, the **⋯ Page options** button at the top has more: change icon, **Full width**, **Small text**, **Lock page**, **Duplicate**, **Move to** another page or repository, **Export as Markdown**, **Add a property**, **Automatic callouts…**, **Template** (and **Template for ▸** on a template), **Archive** and **Move to trash**. On a database it also has **Row pages**, **New row template** and **New row from template ▸**. Beside it is a star to add the page to your favorites. You can also add an icon and a cover (a choice of eight gradients) from the top of the page.
 
@@ -151,7 +153,7 @@ Press **Ctrl/Cmd + K** (or click **Search**) and start typing. It searches page 
 
 ### Favourites
 
-Star a page with the star at the top of the page, or choose **Add to favourites** from its menu. It then appears under **Favourites**, its own section at the very top of the sidebar, above the page tree (collapsible, remembered, hidden when empty). Repositories cannot be favourited. A hidden page you starred still shows here.
+Star a page with the star at the top of the page, or choose **Add to favourites** from its menu. It then appears under **Favourites**, its own section at the very top of the sidebar, above the page tree (hidden when empty). Click its heading to fold it; the fold is remembered. Repositories cannot be favourited. A hidden page you starred still shows here.
 
 ### Hidden pages
 
@@ -183,7 +185,7 @@ Any page or database can have properties under its title: text, number, date, se
 
 ### Templates
 
-Mark a page as a template with **Template** in its **⋯** menu. It moves out of the page tree into the repository's folded **Templates** group in the sidebar. **New → From template…** makes a new page with a copy of the template's blocks, properties and automatic callouts; the template itself is unchanged.
+Mark a page as a template with **Template** in its **⋯** menu. It moves out of the page tree into the repository's **Templates** group in the sidebar (folded at first; the fold is remembered). **New → From template…** makes a new page with a copy of the template's blocks, properties and automatic callouts; the template itself is unchanged.
 
 For a database, **⋯ → New row template** makes a template whose properties match the columns. **New row from template** (**⋯** menu, or **From template** next to New row) adds a row with those values and the template's body. **Template for ▸** switches a template between new pages and rows of a database. Only pages (not databases) can be templates.
 
@@ -229,6 +231,8 @@ Some blocks take a size: type `/table 4x5` for a four-row, five-column table, or
 ### Mention a page: type `@`
 
 Type **@** and a few letters of a page's title. Pick it from the list and a link to that page is inserted into your text. Click the link to jump there.
+
+Type **!@** instead to open the same list and **embed** the page (its content shows inline, read-only); Esc leaves the text as typed. Pasted references (`@@page.alias`, `!@@page`, `@#…`) turn into chips right away, like typed ones.
 
 ### Markdown shortcuts
 
@@ -361,11 +365,22 @@ A term is a named word or phrase you define once and reuse as a bold chip. Open 
 
 **Full name and abbreviation.** A term's Text is its full name; add an optional **Abbreviation** (up to 20 characters), for example Stun (STN). **Show terms as** in the Terms panel picks how chips, lists, structured cells and exports show terms: **Full name** (default), **Abbreviation**, or **Both** (`Stun (STN)`). Typing `@name`, `/Term` or a term name in a structured column matches either; an exact full name wins over another term's abbreviation.
 
-**Groups and levels.** Any Term can become a group: open it in Terms, choose **Make this a group** and add members with **Add member…**. Members can be Terms or other groups, so groups can nest (@All holds @Group1 and @Group2) and mix (@Group3 holds @Group2 and @Term1A); a Term can sit in several groups, but a group can never contain itself, directly or through another group (such a choice is greyed out as "would loop"). The list shows a **Group · L2** badge and a folded list of each group's contents, and the **Show** menu filters by groups or by level. Every Term has a **Level** from 0 (default) to 9; for now it is only a label. In a Structured column's **Import Terms…** menu a group offers *Add it as one choice*, *Add its members* and *Add all terms inside*.
+**Groups and levels.** Any Term can become a group: open it in Terms, choose **Make this a group** and add members with **Add member…**. Members can be Terms or other groups, so groups can nest (@All holds @Group1 and @Group2) and mix (@Group3 holds @Group2 and @Term1A); a Term can sit in several groups, but a group can never contain itself, directly or through another group (such a choice is greyed out as "would loop"). The list shows a **Group · L2** badge and a folded list of each group's contents, and the **Show** menu filters by groups or by level. Every Term has a **Level** from 0 (default) to 9. Lower levels come first in the Terms panel and in every Term picker (`@`, `/Term`, structured cells), then by name. In a Structured column's **Import Terms…** menu a group offers *Add it as one choice*, *Add its members* and *Add all terms inside*.
 
-**Mentions in definitions.** In a definition, type `@` and a few letters to pick another Term; it shows as a chip wherever the definition is shown. A mentioned Term's own definition is never expanded.
+**Mentions in definitions.** In a definition, type `@` and a few letters to pick another Term; it shows as a chip wherever the definition is shown. You can also just type `@Name` (a full name, abbreviation or `domain:name`): it turns into a chip when the name is complete. While you type, a name that a longer Term name continues waits (`@Credit` stays text while `Credit Limit` exists) and converts once the longer name is done, on punctuation, or when you leave the field. A mentioned Term's own definition is never expanded.
 
-**Technical references (`@#`).** `@#` is reserved for technical data. `@#term.<Term name>.description` shows a Term's current definition and `@#term.<Term name>.name` its current name; both are stored by the Term's id, so they follow renames. The Term must be in the page's repository; the name is not case-sensitive. Unknown names and other `@#` kinds stay as typed.
+**Domains.** A Term can have a **Domain** (letters, digits, `_` and `-`, up to 32), so two Terms can share a name in different domains. Write `domain:name` to pick one. A name with no domain matches a Term without a domain first, then the only Term of that name in any domain; two such Terms need the domain.
+
+**Technical references (`@#`).** `@#` is reserved for technical data. Each reference is stored by id, shows the current value and follows renames. Names are not case-sensitive. Unknown names and other `@#` kinds stay as typed.
+
+| Type | Shows |
+|---|---|
+| `@#term.<Term>.description` or `.name` | A Term's definition or name. With a domain: `@#term.<domain>:<Term>.description`. The Term must be in the page's repository |
+| `@#column.<Column>.description`, `.name` or `.label` | A column of this page's database. `name` is the identifier, `label` the display label |
+| `@#column.<Database>.<Column>.…` | The same for a column of another database (by its name or label) |
+| `@#page.<Page>.<property>` | A page property's value |
+
+Use `#self` for the current page: `@@#self.alias` is a block reference to this page, `@#page.#self.Status` a property of it, and `@#column.#self.<Column>.…` the database you are in. `#self` does not work for page properties on a row page (a row has no page properties). The older `@@.alias` still works. A reference whose column or page is gone shows **Not found**.
 
 **Categories** group terms in the dialog (category, then subcategory). Under *Category colour and icon* you can give a category a default colour and icon; its terms use them unless they set their own.
 
@@ -403,8 +418,9 @@ Click a column's header to edit it, or click the **+** at the end of the header 
 | **formula** | A calculated value, see [section 5](#5-formulas) |
 | **Choice** | Several choices from a list (options one per line). Click the cell to tick options; they always show in the column's option order. Optional **maximum choices**, and a **pair rule**: *restricted* pairs (`A \| B`) can't be chosen together, or with *allowed* pairs two options can only be chosen together when listed. Blocked options are greyed out with the reason. **Values besides the options** lets people also add their own **text**, **numbers** or both (type in the picker and press Enter). **Allow @ page references**: type `@` or `@@` and a page title in the picker to link a page; it is stored by the page's id and shown as **@Title** (a blue link to the page). Pick another **property** to show instead of the Title (a page property with that name; the Title when the page has none). Maximum and pair rules count custom values and references, and pairs only concern the listed options |
 | **Structured** | Text made of lines with fixed headers, like `**Thing**: Apple. \| Bee. \| Cow.`. It is **stored as data** (each line by its own internal id, each Term by its term id) and **shown as text**, so renaming a header, a Term or a choice never breaks a stored value; removing a line from the set-up flags the values instead of dropping them. In the column editor you set up each **line**: its header, the character that ends it (`:` by default; `=`, `-`, `>` or your own, up to 3 characters), the **Separator** between items (bar, comma, semicolon or slash), the **Contents** of each item (text, a number, a whole number with smallest and largest, one of a list, or a **Term**), the **fewest / most items**, and the ticks **Required**, **Several lines** (may appear more than once), **No repeats** and **Commas in items**. For *One of a list*, **Import Terms…** adds the repository's Terms as choices: all of them, a whole group (category or subcategory) as one choice by its name, a group's terms, or single terms. **Highlight headers in bold** shows them as **Header**: (you can type them with or without the stars). **Show Terms as** *Coloured chips* (the Term's own colour and icon, default) or *Plain text*. You can also allow other lines. Clicking a cell opens an editor that **reads like the text** but enforces it: each line is written `**Header**: blank | blank | …`, where a blank is something to type into (it grows as you type; an empty one shows the field's name), a **list to pick from** (choices and short whole-number ranges), or a **Term** shown as its coloured chip. **+** adds an item (stopping at the most allowed; emptying a blank removes it), **+ Header** adds a line (greyed out when a once-only line is already there; required lines start filled in), **x** removes a line, and problems show under the line they belong to. **Edit as text** switches to the plain text form (use `\\` before a separator to keep it inside an item) and back. Filters, sorts, CSV and formulas see the plain text (Terms by name; CSV import turns names back into Terms). **Block lines:** define **Shared fields** once (name, what the value is, required) and tick which fields each line uses, so a line reads like a block: `**Issue**: Login fails \| Ann \| 3`. Values are matched to the fields by position, later fields can be left out, and **(Extend)** lets a line take further open items after its fields. The same field can be used by several lines, and values are kept per field, so renaming or reordering fields never moves data. The editor's preview shows each block with its field names and the (Extend) items. The fields live in the column's `config.fields`, visible in **Edit columns as JSON** |
-| **Relation** | Links to rows of another database (or this one). Pick the database and *One row* or *Any number of rows*. Linked rows show as chips with their title (the primary key column, else the first text column); click a chip to open the row, click the pencil to change links. Links to deleted rows are hidden |
-| **Rollup** | Calculated from related rows: pick a relation column, a column of the related rows and what to calculate (show values, count rows / values / unique values / empty / not empty, sum, average, min, max, range, earliest, latest, checked, unchecked, percent checked). Updates when you open the database and shortly after related rows change. `#REF!` means the relation or rolled-up column was deleted. Optional **Formula**: `#self` is the rollup's value (the function's result, or the list of related values when *Calculate* is *(none)*), and the formula can use this row's other columns, e.g. `ROUND(#self / 1000, 1)`, `MAX(#self) - MIN(#self)`, `FORMATNUMBER(SUM(#self), 2, "$")`. A rollup needs a function, a formula or both; with a formula it sorts and filters as text. `#self` works only in rollup formulas |
+| **Relation** | Links to rows of another database (or this one). Pick the database and *One row* or *Any number of rows*. Linked rows show as chips with their title (the primary key column, else the first text column); click a chip to open the row, click the pencil to change links. Links to deleted rows are hidden. **Two-way** (switch under the database choice) adds a **Back-reference** column to the related database (see below). In the picker, **+ New row** (or Enter when nothing matches) creates a row with the text you typed as its title and links it; it is refused when that database is locked, trashed or archived, and **Cancel** removes any rows you made in that picker |
+| **Back-reference** | Made by a relation's **Two-way** switch, never picked from the type list. In the related database it lists the rows that link to each row. It is read-only, computed and never stored, so it cannot go out of sync. Change the links in the database that owns the relation (a rollup, formula, filter, sort, CSV, Markdown and AI export all read it like a relation). Turning **Two-way** off or deleting the relation removes it (deleting asks first). If its relation is gone it says **Source removed** and can be deleted |
+| **Rollup** | Calculated from related rows: pick a relation column, a column of the related rows and what to calculate (show values, count rows / values / unique values / empty / not empty, sum, average, min, max, range, earliest, latest, checked, unchecked, percent checked). Updates when you open the database and shortly after related rows change. `#REF!` means the relation or rolled-up column was deleted. Optional **Formula**: `#self` is the rollup's value (the function's result, or the list of related values when *Calculate* is *(none)*), and the formula can use this row's other columns, e.g. `ROUND(#self / 1000, 1)`, `MAX(#self) - MIN(#self)`, `FORMATNUMBER(SUM(#self), 2, "$")`. A rollup needs a function, a formula or both; with a formula it sorts and filters as text. `#self` works only in rollup formulas. A **Preview** under the settings shows the result for the first 3 rows as you change them. A rollup can use a Back-reference as its relation |
 
 The type is shown in small print on each header. Changing the type or deleting the column is done from the same editor (deleting asks first, and removes that column's data).
 
@@ -414,7 +430,9 @@ JSON text is edited in a code-style editor: keys, strings, numbers and `true`/`f
 
 **Renaming options** (select, choice and page-property options) renames them everywhere: every row, the option's colour and icon, pair rules, view filters (linked views too) and row templates. If the change is unclear (say you renamed one option and added another at once), Denotation asks "Was X renamed to Y?". Removing an option that rows still use asks whether to keep it in those rows as a custom value or clear it, and making a choice column stricter lists the values that would be cleared first. Nothing is dropped without asking.
 
-Typed values are checked: a number column will not accept "abc", and a select column takes its listed options or a custom value. Formulas can use rollups, `[Relation]` gives the related titles as a list, and `LOOKUP([Relation], "Column")` gives that column's values from the related rows (e.g. `SUM(LOOKUP([Items], "Price"))`; `#REF!` if the column does not exist). In CSV export, relations become titles and importing matches titles; rollups are never imported. `FORMATNUMBER(number, [decimals], [prefix], [suffix], [thousands])` only changes how a number looks: the value stays a number, so other formulas, rollups, sorting and filtering use it as is. It formats the cell when it is the formula's outermost call and the format arguments are fixed values (decimals 0–10 or blank for auto; prefix / suffix up to 8 characters; thousands `""`, `","`, `"."`, `" "` or `"'"`); otherwise the plain number shows. Anything but a number gives `#VALUE!`. Example: `FORMATNUMBER(SUM([Price]), 2, "$", "", ",")`. In formula columns **`#self`** is this row: `#self.Price` = `[Price]`, `#self.[Unit price]` for names with spaces, `#self.id` the row id, `#self.title` (or bare `#self`) the row title; a real column called id or title wins. Inline `{{= }}` formulas have no row, so `#self` isn't available there. Renaming a column also updates `[Name]` inside rollup formulas.
+**Renames follow.** After a rename you confirmed (an option, or a column's name or label), things that name it by text follow: filters in database view blocks, graph style rules of the repository (only when nothing else still uses the old name), formulas that compare the column with a text such as `[Status] = "Done"` (the comparison is exact and case-sensitive, like `EXACT`), automatic-callout rules (the database, its row templates and rows), and inline `value("db", "key", "col")` columns.
+
+Typed values are checked: a number column will not accept "abc", and a select column takes its listed options or a custom value. Formulas can use rollups, `[Relation]` gives the related titles as a list, and `LOOKUP([Relation], "Column")` gives that column's values from the related rows (e.g. `SUM(LOOKUP([Items], "Price"))`; `#REF!` if the column does not exist). In CSV export, relations and back-references become titles and importing matches titles; rollups and back-references are never imported. `FORMATNUMBER(number, [decimals], [prefix], [suffix], [thousands])` only changes how a number looks: the value stays a number, so other formulas, rollups, sorting and filtering use it as is. It formats the cell when it is the formula's outermost call and the format arguments are fixed values (decimals 0–10 or blank for auto; prefix / suffix up to 8 characters; thousands `""`, `","`, `"."`, `" "` or `"'"`); otherwise the plain number shows. Anything but a number gives `#VALUE!`. Example: `FORMATNUMBER(SUM([Price]), 2, "$", "", ",")`. In formula columns **`#self`** is this row: `#self.Price` = `[Price]`, `#self.[Unit price]` for names with spaces, `#self.id` the row id, `#self.title` (or bare `#self`) the row title; a real column called id or title wins. Inline `{{= }}` formulas have no row, so `#self` isn't available there. Renaming a column also updates `[Name]` inside rollup formulas.
 
 ### Views
 
@@ -433,10 +451,23 @@ One database can be shown in many ways at once. The tabs above the data are **vi
 | **Feed** | A stream of posts: each row's title, date and the start of its text |
 | **Chart** | Bar, line or pie. Pick the **X axis (group by)**, and the value: row count, or Sum, Average, Min or Max of a number column |
 | **Dashboard** | A ready-made overview: counts and totals for your number and checkbox columns, plus charts |
+| **Graph** | Rows as nodes and relation columns as edges, see [Graph view](#graph-view) |
 
 Boards, lists, galleries, the calendar and feeds all have an add button so you can create a row right there.
 
 **Row height.** In a table or sheet view, **Row height** (toolbar or view menu) sets Compact, Normal or Tall, or a custom size, for that view only.
+
+### Graph view
+
+Add a view with **+** and choose **Graph**, or switch a view with **Show as…**. Every row is a node, laid out by force; drag to move, scroll or pinch to zoom, click a node to open its row. Filters and sorts of the view decide which rows appear. The **Fit** button resets the zoom. **Nodes as a list** under the graph lists the same nodes for keyboard and screen readers.
+
+**Graph** in the toolbar (the settings) has:
+- **Edges from**: which Relation columns draw lines. Up to two one-way relations, or one two-way relation. Without one, you see the rows only.
+- **Colour by**: a Select or Choice column; each option gets a hue.
+- **Size by**: a Number column; nodes grow with the value. The default is the number of links.
+- **Sources**: up to 4 other databases drawn in the same graph, each with its own node shape, its own edge columns and its own legend entry. Rows they link to that are not in the graph appear as rings.
+
+**Link mode** (toolbar switch) links rows by hand. With the pointer, drag an arrow from one node and release it on another: it latches onto the target and writes the link into the relation column (a Back-reference writes into the relation it mirrors). Releasing on empty space does nothing. On a touch screen, tap one node, then another. From the keyboard, use the node list: pick a node, then another. When several relations are drawn, choose which one Link mode writes with the buttons next to the switch. For a "One row" relation the new link replaces the old one. To remove a link, tap or click its line and choose **Remove link** (or use the remove button in the list). Each link or removal is an ordinary row edit with one **Undo** toast. Link mode is off in read-only and locked views, and it refuses a database that is locked, trashed or archived.
 
 ### Filter, sort, group
 
@@ -447,6 +478,8 @@ The toolbar above the data has:
 - **Group:** group rows by any column (not offered for Calendar, Sheet, Chart and Dashboard).
 - **Properties:** choose which columns this view shows. The first column (the title) always stays.
 - **Layout** (Table and Sheet): **Wrap all cells** or wrap particular columns, **Freeze columns** (the first 1, 2 or 3 stay in place when you scroll sideways), **Column width** (Narrow, Medium, Wide, Extra wide) and **Reset widths**.
+
+Press **Alt+Shift+F** to open Filter and **Alt+Shift+S** to open Sort while focus is in the database (**Option** on a Mac). **⋯ (More) → Show toolbar labels** writes the tool names next to their icons (remembered, and shared by every database view).
 
 Filters, sorts and layout are saved per view, so a "Done" view and a "To do" view of the same data can sit side by side.
 
@@ -481,6 +514,8 @@ Choose the column type **Custom (JSON)** and write a type, for example `Dictiona
 
 Click a cell to edit it in a form (number fields with sliders, pickers for choices, add/remove/reorder for lists, a shape switch for alternatives) or in the **Raw JSON** tab. Numbers outside their range are clamped when you leave the field. Values that don't match the type are kept as written and marked with a warning icon and the reason. The row page shows the full form. Filters and sorts can read a field: type a path such as `stats.hp` next to the property. CSV export writes the JSON text.
 
+**Type library.** Types you reuse can live in the repository: **⋯ → Repository → Types…** lists them, and you add, rename, edit, delete or see where each is used. In the column editor, **Type source** is **Own** (a type written in this column) or **Linked** (a library type; edit it once and every linked column follows). **Save as a library type** keeps a column's own type in the library. In type text, `@Name` uses a library type inside another. Values are stored with internal ids and shown with names everywhere (cells, CSV, Markdown, AI access, formulas, filter paths), so renaming a field or option never breaks a value. If a type text edit removes a key or option that values still use, Denotation asks for each one whether it was **removed or renamed to…** something, so nothing is lost by accident. Columns made before this are converted once, when the repository loads.
+
 **Edit columns as JSON** (column header menu, or **Properties → Edit columns as JSON…**) edits the whole column setup as `{ columns, columnGroups }`. It's checked before saving, with a message for each problem. Keep each column's `id` so its values survive; removing a column asks first.
 
 ### Column groups
@@ -512,6 +547,7 @@ Add a column, set its type to **formula**, and type an expression. It is calcula
 - Operators, tightest first: `%` (postfix), `^` (right-associative, so `2^3^2` = 512), unary `-`/`+`, `* /`, `+ -`, `&`, then comparisons `= <> < > <= >=`. Because `^` binds tighter than unary minus, `-2^2` = -4 and `(-2)^2` = 4. A sign is allowed in the exponent: `2^-2` = 0.25.
 - For every row at once, use `ALL([Column])` inside a function: `[Amount] / SUM(ALL([Amount]))` gives each row's share of the total.
 - If a calculation can't work, the cell shows a code such as `#DIV/0!`, `#VALUE!`, `#NAME?`, `#NUM!` or `#N/A` rather than breaking anything.
+- To read whole columns or other rows, see *Columns and rows of databases* below.
 
 Examples:
 
@@ -522,6 +558,25 @@ IF([Status] = "Done", 1, 0)
 ROUND([Score] * 100, 1) & "%"
 DATEDIF([Start], TODAY(), "D")
 ```
+
+### Columns and rows of databases
+
+A database has a **name** (an identifier, like a column's) and a **label** (its title). Open the database's **⋯ → Rename…** to change both, and **⋯ → Primary key…** to choose the column (or several) whose value names a row; the default is the first text column. Older databases got a name made from their title once. Renaming a database updates formulas that use the old name.
+
+| Write | You get |
+|---|---|
+| `#column.<col>` | All values of a column of this database, as a list |
+| `#column.<db>.<col>` | The same for another database |
+| `#row.<row>` | A row of this database as a dictionary (`id`, `title` and each column by name) |
+| `#row.<db>.<row>` | A row of another database |
+| `#row.<db>.<row>.<col>` | One cell of that row |
+
+- Name a database by its name (`tasks`) or, in square brackets, by its label (`[My tasks]`). The same brackets work for columns and rows whose names contain spaces.
+- A row is its **id** or its **primary key** value. Several key columns are written `[a|b]` in the key's order (`\|` is a literal bar).
+- Lists work with the whole-list functions and spread over operators: `SUM(#column.orders.total)`, `#column.price * 2`.
+- Errors: `#N/A` "Row not found", `#REF!` when a database is unknown or ambiguous or a key matches several rows (use the id), `#NAME?` for an unknown column. A formula that reads a column which reads it back says "Circular reference" and shows `#ERROR!`; the editor refuses to save one. Formulas that read whole columns for every row stop with "too much work" when they would be far too slow, and text results are capped at about a million characters.
+- `VALUE("db", key, "col")` also works in formula columns (it already worked in inline formulas), for one cell found by id or key.
+- Examples: `#row.countries.Sweden.population`, `SUM(#column.items.price)`, `[Price] / MAX(#column.price)`.
 
 ### Functions
 
@@ -534,7 +589,10 @@ DATEDIF([Start], TODAY(), "D")
 | **Maths** | `ABS`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `TRUNC`, `CEILING`, `FLOOR`, `MOD`, `POWER`, `SQRT`, `EXP`, `LN`, `LOG`, `LOG10`, `SIGN`, `PI`, `FACT` |
 | **Text** | `CONCAT`, `CONCATENATE`, `TEXTJOIN`, `LEFT`, `RIGHT`, `MID`, `LEN`, `UPPER`, `LOWER`, `PROPER`, `TRIM`, `SUBSTITUTE`, `REPLACE`, `FIND`, `SEARCH`, `REPT`, `EXACT`, `VALUE`, `TEXT` |
 | **Dates** | `TODAY`, `NOW`, `DATE`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `DAYS`, `EDATE`, `EOMONTH`, `DATEDIF` |
-| **Lists and rows** | `INDEX`, `ALL`, `ROW`, `ROWS`, `PROP` |
+| **Lists and rows** | `INDEX`, `ALL`, `ROW`, `ROWS`, `PROP`, `LOOKUP`, `VALUE` |
+| **Arrays** | `FILTER`, `UNIQUE`, `RANK`, `MATCH`, `SORT`, `JOIN` |
+
+The array functions: `FILTER(list, include, [if_empty])` keeps items whose flag is true (for example `FILTER(#column.name, #column.done = TRUE)`), `UNIQUE(list)` drops repeats, `RANK(value, list, [order])` is the 1-based rank (0 largest first, 1 smallest first), `MATCH(value, list, [type])` is the 1-based position (0 exact, 1 or -1 for sorted lists), `SORT(list, [order], [by])` sorts (1 or -1; `by` is a list of keys the same size) and `JOIN(list, [separator])` makes text (default `, `).
 
 `TEXT` formats a value, for example `TEXT([Rate], "0.0%")`, `TEXT([Total], "#,##0.00")` or `TEXT([Date], "dd/mm/yyyy")`. `DATEDIF` takes `"D"` (days), `"M"` (months) or `"Y"` (years).
 
@@ -568,6 +626,8 @@ Denotation has no server. In a normal browser, everything is stored in that brow
 - Inside a Claude artifact, the footer instead says the data is stored in Claude.
 - If the browser blocks storage (some private windows do), Denotation says so and changes last **only until you close the page**.
 
+Pictures you add keep their original file too, in a separate browser database (`denotation-files`); the page keeps a small preview. The image block menu has **Download original**.
+
 Changes are saved automatically a moment after you stop typing. When you move to another page the pending change is saved first.
 
 ### Storage limits
@@ -598,10 +658,10 @@ My repository/
   Tasks.csv             a database: one row per line
   Tasks/                row pages that have content
     Buy milk.md
-attachments/            pictures from your pages
+attachments/            pictures from your pages (the original files, under their own names)
 ```
 
-Names are tidied so they work on every computer, and links between pages become ordinary relative links.
+Names are tidied so they work on every computer, and links between pages become ordinary relative links. Images that were uploaded as files are written as their originals into `attachments/<name>`; older pictures are written from their stored copy.
 
 **Import** offers:
 - **File…:** pick one or more `.zip`, `.json`, `.md` or `.csv` files.
@@ -619,9 +679,28 @@ Smaller exports are available too: a page, row or database's **Export…** (page
 
 ### Storage: main and backups
 
-In Chrome or Edge on a computer, **⋯ → Settings → Storage…** lets you choose where your workspace is kept besides this browser.
+In Chrome or Edge on a computer, **⋯ → Settings → Storage & sync → Storage…** lets you choose where your workspace is kept besides this browser.
 
-**Add a location.** **Add location… → Folder as main…** or **Folder as backup…**, then pick a folder. (Google Drive and OneDrive are listed as *coming soon*. Until then, pick a folder inside the Google Drive, OneDrive or Dropbox folder on your computer and it syncs through them.) Denotation only writes its own files there: `denotation.json`, `pages/`, `rows/`, `tombstones/` and `permissions.json`. Anything else in the folder is left alone. A folder named `_temporary` is yours for local-only things (backups, scratch notes, exports): Denotation never reads, writes, syncs or deletes anything inside it, on a computer folder or in the cloud.
+**Add a location.** **Add location… → Folder as main…** or **Folder as backup…**, then pick a folder. (Google Drive and OneDrive are listed as *coming soon*. Until then, pick a folder inside the Google Drive, OneDrive or Dropbox folder on your computer and it syncs through them.) Denotation only writes its own files there: `denotation.json`, `pages/`, `rows/`, `tombstones/` and `permissions.json`. Anything else in the folder is left alone. See *Folder layout* below for what goes where. A folder named `_temporary` is yours for local-only things (backups, scratch notes, exports): Denotation never reads, writes, syncs or deletes anything inside it, on a computer folder or in the cloud.
+
+**Folder layout.** Each repository gets its own folder, named by its title (renaming it, even only in capitals, is safe: the folder follows at the next sync):
+
+```
+<your folder>/
+  denotation.json          the manifest (it says layout 2)
+  permissions.json         AI access settings
+  <Repository title>/
+    repo.json              the repository page
+    pages/  rows/  tombstones/
+    files/                 <id>.<ext> original files, each with <id>.<ext>.json (name, type, size, checksum)
+  _workspace/              pages outside any repository (pages/ rows/ tombstones/ files/)
+  _temporary/              yours; never touched
+```
+
+- **Older folders.** A folder written by an earlier version has `pages/`, `rows/` and `tombstones/` directly in it. Denotation moves it to the new layout on the first sync: every record is written in its new place and read back before the old copy is removed, and anything it can't read is left alone. A folder with a newer layout than your Denotation understands is refused, so update the app first.
+- **Encrypted locations** name the repository folders by opaque ids instead of titles, so titles are not exposed.
+- **Files.** Images are stored once as their original bytes. Google Drive takes files up to 25 MB (resumable upload); bigger ones stay in this browser and a warning says so. OneDrive does not store files yet.
+- The assistant connector reads both layouts and writes into the repository folders (see [source/mcp/README.md](source/mcp/README.md)).
 
 **Main** (at most one): your workspace syncs with it both ways.
 - **Auto** (default): Denotation pulls the main's changes when you connect, and whenever the folder has a newer version (checked when you come back to the window and every 30 seconds). Your edits are pushed every 5 minutes (choose 5, 10, 15, 30 or 60 under **Auto push every** in Storage), and right away when you close or leave the tab. The footer shows how many changes are waiting and when the next push is. When both sides changed the same page, the newest version wins.
@@ -638,20 +717,20 @@ In Chrome or Edge on a computer, **⋯ → Settings → Storage…** lets you ch
 
 Other browsers (Firefox, Safari, phones) can't use folders. Use Google Drive, OneDrive or the ZIP export instead.
 
-**Adding Google Drive or OneDrive.** Open **⋯ → Settings → Storage… → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick where the workspace lives:
+**Adding Google Drive or OneDrive.** Open **⋯ → Settings → Storage & sync → Storage… → Add location…**, then choose Google Drive or OneDrive as main or as backup. Enter a workspace folder name (default "Denotation"; use the same name on every device). For Google Drive, pick where the workspace lives:
 - **Folder in My Drive:** visible in Drive. Denotation only sees the files it creates.
 - **Full access (existing files):** the same folder in My Drive, but Denotation also sees files that were already there (added by hand, by Drive for desktop or by another device). Google asks for access to your whole Drive, but Denotation only ever reads, writes or trashes files inside that workspace folder, and skips Google Docs and shortcuts. The site's Google project must list the `drive` scope; while it is in testing, your account must be one of its test users.
 - **Hidden app folder:** not visible in Drive. Denotation only sees the files it creates.
 
 Press **Sign in…** and allow access in the window that opens. With **Full access (existing files)** you don't type a folder name: after you sign in, a folder browser opens on My Drive. Click a folder to open it, use the path at the top to go back up, and press **Use this folder**; Denotation's files (denotation.json, pages/, rows/ …) go inside it. Nested folders work (for example Work › Notes › folder_a); My Drive itself can't be the workspace folder. **New folder…** creates one inside the folder you're viewing, and **Cancel** adds nothing and forgets the sign-in. Pick the same folder on every device. Denotation remembers the folder itself, not its name, so renaming or moving it keeps sync working. If the folder is deleted or trashed, the location shows an error: remove it and add it again. Only My Drive can be browsed, not *Shared with me* or shared drives. **Change folder…** on a Google Drive location points it at another folder and keeps it as the main or backup with the same sync settings, so you don't need to remove and re-add it. A *Folder in My Drive* or *Hidden app folder* location first switches to full access (Google asks for access to your whole Drive; Denotation still only touches the folder you choose). A main merges with the new folder the way a newly added main does (nothing in this browser is deleted because the new folder lacks it); a backup gets a full copy. Nothing in the old folder is moved or deleted. Folders on this computer have **Change folder…** too (Chrome or Edge): pick another folder and the location keeps its role and sync settings, merging the same way. If pop-ups are blocked, you can sign in in the same tab; the page reloads and adds the location.
 
-Google sign-ins last about an hour and OneDrive sign-ins about a day. When one runs out, the location shows **Signed out**: press **Sign in…** to resume; your edits stay in this browser meanwhile. Encryption, Pull / Push, auto sync and restoring from a backup work as they do for folders. Items over 4 MB stay in this browser only (a warning says so). If the menu says **Not configured**, the site owner hasn't added a client ID yet.
+Google sign-ins last about an hour and OneDrive sign-ins about a day. When one runs out, the location shows **Signed out**: press **Sign in…** to resume; your edits stay in this browser meanwhile. Encryption, Pull / Push, auto sync and restoring from a backup work as they do for folders. Records over 4 MB stay in this browser only (a warning says so); files follow the limits above. If the menu says **Not configured**, the site owner hasn't added a client ID yet.
 
 ### Let an AI assistant use your workspace
 
 Assistants such as Claude Code can read and change your workspace through a small local connector (an MCP server that comes with Denotation). You decide exactly what they may do.
 
-**1. Set permissions.** Open **⋯ → Settings → AI access…**. For each action (**Read**, **Create**, **Edit**, **Delete**) choose:
+**1. Set permissions.** Open **⋯ → Settings → AI → AI access…**. For each action (**Read**, **Create**, **Edit**, **Delete**) choose:
 - ✗ **No:** not allowed.
 - ✓ **Yes:** allowed.
 - – **Ignore:** not set here, so the level above decides.
@@ -674,20 +753,20 @@ It needs [Node.js](https://nodejs.org) on your computer. Other assistants and op
 
 ## Security and PIN lock
 
-Open **⋯ → Settings → Security** to set a 4- or 6-digit PIN for this browser.
+Open **⋯ → Settings → Privacy → Security** to set a 4- or 6-digit PIN for this browser.
 
 - With a PIN, Denotation opens on a lock screen, and locks itself after the idle time you choose (Never, 1, 5, 15 minutes or 1 hour; default 5). **⋯ → Lock now** locks at once.
 - On its own, the PIN hides the app on this device; it doesn't encrypt your pages. For that, turn on encryption (below).
 - With a PIN set, your Google Drive / OneDrive sign-ins are stored encrypted. While the app is locked, cloud sync pauses ("Locked") and picks up again when you unlock. Removing the PIN keeps you signed in.
 - After a wrong PIN, input is blocked for 3 seconds, then you can try again.
 - **There is no PIN reset.** If you forget it, choose **Forgot PIN? Reset this browser** on the lock screen.
-- **Reset local cache** (Settings → Security) deletes all Denotation data in this browser: pages and rows, preferences, the PIN, the AI access copy and storage-location links. Folders on disk are not touched. To confirm, type the 8-digit number shown (a new one each time). Export first if you have no main storage location or have unpushed changes. Other open Denotation tabs in this browser stop saving, show "Reset in another tab. Reloading…" (or just reload if locked) and start fresh.
+- **Reset local cache** (Settings → Privacy → Security) deletes all Denotation data in this browser: pages and rows, original files (`denotation-files`), preferences, the PIN, the AI access copy and storage-location links. Folders on disk are not touched. To confirm, type the 8-digit number shown (a new one each time). Export first if you have no main storage location or have unpushed changes. Other open Denotation tabs in this browser stop saving, show "Reset in another tab. Reloading…" (or just reload if locked) and start fresh.
 - Locking reaches every open tab: Lock now, the idle lock, setting a PIN or changing it locks all open Denotation tabs in this browser (each asks for the PIN to unlock). The idle timer counts activity in any tab. Removing the PIN opens the other tabs again.
-- **Privacy → Linked images**: *Load automatically* (default) or *Click to load*. Pictures linked from other websites tell that site when you open the page; with Click to load each shows a placeholder (alt text and site) with a **Load image** button that loads just that picture until you leave the page. Uploaded pictures always show.
+- **Settings → Privacy → Linked images**: *Load automatically* (default) or *Click to load*. Pictures linked from other websites tell that site when you open the page; with Click to load each shows a placeholder (alt text and site) with a **Load image** button that loads just that picture until you leave the page. Uploaded pictures always show.
 
 ### Encryption
 
-**Settings → Security → Encryption** (needs a PIN):
+**Settings → Privacy → Security → Encryption** (needs a PIN):
 
 - **Encrypt storage locations…** encrypts every page and row file in your main location and backups with a key unlocked by your PIN. Folder and file names stay visible. Every location must be connected; you can export a backup first. Progress is shown, and an interrupted job continues on the next unlock.
 - When you turn it on, a **recovery key** (8 groups of 4 characters) is shown once. Save it: it's the only way back if you forget your PIN. Turn on **Keep recovery key in the app** to view it later under **Show recovery key** whenever the app is unlocked (changing this later makes a new recovery key).
@@ -700,7 +779,7 @@ Open **⋯ → Settings → Security** to set a 4- or 6-digit PIN for this brows
 
 ## 8. Appearance
 
-Click **Settings** in the sidebar to open **Appearance**. Changes apply immediately and are remembered in your browser.
+Open **⋯ → Settings**. It has five sections: **Appearance**, **Privacy** (linked images, PIN lock and encryption), **Storage & sync**, **AI** and **About** (install and updates). On a computer the sections are listed on the left. On a phone you see the list first, tap a section to open it and use **Settings** (back) to return. The section you were in is remembered. This part covers **Appearance**; changes apply immediately and are remembered in your browser.
 
 - **Theme:** Denotation has one clean theme in four shades:
   - **Neutral** (the default): a soft, low-glare grey.
@@ -717,7 +796,7 @@ Click **Settings** in the sidebar to open **Appearance**. Changes apply immediat
   - A preview line shows the resulting H4 to H1 sizes.
 - **Accent colour:** pick one of 24 hues (every 15° round the colour wheel, at 80% saturation and brightness) or grey. Text on accent buttons turns dark on light hues such as yellow. Grey shows as dark grey in Neutral and Light, and light grey in Dark. By default the accent is **Random**: a different hue each time you open the app, never grey. Choose Random again to go back to it.
 - **Sidebar → Long titles:** **Marquee** (the default: a title too long for one line scrolls sideways, still with reduced motion) or **Wrap** onto up to 1–4 lines (pick the number); text beyond the last line is cut off with `…`.
-- **Reset all** puts every appearance setting back to the defaults (except the sidebar lock).
+- **Reset all** puts every setting back to the defaults (except the sidebar lock, the Favourites and Templates folds, and the section you were in).
 
 ---
 
@@ -753,6 +832,13 @@ On Mac, use **Cmd** where this guide says **Ctrl**.
 | Up / Down at the edge of a block | Move into the neighbouring block |
 
 Quick find takes over Ctrl/Cmd + K everywhere except inside a block's text box, where it makes a link instead. Click outside the text first if you want quick find.
+
+**In a database**
+
+| Keys | What it does |
+|---|---|
+| Alt+Shift+F | Open Filter (Option+Shift+F on a Mac) |
+| Alt+Shift+S | Open Sort |
 
 **In a Sheet view**
 

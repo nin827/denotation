@@ -11,7 +11,8 @@ import { findRepo, constantById, constantsOf, constantResolver, formatConstant, 
 import { check as checkFormula, evalExpression, formulaRefs, lookupError, formatResult } from "../formula.js";
 import { resolveValue, keyList, matchKeys, listChipPresets, findChipPreset, resolvePreset, presetKey, cleanChipPresets, newChipPreset, countChipPresetUsers, presetNameTaken } from "../preview.js";
 import { walk } from "../blocks/model.js";
-import { loadRelated, hasRelations } from "../relations.js";
+import { hydrateRelated, hasRelations, rowTitle } from "../relations.js";
+import { findDbByRef } from "../dbNames.js";
 import { confirmDialog, toast } from "./dialogs.js";
 import { sourceList, sourceLabel, isTableSourceId, findTableSource, tableSources } from "../sources.js";
 
@@ -21,7 +22,7 @@ const cache = new Map();
 /** Rows of a database, with the relation titles of its columns loaded (cells, filters and labels read them synchronously). */
 const withRelated = async (ctx, id, rows) => {
   const db = ctx.livePages?.().find((p) => p.id === id);
-  if (db && hasRelations(db.columns)) await loadRelated(ctx.ws, db.columns, { pages: ctx.livePages(), self: { db, rows } }).catch(() => null);
+  if (db && hasRelations(db.columns)) await hydrateRelated(ctx.ws, db.columns, rows, { pages: ctx.livePages(), self: { db, rows } }).catch(() => null);
   return rows;
 };
 function rowsOf(ctx, dbId) {
@@ -218,6 +219,15 @@ async function formulaEnv(ctx, expr) {
     if (db && !rows.has(db.id)) rows.set(db.id, await rowsOf(ctx, db.id));
   };
   for (const [ref] of refs.values) await load(dbOf(ref));
+  // databases named by #column.<db>.<col> / #row.<db>.<row> (by name, or [title])
+  const named = pages.filter((x) => x.type === "database" && !x.sourceId && !x.trashedAt);
+  const databases = [];
+  for (const ref of refs.dbRefs ?? []) {
+    const hit = findDbByRef(named, ref.v, { bracket: ref.br }).db;
+    if (!hit || databases.some((d) => d.db.id === hit.id)) continue;
+    await load(hit);
+    databases.push({ db: hit, rows: rows.get(hit.id) ?? [], title: (r) => rowTitle(hit, r) });
+  }
   const presets = listChipPresets(pages);
   for (const [name] of refs.presets) await load(presets.find((x) => norm(x.preset.name) === norm(name))?.db);
   // raw typed cell value (numbers stay numbers); objects and arrays use their display text
@@ -236,6 +246,7 @@ async function formulaEnv(ctx, expr) {
   };
   return {
     constant: repo ? constantResolver(repo) : void 0,
+    ...(databases.length ? { databases } : {}),
     value: (dbRef, key, colRef) => {
       const db = dbOf(dbRef);
       if (!db) throw lookupError("#REF!", `database "${dbRef}" not found`);

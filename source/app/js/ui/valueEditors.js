@@ -6,6 +6,7 @@ import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
 import { isPicker, openPicker } from "./relationEditors.js";
 import { scalarInput } from "./inputs.js";
+import { jsonView } from "../typeLibrary.js";
 import { parseType, validate as validateJson, defaultFor, clamp, shapeIndex, shapeLabel, formatType, issueText } from "../typespec.js";
 
 /** The dialog editor of a composite (array, dictionary, JSON) or picker (choice, relation) cell. */
@@ -171,9 +172,18 @@ function issuesNode(issues, { max = 8 } = {}) {
  * The editor of one JSON value against a spec: a Form tab built from the type and a Raw JSON tab.
  * onChange(value) runs after every edit with the current value (null when the raw text is empty).
  * Returns { el, value(), rawError() }: rawError() is the parse error of the raw tab, or "".
+ * Pass `view` (typeLibrary.jsonView of the column) instead of `spec` for a column with internal ids: `value` and everything
+ * emitted (onChange, value()) is then the STORED form (ids), while the form and the raw tab show and edit names.
  */
-export function jsonEditor({ spec, value, onChange = () => {}, label = "Value" }) {
-  let draft = value == null ? defaultFor(spec) : cloneJson(value);
+export function jsonEditor({ spec: specIn, view = null, value, onChange = () => {}, label = "Value" }) {
+  const spec = view ? view.spec : specIn;
+  let stored = value; // the stored value last read or emitted (extras hidden behind a field name are kept from it)
+  let draft = value == null ? defaultFor(spec) : cloneJson(view ? view.toNames(value) : value);
+  const emit = () => {
+    if (!view) return draft;
+    stored = draft == null ? null : view.toIds(draft, stored);
+    return stored;
+  };
   let mode = "form";
   let rawErr = "";
   const id = ++jeUid;
@@ -185,7 +195,7 @@ export function jsonEditor({ spec, value, onChange = () => {}, label = "Value" }
   const notes = new Map(); // path -> clamp note, shown once after a commit
   const changed = () => {
     issuesBox.replaceChildren(issuesNode(validateJson(spec, draft)));
-    onChange(draft);
+    onChange(emit());
   };
   const setIn = (path, v) => {
     if (!path.length) {
@@ -481,21 +491,22 @@ export function jsonEditor({ spec, value, onChange = () => {}, label = "Value" }
   redraw();
   issuesBox.replaceChildren(issuesNode(validateJson(spec, draft)));
   const el = h("div", { class: "je" }, tabs, form, rawBox, issuesBox);
-  return { el, value: () => draft, rawError: () => rawErr };
+  return { el, value: emit, rawError: () => rawErr };
 }
 
 /** Dialog editor of a Custom (JSON) cell. Values that do not match the type are saved as written and flagged. */
 function openJsonEditor(col, value, onSave) {
-  const r = parseType(col.typeText ?? "");
-  const spec = r.ok ? r.spec : { kind: "any" };
-  const ed = jsonEditor({ spec, value, label: colLabel(col) });
+  const view = jsonView(col);
+  const r = view.mode === "legacy" ? parseType(col.typeText ?? "") : { ok: true };
+  const ed = jsonEditor({ view: r.ok ? view : { ...view, spec: { kind: "any" } }, value, label: colLabel(col) });
   openModal({
     title: colLabel(col),
     content: h(
       "div",
       { class: "je-modal" },
-      h("p", { class: "hint je-type" }, ico("braces"), " ", h("code", {}, col.typeText?.trim() || "any")),
+      h("p", { class: "hint je-type" }, ico("braces"), " ", view.linked ? h("strong", {}, `@${view.linked.name} `) : null, h("code", {}, view.text.trim() || "any")),
       r.ok ? null : h("p", { class: "je-flag" }, ico("triangle-exclamation-point"), ` The column type does not parse (${r.error}); editing as plain JSON.`),
+      view.mode === "missing" ? h("p", { class: "je-flag" }, ico("triangle-exclamation-point"), " The linked type was not found; editing as plain JSON.") : null,
       ed.el
     ),
     actions: [

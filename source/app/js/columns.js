@@ -3,6 +3,7 @@
 import { COLUMN_TYPES, validateColumn } from "./schema.js";
 import { newId } from "./ids.js";
 import { colLabel, columnNameProblem, labelProblem } from "./columnNames.js";
+import { sanitizeTree } from "./typeTree.js";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -237,7 +238,7 @@ export function sectionColumns(columns, groups) {
 
 // ---------- columns as JSON ----------
 
-const COLUMN_FIELDS = new Set(["id", "name", "label", "type", "icon", "iconColor", "description", "config", "typeText", "display"]);
+const COLUMN_FIELDS = new Set(["id", "name", "label", "type", "icon", "iconColor", "description", "config", "typeText", "typeRef", "schema", "display"]);
 const GROUP_FIELDS = new Set(["id", "label", "parentId", "colIds"]);
 /** The text shown by "Edit columns as JSON". */
 export function columnsToJson(columns, groups) {
@@ -248,7 +249,12 @@ export function columnsToJson(columns, groups) {
     if (c.icon) out.icon = c.icon;
     if (c.icon && c.iconColor != null) out.iconColor = c.iconColor;
     if (c.description) out.description = c.description;
-    if (c.type === "json") out.typeText = c.typeText ?? "";
+    // a linked column writes its type id, a converted one its tree (with the internal ids: keep them so values survive); typeText only while legacy
+    if (c.type === "json") {
+      if (typeof c.typeRef === "string" && c.typeRef) out.typeRef = c.typeRef;
+      if (c.schema && typeof c.schema === "object") out.schema = c.schema;
+      if (typeof c.typeText === "string" || (!c.typeRef && !c.schema)) out.typeText = c.typeText ?? "";
+    }
     if (c.config && Object.keys(c.config).length) out.config = c.config;
     if (isDisplay(c.display) && c.display !== "clip") out.display = c.display;
     return out;
@@ -304,14 +310,21 @@ export function parseColumnsJson(text) {
     if (!COLUMN_TYPES.includes(c.type)) return err(`${where}: unknown type ${JSON.stringify(c.type)}. Use one of ${COLUMN_TYPES.join(", ")}.`);
     if (c.config !== undefined && !isObj(c.config)) return err(`${where}: "config" must be an object.`);
     if (c.display !== undefined && !isDisplay(c.display)) return err(`${where}: "display" must be one of ${DISPLAY_MODES.join(", ")}.`);
-    if (c.typeText !== undefined && c.type !== "json") return err(`${where}: "typeText" is only for type "json".`);
+    for (const k of ["typeText", "typeRef", "schema"]) if (c[k] !== undefined && c.type !== "json") return err(`${where}: "${k}" is only for type "json".`);
+    if (c.typeRef !== undefined && (typeof c.typeRef !== "string" || !c.typeRef)) return err(`${where}: "typeRef" must be a type id.`);
+    if (c.schema !== undefined && !sanitizeTree(c.schema)) return err(`${where}: "schema" is not a valid type tree.`);
+    if (c.typeRef !== undefined && c.schema !== undefined) return err(`${where}: use either "typeRef" or "schema", not both.`);
     if (c.type === "json" && c.typeText !== undefined && typeof c.typeText !== "string") return err(`${where}: "typeText" must be a string.`);
     const col = { id, name, ...(label ? { label } : {}), type: c.type, config: c.config ? JSON.parse(JSON.stringify(c.config)) : {} };
     if (c.description !== undefined && typeof c.description !== "string") return err(`${where}: "description" must be text.`);
     if (typeof c.description === "string" && c.description.trim()) col.description = c.description.trim();
     if (c.icon !== undefined && c.icon !== null && c.icon !== "") col.icon = c.icon;
     if (c.iconColor !== undefined && c.iconColor !== null) col.iconColor = c.iconColor;
-    if (c.type === "json") col.typeText = c.typeText ?? "";
+    if (c.type === "json") {
+      if (c.typeRef !== undefined) col.typeRef = c.typeRef;
+      else if (c.schema !== undefined) col.schema = sanitizeTree(c.schema);
+      if (c.typeText !== undefined || (c.typeRef === undefined && c.schema === undefined)) col.typeText = c.typeText ?? "";
+    }
     if (c.display !== undefined && c.display !== "clip") col.display = c.display;
     const bad = validateColumn(col);
     if (bad) return err(`${where}: ${bad}.`);

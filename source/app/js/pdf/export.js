@@ -17,7 +17,7 @@ import { viewOf, selectView } from "../exportSets.js";
 import { colLabel } from "../columnNames.js";
 import { toText, isNumeric } from "../dbviews.js";
 import { orderColumns } from "../columns.js";
-import { loadRelated } from "../relations.js";
+import { hydrateRelated } from "../relations.js";
 import { exportCtx } from "../links.js";
 import { inlineResolver, blockTexts } from "../ui/inlineChips.js";
 import { find as findBlock, walk } from "../blocks/model.js";
@@ -30,7 +30,7 @@ async function rowsFor(ws, data) {
   if (isTableSourceId(data.id)) return Array.isArray(data.rows) ? data.rows : [];
   const rows = await ws.listRows(data.id);
   try {
-    await loadRelated(ws, data.columns ?? []);
+    await hydrateRelated(ws, data.columns ?? [], rows);
   } catch {
     // relation titles fall back to ids
   }
@@ -135,7 +135,7 @@ export async function layoutPage(ws, pageId, opts = {}) {
     blocks = row.blocks ?? [];
     owner = db.id;
     try {
-      await loadRelated(ws, cols);
+      await hydrateRelated(ws, cols, [row]);
     } catch {
       // relation titles fall back to ids
     }

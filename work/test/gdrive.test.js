@@ -5,7 +5,8 @@ import { gdriveProvider, sanitizeGdriveHandle, cleanFolderName, gdriveName, gdri
 import { onCloudWarning, MAX_CLOUD_FILE_BYTES, tokenRecord, tokenStore, handleRedirect, takeRedirectNotice } from "../../source/app/js/adapters/oauth.js";
 import { memoryHandles, createLocationRegistry, sanitizeLocations, locationTypeConfigured, sameCloudFolder } from "../../source/app/js/adapters/locations.js";
 import { createMemoryAdapter } from "../../source/app/js/adapters/memory.js";
-import { createFolderAdapter } from "../../source/app/js/adapters/folder.js";
+import { createFolderAdapter as createFolderAdapterV2 } from "../../source/app/js/adapters/folder.js";
+const createFolderAdapter = (cache, opts = {}) => createFolderAdapterV2(cache, { legacyLayout: true, ...opts }); // flat layout 1; layout 2 is tested in layout2.test.js
 import { createKeyFile, createKeyring, isEnvelope } from "../../source/app/js/crypto.js";
 import { makeFetch, fakeDrive } from "./fixtures/cloud-fakes.js";
 

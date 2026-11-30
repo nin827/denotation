@@ -5,10 +5,11 @@
 import { blocksToMarkdown } from "../app/js/blocks/markdown.js";
 import { buildToken, tokenFallback, replaceTokens, stripInline } from "../app/js/blocks/inline.js";
 import { find as findBlock, walk } from "../app/js/blocks/model.js";
-import { exportInline, trefValue, extractLinks, uniqueEdges, headingList } from "../app/js/links.js";
+import { exportInline, trefValue, crefValue, prefValue, extractLinks, uniqueEdges, headingList } from "../app/js/links.js";
 import { findRepo, constantById, formatConstant, constantsOf, constantValue, constantResolver, statusById, statusList } from "../app/js/constants.js";
 import { termsOf, categoriesOf, termById, termLabel, termDisplayOf, definitionText, isGroup } from "../app/js/terms.js";
-import { evalExpression, lookupError, formatResult, formulaShown, check, applyFormulas, isErrorValue } from "../app/js/formula.js";
+import { evalExpression, lookupError, formatResult, formulaShown, check, applyFormulas, isErrorValue, formulaDbRefs } from "../app/js/formula.js";
+import { findDbByRef } from "../app/js/dbNames.js";
 import { resolveValue, matchKeys, listChipPresets, findChipPreset, resolvePreset, presetKey, previewMarkdown, previewLine } from "../app/js/preview.js";
 import { findColumnLoose } from "../app/js/columnNames.js";
 import { rowTitle as relRowTitle } from "../app/js/relations.js";
@@ -22,6 +23,20 @@ export function repoFor(s, x) {
   const at = s.pageMap.has(x) ? x : s.rowMap.get(x)?.dbId ?? null;
   const repo = at ? findRepo(s.pages, at) : null;
   return repo && s.readable(repo.id) ? repo : null;
+}
+
+/**
+ * { databases } for an expression that names databases (#column.<db>.<col>, #row.<db>.<row>): the readable ones it refers to, with
+ * readable rows only (a database the assistant cannot read is "not found"). {} when it names none.
+ */
+export function formulaDatabases(s, expr) {
+  const dbs = s.readablePages.filter((p) => p.type === "database" && !p.sourceId);
+  const out = [];
+  for (const ref of formulaDbRefs(expr)) {
+    const hit = findDbByRef(dbs, ref.v, { bracket: ref.br }).db;
+    if (hit && !out.some((x) => x.db.id === hit.id)) out.push({ db: hit, rows: s.safeRows(hit.id), title: (r) => relRowTitle(hit, r) });
+  }
+  return out.length ? { databases: out } : {};
 }
 
 /** Formula environment for expressions without a row ({{= expr}}, evaluate_formula): readable databases only. */
@@ -120,8 +135,15 @@ export function renderCtx(s, pageId) {
       }
       case "tref":
         return (repo && trefValue(termGet, a0, n.args[1])) ?? tokenFallback(n);
+      case "cref":
+      case "pref": {
+        if (!s.readable(a0)) return s.isLive(a0) ? NO_ACCESS : tokenFallback(n);
+        const get = (id) => (s.readable(id) ? s.pageMap.get(id) : null);
+        const v = n.kind === "cref" ? crefValue(get, a0, n.args[1], n.args[2]) : prefValue(get, a0, n.args[1], (id) => (s.readable(id) ? s.titleOf(id) : NO_ACCESS));
+        return v ?? tokenFallback(n);
+      }
       case "formula": {
-        const r = evalExpression(a0, fenv());
+        const r = evalExpression(a0, { ...fenv(), ...formulaDatabases(s, a0) });
         return r.ok ? formatResult(r.value) : r.error;
       }
       case "bref":
@@ -171,7 +193,7 @@ export const toMarkdown = (s, blocks, pageId, { raw = false } = {}) =>
 // Token kinds the vault exporter shows only as a generic word ("Constant", "Term"): pre-rendered into the text of
 // exported copies so Markdown exports read like the app. Links, embeds, values, presets, dates and images are left to
 // the exporter (it turns links into relative file links).
-const PRE_KINDS = new Set(["const", "status", "page", "term", "tref", "formula", "bref", "xbref", "plot", "chart"]);
+const PRE_KINDS = new Set(["const", "status", "page", "term", "tref", "cref", "pref", "formula", "bref", "xbref", "plot", "chart"]);
 /** Copies of `blocks` with those chips replaced by their text (in block text and table cells). */
 export function prerenderBlocks(s, blocks, pageId) {
   if (!Array.isArray(blocks)) return blocks;
@@ -208,6 +230,7 @@ export function referenceOf(repo) {
       return {
         id: t.id, text: t.text, label: termLabel(t, mode),
         ...(t.abbr ? { abbr: t.abbr } : {}),
+        ...(t.domain ? { domain: t.domain } : {}),
         ...(def ? { definition: text } : {}),
         ...(def && text !== def ? { definitionRaw: def } : {}),
         ...(t.category ? { category: t.category } : {}),
@@ -266,6 +289,8 @@ export function evalOnDatabase(s, db, rows, index, expr) {
   const cols = [...db.columns.map((c) => (c.type === "formula" ? { ...c, type: "json" } : c)), { id: EVAL_COL, name: EVAL_COL, type: "formula", config: { expr } }];
   const repo = repoFor(s, db.id);
   applyFormulas(cols, list, {
+    db,
+    databases: formulaDatabases(s, expr).databases,
     relationTitles: (col, ids) => s.relatedRows(col, ids, true).map((r) => relRowTitle(s.targetDb(col), r)),
     title: (r) => relRowTitle(db, r),
     constants: repo ? constantResolver(repo) : () => undefined

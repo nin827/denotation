@@ -5,6 +5,7 @@
 //   size           the original file size in bytes
 //   width, height  the ORIGINAL resolution in pixels
 //   type           the original MIME type
+//   file           optional "file:<id>": the original in files/ (src stays the preview)
 export const ICON_MAX_SIDE = 256; // the display copy is at most this many pixels on its longest side
 export const ICON_MAX_SRC = 61440; // ... and its data URL at most 60 KB
 export const ICON_MAX_NAME = 120;
@@ -28,7 +29,9 @@ export function cleanIconFile(v) {
   if (width === null || height === null || size === null) return null;
   const type = oneLine(v.type, 60).toLowerCase();
   if (type && !/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(type)) return null;
-  return { src: v.src, name: oneLine(v.name, ICON_MAX_NAME), size, width, height, type };
+  const out = { src: v.src, name: oneLine(v.name, ICON_MAX_NAME), size, width, height, type };
+  if (typeof v.file === "string" && /^file:[A-Za-z0-9-]{1,100}$/.test(v.file)) out.file = v.file; // the original in files/ (ticket 029)
+  return out;
 }
 
 /** "34 KB", "1.2 MB", "512 B". */

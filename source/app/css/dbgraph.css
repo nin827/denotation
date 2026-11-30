@@ -1,0 +1,40 @@
+/* database Graph layout (ui/dbGraph.js): stage, legend, Link mode toolbar, settings dialog. State is shown by icon / text / aria-pressed, never colour alone. */
+.dbg { display: grid; gap: var(--sp-8); }
+.dbg-stage { position: relative; height: min(68vh, 620px); min-height: 320px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--bg); }
+.dbg-canvas { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -2px; }
+.dbg-status { margin: 0; min-height: 1.4em; }
+.dbg-legend { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); font-size: var(--fs-md); }
+.dbg-leg { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.dbg-sw { display: inline-block; width: 12px; height: 12px; background: var(--sw, var(--accent)); flex: none; border-radius: 50%; }
+.dbg-sw.sh1 { background: transparent; border: 2.5px solid var(--sw); box-sizing: border-box; }
+.dbg-sw.sh2 { border-radius: 2px; }
+.dbg-sw.sh3 { border-radius: 1px; transform: rotate(45deg) scale(.85); }
+.dbg-sw.sh4 { border-radius: 0; background: var(--sw); clip-path: polygon(50% 0, 100% 90%, 0 90%); }
+.dbg-line { display: inline-block; width: 22px; border-top: 2px solid var(--muted); }
+.dbg-line.k1 { border-top-style: dashed; }
+.dbg-list > summary { cursor: pointer; color: var(--muted); min-height: 32px; display: flex; align-items: center; }
+.dbg-list-body { max-height: 40vh; overflow: auto; }
+.tool-linkmode[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink, var(--text)); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.dbg-which { display: inline-flex; border: 1px solid var(--border-ctl); border-radius: var(--radius); overflow: hidden; }
+.dbg-which button { border: 0; border-radius: 0; min-height: 32px; padding: 4px 10px; background: var(--bg); }
+.dbg-which button + button { border-left: 1px solid var(--border-ctl); }
+.dbg-which button[aria-pressed="true"] { background: var(--accent-soft); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.dbg-which button[aria-pressed="true"]::before { content: "\2713\00a0"; }
+.dbg-settings { display: grid; gap: var(--sp-12); min-width: 0; }
+.dbg-field { display: grid; gap: var(--sp-6); }
+.dbg-field p { margin: 0; }
+.dbg-checks { display: grid; gap: 2px; }
+.dbg-check { display: flex; align-items: center; gap: var(--sp-6); min-height: 32px; }
+.dbg-source { border: 1px solid var(--border); border-radius: var(--r-md); padding: 6px 10px; display: grid; gap: var(--sp-4); }
+.dbg-source-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); }
+.dbg-settings select { min-height: 32px; max-width: 100%; }
+@media (max-width: 700px) {
+  .dbg-stage { height: 60vh; min-height: 300px; }
+  .dbg-settings select { font-size: 16px; }
+}
+.dbg-whichs { display: inline-flex; flex-wrap: wrap; gap: var(--sp-6); align-items: center; }
+.dbg-whichs[hidden] { display: none; }
+.dbg-which { align-items: center; }
+.dbg-which-name { padding: 0 6px; }
+.dbg-list:not(.linkmode) .graph-list-rm { display: none; }
+.graph-list-rm { margin-left: var(--sp-6); min-height: 28px; }

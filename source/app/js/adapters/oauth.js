@@ -471,8 +471,9 @@ const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * 429 / 5xx / network errors -> up to `retries` more attempts with exponential backoff (Retry-After honoured,
  * at most 30 s). Returns the Response for 2xx, 304, 404, 409 and 412; throws otherwise.
  * isRateLimit(res, body) lets a caller treat a 403 as throttling (Google's rateLimitExceeded).
+ * accept: more statuses to return instead of throwing (Drive's resumable upload answers 308 "keep going").
  */
-export async function authedFetch(url, init, { getToken, label = "Cloud storage", fetch: fetchFn = globalThis.fetch, sleep = defaultSleep, retries = 4, isRateLimit } = {}) {
+export async function authedFetch(url, init, { getToken, label = "Cloud storage", fetch: fetchFn = globalThis.fetch, sleep = defaultSleep, retries = 4, isRateLimit, accept = [] } = {}) {
   let renewed = false;
   for (let attempt = 0; ; attempt++) {
     const token = await getToken(false);
@@ -489,7 +490,7 @@ export async function authedFetch(url, init, { getToken, label = "Cloud storage"
       }
       throw Object.assign(new Error(`${label} isn't reachable. Check your connection.`), { code: "network" });
     }
-    if (res.ok || [304, 404, 409, 412].includes(res.status)) return res;
+    if (res.ok || [304, 404, 409, 412, ...accept].includes(res.status)) return res;
     if (res.status === 401) {
       if (!renewed) {
         renewed = true;
@@ -513,8 +514,10 @@ export async function authedFetch(url, init, { getToken, label = "Cloud storage"
 const backoff = (attempt) => Math.min(500 * 2 ** attempt, 16_000) + Math.floor(Math.random() * 250);
 
 // ---------- size guard and warnings ----------
-/** Files above this are refused by the cloud providers (not written) and reported; records should stay < ~250 KB. */
+/** Record files (JSON text) above this are refused by the cloud providers (not written) and reported; records should stay < ~250 KB. */
 export const MAX_CLOUD_FILE_BYTES = 4 * 1024 * 1024;
+/** Original files (images, attachments in files/) above this stay in this browser: the cloud providers don't copy them (ticket 029). */
+export const MAX_CLOUD_ORIGINAL_BYTES = 25 * 1024 * 1024;
 const warnFns = new Set();
 /** Listen for provider warnings (e.g. a file too large to upload). -> unsubscribe */
 export const onCloudWarning = (fn) => (warnFns.add(fn), () => warnFns.delete(fn));

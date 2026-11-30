@@ -269,7 +269,7 @@ function rewriteReferences(list, renames, { own = true } = {}) {
     const ownCol = own ? (ref) => newNameOf(p.id, findByName(cols, ref)) : () => null;
     const lookup = (relRef, colRef) => {
       const rel = findByName(cols, relRef);
-      if (!rel || rel.type !== "relation") return null;
+      if (!rel || (rel.type !== "relation" && rel.type !== "backlink")) return null;
       const t = byId.get(rel.config?.target);
       if (!isSourceDb(t) || !renames.has(t.id)) return null;
       const tc = findLookupCol(t.columns, colRef);

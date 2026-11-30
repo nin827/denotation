@@ -1,7 +1,8 @@
 // Minimal in-memory IndexedDB shim for node:test. Spec-accurate subset, built to FAIL where real IndexedDB fails:
 // transactions auto-commit once their creating task ends (TransactionInactiveError afterwards), writes are atomic
 // (rollback on abort / quota), transactions on one database run strictly in creation order, events are async.
-// Not supported: indexes, cursors, keyPath / autoIncrement, array/date keys.
+// Indexes: createIndex(name, keyPath) on out-of-line-key stores, index(name).getAll / getAllKeys / count over plain-object values
+// (an entry whose value has no valid key at keyPath is not in the index). Not supported: cursors, store keyPath / autoIncrement, array/date keys.
 
 export function domError(name, message = name) {
   if (typeof DOMException === 'function') return new DOMException(message, name);
@@ -124,7 +125,7 @@ export function createFakeIndexedDB({ quotaBytes = Infinity } = {}) {
     chains.set(name, p);
     return p;
   };
-  const newState = (name) => ({ name, version: 0, stores: new Map(), connections: new Set(), queue: [], waiters: [] });
+  const newState = (name) => ({ name, version: 0, stores: new Map(), indexes: new Map(), connections: new Set(), queue: [], waiters: [] });
   const flushWaiters = (state) => { if (state.connections.size === 0) state.waiters.splice(0).forEach((f) => f()); };
 
   // ---- transaction queue (one transaction at a time per database, in creation order) ----
@@ -261,6 +262,20 @@ export function createFakeIndexedDB({ quotaBytes = Infinity } = {}) {
       case 'count': return keysIn(map, op.range).length;
       case 'getAll': return keysIn(map, op.range).slice(0, op.count || undefined).map((k) => structuredClone(map.get(k)));
       case 'getAllKeys': return keysIn(map, op.range).slice(0, op.count || undefined);
+      case 'idx': {
+        const kp = tx.state.indexes.get(op.store)?.get(op.index);
+        if (kp === undefined) throw domError('NotFoundError', `Index "${op.index}" does not exist.`);
+        const hits = [];
+        for (const [pk, v] of map) {
+          const ik = v && typeof v === 'object' ? v[kp] : undefined;
+          if (!isKey(ik) || (op.range && !op.range.includes(ik))) continue;
+          hits.push([ik, pk, v]);
+        }
+        hits.sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
+        const list = hits.slice(0, op.count || undefined);
+        if (op.what === 'count') return hits.length;
+        return list.map((h) => (op.what === 'keys' ? h[1] : structuredClone(h[2])));
+      }
       default: throw domError('NotSupportedError', op.type);
     }
   }
@@ -307,6 +322,22 @@ export function createFakeIndexedDB({ quotaBytes = Infinity } = {}) {
     count(range) { this._pre(false); return this._op('count', { rawKey: range, range: toRange(range, false) }); }
     getAll(range, count) { this._pre(false); return this._op('getAll', { rawKey: range, range: toRange(range, false), count }); }
     getAllKeys(range, count) { this._pre(false); return this._op('getAllKeys', { rawKey: range, range: toRange(range, false), count }); }
+    createIndex(name, keyPath) {
+      const tx = this.transaction;
+      if (tx.mode !== 'versionchange') throw domError('InvalidStateError', 'Indexes can only be created in a version change transaction.');
+      if (typeof keyPath !== 'string') throw domError('NotSupportedError', 'Only string key paths are supported by the fake.');
+      const defs = tx.state.indexes.get(this.name) ?? tx.state.indexes.set(this.name, new Map()).get(this.name);
+      if (defs.has(name)) throw domError('ConstraintError', `Index "${name}" already exists.`);
+      defs.set(name, keyPath);
+      this.indexNames = stringList([...defs.keys()]);
+      return this.index(name);
+    }
+    index(name) {
+      const store = this;
+      if (!store.transaction.state.indexes.get(store.name)?.has(name)) throw domError('NotFoundError', `Index "${name}" does not exist.`);
+      const q = (what, range, count) => { store._pre(false); return store._op('idx', { index: name, what, rawKey: range, range: toRange(range, false), count }); };
+      return { name, objectStore: store, getAll: (r, c) => q('values', r, c), getAllKeys: (r, c) => q('keys', r, c), count: (r) => q('count', r) };
+    }
   }
 
   class Tx extends Target {

@@ -281,10 +281,24 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
     if (!body.isConnected) return offInstall();
     draw();
   });
-  function draw() {
-    drawPreview();
+  const SECTIONS = [
+    ["appearance", "Appearance", "palette"],
+    ["privacy", "Privacy", "shield"],
+    ["storage", "Storage & sync", "hard-drive"],
+    ["ai", "AI", "bot"],
+    ["about", "About", "info"]
+  ];
+  const phone = () => typeof matchMedia === "function" && matchMedia("(max-width: 520px)").matches;
+  let drilled = false; // phones: the list of sections (false) or one section with a Back button (true)
+  let focusNav = false;
+  const linkRows = (list, empty) => list.length ? list.map((l) => h("div", { class: "set-row" }, h("button", { type: "button", class: "set-link", onClick: () => {
+    modal.close(); // the next dialog opens in its place
+    l.onClick();
+  } }, ico(l.icon), ` ${l.label}`), l.hint ? h("span", { class: "hint" }, l.hint) : null)) : [h("p", { class: "hint" }, empty)];
+  const pane = (id) => {
     const sizeLabel = h("label", { for: "set-size" }, `Size: ${cur.fontSize}px`);
-    body.replaceChildren(
+    const isAi = (l) => /^AI\b/i.test(l.label);
+    if (id === "appearance") return [
       h(
         "section",
         {},
@@ -334,7 +348,9 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
           cur.longTitles === "wrap" ? h("label", { class: "set-lines" }, "Up to ", h("select", { "aria-label": "Most lines", onChange: (e) => set({ titleLines: e.target.value }) },
             [1, 2, 3, 4].map((n) => h("option", { value: String(n), selected: cur.titleLines === n }, String(n)))), cur.titleLines === 1 ? " line" : " lines") : null),
         h("p", { class: "hint" }, cur.longTitles === "wrap" ? "Text beyond the last line is cut off with \u2026" : "A title too long for one line scrolls sideways (it stays still when reduced motion is on).")
-      ),
+      )
+    ];
+    if (id === "privacy") return [
       h(
         "section",
         { class: "privacy" },
@@ -348,17 +364,54 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
         ),
         h("p", { class: "hint" }, "Pictures linked from other websites tell that site when you open the page. With Click to load, each one shows a Load image button instead. Uploaded pictures always show.")
       ),
-      links.length ? h(
-        "section",
-        {},
-        h("h4", {}, "Storage and access"),
-        links.map((l) => h("div", { class: "set-row" }, h("button", { type: "button", class: "set-link", onClick: () => {
-          modal.close(); // the next dialog opens in its place
-          l.onClick();
-        } }, ico(l.icon), ` ${l.label}`), l.hint ? h("span", { class: "hint" }, l.hint) : null))
-      ) : null,
-      ...[installSection(), extra].filter(Boolean)
-    );
+      extra
+    ].filter(Boolean);
+    if (id === "storage") return [h("section", {}, h("h4", {}, "Storage & sync"),
+      h("p", { class: "hint" }, "Where your data lives, backups, and syncing to a folder or a cloud drive."),
+      ...linkRows(links.filter((l) => !isAi(l)), "Storage options are not available here."))];
+    if (id === "ai") return [h("section", {}, h("h4", {}, "AI"),
+      h("p", { class: "hint" }, "Let an AI assistant read or edit pages you choose. Nothing is shared until you allow it."),
+      ...linkRows(links.filter(isAi), "AI access is not available here."))];
+    return [installSection()];
+  };
+  function draw() {
+    drawPreview();
+    const tab = cur.settingsTab;
+    const pick = (id) => {
+      drilled = true;
+      focusNav = true;
+      set({ settingsTab: id });
+    };
+    const nav = h("div", { class: "set-nav", role: "navigation", "aria-label": "Settings sections" },
+      SECTIONS.map(([id, label, icon]) => h("button", {
+        type: "button",
+        class: "set-nav-item",
+        "data-tab": id,
+        "aria-current": id === tab ? "page" : null,
+        tabindex: id === tab ? "0" : "-1",
+        onClick: () => pick(id),
+        onKeydown: (e) => {
+          const i = SECTIONS.findIndex((x) => x[0] === id);
+          const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: SECTIONS.length - 1 }[e.key];
+          if (to === void 0) return;
+          e.preventDefault();
+          const btn = nav.children[(to + SECTIONS.length) % SECTIONS.length];
+          btn.focus();
+        }
+      }, ico(icon), h("span", {}, label), h("span", { class: "set-chev", "aria-hidden": "true" }, ico("chevron-right")))));
+    const label = SECTIONS.find((x) => x[0] === tab)[1];
+    const shell = h("div", { class: `set-shell${drilled ? " drilled" : ""}` },
+      nav,
+      h("div", { class: "set-pane", role: "region", "aria-label": label },
+        h("button", { type: "button", class: "set-back", onClick: () => {
+          drilled = false;
+          draw();
+          body.querySelector(`.set-nav-item[data-tab="${tab}"]`)?.focus();
+        } }, ico("chevron-left"), " Settings"),
+        ...pane(tab)));
+    body.replaceChildren(shell);
+    if (focusNav) (phone() ? body.querySelector(".set-back") : body.querySelector(`.set-nav-item[data-tab="${tab}"]`))?.focus(); // phone: into the opened section
+    focusNav = false;
   }
   draw();
   let modal = null;
@@ -367,11 +420,12 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
     content: body,
     actions: [
       { label: "Reset all", run: () => {
-        set({ ...DEFAULTS, sidebarLocked: cur.sidebarLocked });
+        set({ ...DEFAULTS, sidebarLocked: cur.sidebarLocked, favOpen: cur.favOpen, tplOpen: cur.tplOpen, settingsTab: cur.settingsTab });
         return false;
       } },
       { label: "Done", class: "primary" }
     ]
   });
+  body.closest(".modal")?.classList.add("modal-settings");
   return modal;
 }

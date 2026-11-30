@@ -9,7 +9,7 @@ import { toast } from "../dialogs.js";
 import { CATALOG } from "../../blocks/catalog.js";
 import { buildToken, tokenFallback } from "../../blocks/inline.js";
 import {
-  MAX_TERMS, MAX_TERM_TEXT, MAX_TERM_DEF, termsOf, categoriesOf, resolveTerm, treeOrder, filterTerms, termMatches, newTerm, cleanTerms, termDisplayOf, termLabel
+  MAX_TERMS, MAX_TERM_TEXT, MAX_TERM_DEF, termsOf, categoriesOf, resolveTerm, treeOrder, filterTerms, termMatches, newTerm, cleanTerms, termDisplayOf, termLabel, cleanDomain, termNameTaken, MAX_TERM_DOMAIN
 } from "../../terms.js";
 import { repoOf, repaintOnTerms, saveTermData, termChipNode, attachCard, hideCard } from "../termsUi.js";
 
@@ -77,7 +77,7 @@ function pick(ctx, { onPick, onCancel } = {}) {
     active = Math.min(active, Math.max(0, shown.length - 1));
     list.replaceChildren(...shown.length ? shown.map(({ term, depth }, i) => {
       const res = resolveTerm(terms, cats, term.id, mode);
-      const path = [res.category, res.subcategory].filter(Boolean).join(" › ");
+      const path = [term.domain ? `${term.domain}:` : "", [res.category, res.subcategory].filter(Boolean).join(" › ")].filter(Boolean).join(" ");
       return h("button", {
         type: "button", role: "option", class: `ip-item term-pick-item${depth ? " is-branch" : ""}${i === active ? " active" : ""}`,
         "aria-selected": String(i === active), onClick: () => finish(term.id)
@@ -108,11 +108,15 @@ function pick(ctx, { onPick, onCancel } = {}) {
   // new term form
   const nText = h("input", { type: "text", maxlength: MAX_TERM_TEXT, placeholder: "Term text", "aria-label": "New term text", autocomplete: "off", style: "font-size:16px" });
   const nDef = h("textarea", { rows: 2, maxlength: MAX_TERM_DEF, placeholder: "Definition (optional)", "aria-label": "New term definition", style: "font-size:16px" });
+  const nDom = h("input", { type: "text", maxlength: MAX_TERM_DOMAIN, placeholder: "Domain (optional)", "aria-label": "New term domain", autocomplete: "off", style: "font-size:16px" });
   const err = h("div", { class: "rp-error", role: "alert" });
   const create = async () => {
     err.textContent = "";
     if (termsOf(repo).length >= MAX_TERMS) return void (err.textContent = "That is the most terms a repository can hold.");
-    const t = newTerm(nText.value, { definition: nDef.value });
+    const dom = nDom.value.trim();
+    if (dom && !cleanDomain(dom)) return void (err.textContent = "A domain uses letters, digits, _ and - only.");
+    if (termNameTaken(termsOf(repo), nText.value, dom)) return void (err.textContent = "A term with that name already exists in this domain.");
+    const t = newTerm(nText.value, { definition: nDef.value, ...dom ? { domain: dom } : {} });
     if (!t) return void (err.textContent = "Enter the term text.");
     try {
       await saveTermData(ctx.ws, repo, { terms: cleanTerms([...termsOf(repo), t]) });
@@ -129,7 +133,7 @@ function pick(ctx, { onPick, onCancel } = {}) {
   });
   const form = h("details", { class: "term-new" },
     h("summary", {}, ico("plus"), " New term"),
-    h("div", { class: "term-new-body" }, nText, nDef, err,
+    h("div", { class: "term-new-body" }, nText, nDom, nDef, err,
       h("div", { class: "ip-btns" }, h("button", { type: "button", class: "primary", onClick: create }, "Create and insert"))));
   body.replaceChildren(input, list, form);
   draw();

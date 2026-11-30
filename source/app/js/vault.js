@@ -10,7 +10,8 @@
 //     <Page>/                       sub-pages of <Page>, next to <Page>.md (same base name)
 //     <Database>.csv                database rows (column values)
 //     <Database>/<Row>.md           a row's page body, only when it has content
-//   attachments/image-<n>.<ext>     embedded images, linked relatively
+//   attachments/<original name>    stored image originals (file:<id>), linked relatively; attachments/image-<n>.<ext> for
+//                                  embedded previews whose original is not available here
 // Names are sanitised (no characters illegal on Windows/macOS, max 80 characters, no reserved
 // names) and made unique per folder, case-insensitively ("Notes", "Notes 2"). Trashed pages are left out.
 // Markdown links between pages become relative links to the target .md (or .csv for databases); page link tokens
@@ -20,11 +21,13 @@ import { previewMarkdown, resolveValue, findChipPreset, resolvePreset, presetKey
 import { blocksToMarkdown, markdownToBlocks } from "./blocks/markdown.js";
 import { newBlock } from "./blocks/model.js";
 import { databaseToCsv } from "./csv.js";
-import { indexRows } from "./relations.js";
+import { indexRows, applyBacklinks } from "./relations.js";
 import { toText } from "./dbviews.js";
 import { isHidden } from "./workspace.js";
 import { frontMatter, propsFromFrontMatter, cleanProps } from "./pageProps.js";
 import { exportCtx } from "./links.js";
+import { attachmentNamer, parseFileRef } from "./fileMeta.js";
+import { defaultFiles } from "./fileStore.js";
 
 export const MANIFEST = "denotation.json";
 const ID_RE = /^[A-Za-z0-9-]{1,100}$/;
@@ -147,7 +150,83 @@ const readManifest = (f) => {
 };
 
 // ---------- Markdown export ----------
-export function toMarkdownFiles({ pages, rows }) {
+/** Image blocks that refer to a stored original ("file:<id>"), at any depth (columns, toggles, ...). */
+function imageFileIds(blocks, out = new Set(), depth = 0) {
+  if (!Array.isArray(blocks) || depth > 24) return out;
+  for (const b of blocks) {
+    if (!b || typeof b !== "object") continue;
+    if (b.type === "image") {
+      const id = parseFileRef(b.file);
+      if (id) out.add(id);
+    }
+    imageFileIds(b.children, out, depth + 1);
+  }
+  return out;
+}
+/**
+ * Image attachments of one Markdown export (one set per export, so names are unique across every page).
+ * `await load(blocks)` fetches the originals of the pages' image blocks (skipped when not available here);
+ * `src(b)` (sync) gives the link target for an image block: "attachments/<original name>" for an original, an
+ * "attachments/image-<n>.<ext>" copy of the preview (data URL) when the original is not available, "" when nothing
+ * can be written, or null for a plain link (the caller keeps b.src). `files` are the { path, data } to add to the export.
+ */
+export function createAttachments({ files = defaultFiles(), dir = "attachments" } = {}) {
+  const name = attachmentNamer(dir);
+  const originals = new Map(); // fileId -> path | null (not available)
+  const byPreview = new Map(); // preview data URL -> path | null
+  const out = [];
+  let n = 0;
+  const load = async (...lists) => {
+    for (const list of lists) {
+      for (const id of imageFileIds(list)) {
+        if (originals.has(id)) continue;
+        originals.set(id, null);
+        try {
+          const meta = await files.getMeta(id);
+          const data = meta ? await files.load(id) : null;
+          if (!meta || !data) continue;
+          const path = name({ ...meta, id });
+          out.push({ path, data });
+          originals.set(id, path);
+        } catch {
+          // locked, missing or failing: the preview stands in
+        }
+      }
+    }
+  };
+  const preview = (src) => {
+    if (byPreview.has(src)) return byPreview.get(src);
+    let path = null;
+    const m = /^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,([A-Za-z0-9+/=\s]+)$/i.exec(src);
+    if (m) {
+      const ext = { jpeg: "jpg", "svg+xml": "svg" }[m[1].toLowerCase()] ?? m[1].toLowerCase();
+      try {
+        const data = base64ToBytes(m[2]);
+        path = name({ name: `image-${++n}.${ext}`, ext });
+        out.push({ path, data });
+      } catch {
+        path = null;
+      }
+    }
+    byPreview.set(src, path);
+    return path;
+  };
+  const src = (b) => {
+    const id = parseFileRef(b.file);
+    const own = id ? originals.get(id) : null;
+    if (own) return own;
+    if (b.src?.startsWith("data:")) return preview(b.src) ?? "";
+    return null;
+  };
+  /** `src` percent-encoded for a Markdown link (a plain link stays as it is). */
+  const link = (b) => {
+    const p = src(b);
+    return p === null ? b.src || "" : linkPath(p);
+  };
+  return { load, src, link, files: out };
+}
+
+export function toMarkdownFiles({ pages, rows }, { attachments = null } = {}) {
   const files = [];
   const byId = new Map(pages.map((p) => [p.id, p]));
   const live = pages.filter((p) => p.type !== "sync" && !isHidden(pages, p));
@@ -209,12 +288,15 @@ export function toMarkdownFiles({ pages, rows }) {
       const path = join(dir, `${base}.csv`);
       target.set(p.id, path);
       // relation cells export as the related rows' titles: index each target from the rows at hand
+      const backRel = new Map();
       for (const c of src?.columns ?? []) {
-        if (c.type !== "relation" || typeof c.config?.target !== "string") continue;
+        if ((c.type !== "relation" && c.type !== "backlink") || typeof c.config?.target !== "string") continue;
         const t = byId.get(c.config.target);
         const live = t && t.type === "database" && !t.sourceId && liveIds.has(t.id);
         indexRows(live ? t : null, live ? rowsByDb.get(t.id) ?? [] : [], c.config.target);
+        if (c.type === "backlink") backRel.set(c.config.target, { db: live ? t : null, rows: live ? rowsByDb.get(t.id) ?? [] : [] });
       }
+      applyBacklinks(src?.columns, rowsByDb.get(src?.id) ?? [], backRel);
       files.push({ path, data: `﻿${databaseToCsv(src?.columns ?? [], rowsByDb.get(src?.id) ?? [])}` });
     } else if (p.type === "doc" || (p.blocks?.length && md(p.blocks, bodyCtx))) {
       const path = join(dir, `${base}.md`);
@@ -236,23 +318,7 @@ export function toMarkdownFiles({ pages, rows }) {
   // rows without a body still resolve to their database's CSV
   for (const r of rows) if (!target.has(r.id) && target.has(r.dbId)) target.set(r.id, target.get(r.dbId));
 
-  const attached = new Map();
-  const attachment = (src) => {
-    if (attached.has(src)) return attached.get(src);
-    const m = /^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,([A-Za-z0-9+/=\s]+)$/i.exec(src);
-    let path = null;
-    if (m) {
-      const ext = { jpeg: "jpg", "svg+xml": "svg" }[m[1].toLowerCase()] ?? m[1].toLowerCase();
-      path = `attachments/image-${attached.size + 1}.${ext}`;
-      try {
-        files.push({ path, data: base64ToBytes(m[2]) });
-      } catch {
-        path = null;
-      }
-    }
-    attached.set(src, path);
-    return path;
-  };
+  const att = attachments ?? createAttachments({ files: { getMeta: async () => null, load: async () => null } });
   for (const job of jobs) {
     const here = dirOf(job.path);
     const link = (id) => (target.has(id) ? linkPath(relPath(here, target.get(id))) : null);
@@ -265,9 +331,8 @@ export function toMarkdownFiles({ pages, rows }) {
         return to ? `[${title}](${to})` : title;
       },
       imageSrc: (b) => {
-        if (!b.src?.startsWith("data:")) return linkPath(b.src || "");
-        const p = attachment(b.src);
-        return p ? linkPath(relPath(here, p)) : "";
+        const p = att.src(b);
+        return p === null ? linkPath(b.src || "") : p ? linkPath(relPath(here, p)) : "";
       }
     };
     // page links export as [[Title]] / x[[Title]], heading embeds as ![[Title#Heading]] (Obsidian style)
@@ -278,6 +343,7 @@ export function toMarkdownFiles({ pages, rows }) {
     const titleOf = (id) => byId.get(id)?.title || "Untitled";
     files.push({ path: job.path, data: `---\n${frontMatter(job.title, cleanProps(job.props), titleOf, { hidden: job.hidden })}\n---\n\n${body}\n` });
   }
+  files.push(...att.files);
   return files;
 }
 

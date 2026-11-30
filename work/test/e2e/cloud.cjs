@@ -17,6 +17,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
 // Storage now opens from a button in Settings (the workspace menu is already open when this runs)
 const openStorageDialog = async (page) => {
   await page.locator(".menu-item", { hasText: /^Settings/ }).click();
+  await page.locator(".set-nav-item[data-tab=storage]").click();
   await page.locator(".settings .set-link", { hasText: "Storage" }).click();
 };
 const CORS = { "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match", "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS", "Access-Control-Expose-Headers": "ETag, Retry-After" };
@@ -32,8 +33,8 @@ function patchedApp() {
 }
 function patchedConfig(configured) {
   const src = fs.readFileSync(path.join(root, "source/app/js/config.js"), "utf8");
-  if (!configured) return src;
-  return src.replace('google: { clientId: "" }', 'google: { clientId: "e2e-google-client.apps.googleusercontent.com" }').replace('microsoft: { clientId: "" }', 'microsoft: { clientId: "ms-client-id-123" }');
+  if (!configured) return src.replace(/google: \{ clientId: "[^"]*" \}/, 'google: { clientId: "" }');
+  return src.replace(/google: \{ clientId: "[^"]*" \}/, 'google: { clientId: "" }').replace('google: { clientId: "" }', 'google: { clientId: "e2e-google-client.apps.googleusercontent.com" }').replace('microsoft: { clientId: "" }', 'microsoft: { clientId: "ms-client-id-123" }');
 }
 
 async function toFulfill(res) {
@@ -127,7 +128,7 @@ async function routeCloud(context, fakes, configured = true) {
     check(/Syncing with "Google Drive: E2E space"/.test(await toastText(/Syncing with/)), "no 'Syncing with Google Drive' toast");
     const gtree = fakes.drive.tree("E2E space");
     check(gtree["denotation.json"] && JSON.parse(gtree["denotation.json"]).rev >= 1, "Drive has no stamped denotation.json");
-    check(Object.keys(gtree).some((k) => k.startsWith("pages/")), "no pages pushed to Drive");
+    check(Object.keys(gtree).some((k) => /(^|\/)pages\//.test(k)), "no pages pushed to Drive");
     check(fakes.events.includes("google:token:select_account"), `Google was not asked for a token response: ${fakes.events}`);
 
     await openAdd("OneDrive as backup");
@@ -138,7 +139,7 @@ async function routeCloud(context, fakes, configured = true) {
     check(/Backing up to "OneDrive: Denotation"/.test(await toastText(/Backing up to/)), "no 'Backing up to OneDrive' toast");
     check(fakes.events.includes("microsoft:token"), "the code was not redeemed at the token endpoint");
     await page.waitForTimeout(300);
-    check(Object.keys(graph.tree("Denotation")).some((k) => k.startsWith("pages/")), "no pages copied to OneDrive");
+    check(Object.keys(graph.tree("Denotation")).some((k) => /(^|\/)pages\//.test(k)), "no pages copied to OneDrive");
     check(await page.locator(".loc-row", { hasText: "Google Drive: E2E space" }).count(), "Google Drive row missing");
     check(await page.locator(".loc-row", { hasText: "OneDrive: Denotation" }).count(), "OneDrive row missing");
 
@@ -202,6 +203,7 @@ async function routeCloud(context, fakes, configured = true) {
     const pinDialog = async (cls, fields) => {
       await page.locator(".act-more").click();
       await page.locator(".menu-item", { hasText: "Settings" }).click();
+      await page.locator(".set-nav-item[data-tab=privacy]").click();
       await page.locator(cls).click();
       if (cls === ".pin-set") await page.locator(".pin-length button", { hasText: "4 digits" }).click();
       for (const [sel, v] of fields) await page.fill(sel, v);
@@ -247,6 +249,7 @@ async function routeCloud(context, fakes, configured = true) {
       const hashBefore = await p2.evaluate(() => location.hash);
       await p2.locator(".act-more").click();
       await p2.locator(".menu-item", { hasText: /^Settings/ }).click();
+      await p2.locator(".set-nav-item[data-tab=storage]").click();
       await p2.locator(".settings .set-link", { hasText: "Storage" }).click();
       await p2.locator(".modal-actions .loc-add").click();
       await p2.locator(".menu-item", { hasText: "Google Drive as backup" }).click();
@@ -258,7 +261,7 @@ async function routeCloud(context, fakes, configured = true) {
       check(added, "redirect sign-in: no 'Added' toast");
       check((await p2.evaluate(() => location.hash)) === hashBefore, "redirect sign-in: the page's hash was not restored");
       await p2.waitForTimeout(800);
-      check(Object.keys(f2.drive.tree("Denotation")).some((k) => k.startsWith("pages/")), "redirect sign-in: no copy in Drive");
+      check(Object.keys(f2.drive.tree("Denotation")).some((k) => /(^|\/)pages\//.test(k)), "redirect sign-in: no copy in Drive");
       await ctx2.close();
     }
   } catch (e) {

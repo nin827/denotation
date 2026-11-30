@@ -12,10 +12,12 @@ import { isEnvelope, encryptText, decryptText } from "../crypto.js";
 import { ENC_COLLECTIONS, recordKeys } from "./local.js";
 
 export const IDB_NAME = "denotation-data";
-const VERSION = 1;
+const VERSION = 2; // 2: the "dbidx" store (an index of rows by database), created on upgrade of an existing version-1 database
 const RECORDS = "records";
 const META = "meta";
+const DBIDX = "dbidx";
 const MARKER = "migrated-from-localstorage";
+const IDX_MARKER = "dbidx-v1";
 /** localStorage flag (not a record) set once the browser copy lives in IndexedDB; a reset sweeps it. */
 export const IDB_FLAG = "denotion:idb-migrated";
 const CHANNEL = "denotation-records";
@@ -42,6 +44,31 @@ const dbIdOf = (data, text) => {
   return v && typeof v === "object" ? v.dbId : undefined;
 };
 
+/** The index entry for a stored row string: { dbId } for plain JSON, { enc: 1 } for an envelope, {} when it has no string dbId. */
+function idxEntry(raw) {
+  try {
+    const v = JSON.parse(raw);
+    if (isEnvelope(v)) return { enc: 1 };
+    return v && typeof v.dbId === "string" ? { dbId: v.dbId } : {};
+  } catch {
+    return {};
+  }
+}
+const isRowKey = (key) => typeof key === "string" && key.startsWith("rows:");
+/** Put / delete the index entry of a record key (rows only) inside a transaction that includes DBIDX. */
+function idxSet(s, key, raw) {
+  if (!s[DBIDX] || !isRowKey(key)) return;
+  if (raw == null) s[DBIDX].delete(key);
+  else s[DBIDX].put(idxEntry(raw), key);
+}
+
+const flushHooks = new Set();
+/** Register something that saves pending edits (the folder adapter's flush, the page's save queue): run before this tab lets a newer database version in. */
+export const registerFlushHook = (fn) => (flushHooks.add(fn), () => flushHooks.delete(fn));
+async function flushAll(ms = 1500) {
+  await Promise.race([Promise.allSettled([...flushHooks].map((f) => f())), new Promise((r) => setTimeout(r, ms))]);
+}
+
 /** Open (and create on first use) the records database. */
 function openDb(idb, name) {
   return new Promise((resolve, reject) => {
@@ -55,6 +82,12 @@ function openDb(idb, name) {
       const db = req.result;
       if (!db.objectStoreNames.contains(RECORDS)) db.createObjectStore(RECORDS);
       if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
+      if (!db.objectStoreNames.contains(DBIDX)) {
+        // key = the row's record key ("rows:<id>"), value = { dbId } (plain rows) or { enc: 1 } (encrypted: its dbId is not stored in clear)
+        const st = db.createObjectStore(DBIDX);
+        st.createIndex("dbId", "dbId");
+        st.createIndex("enc", "enc");
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -70,9 +103,20 @@ function connection(idb, name) {
   let db = null;
   let opening = null;
   const adopt = (d) => {
-    d.onversionchange = () => {
-      d.close();
-      if (db === d) db = null;
+    d.onversionchange = (ev) => {
+      const upgrade = typeof ev?.newVersion === "number" && ev.newVersion > VERSION;
+      if (!upgrade) {
+        d.close();
+        if (db === d) db = null;
+        return;
+      }
+      // another tab upgrades the database (a newer version of the app): finish pending saves on this connection first (it must
+      // close promptly or the upgrade is blocked, so at most 1.5 s), then reload this tab onto the new version
+      flushAll().finally(() => {
+        d.close();
+        if (db === d) db = null;
+        globalThis.location?.reload?.();
+      });
     };
     d.onclose = () => {
       if (db === d) db = null;
@@ -158,7 +202,7 @@ export async function migrateFromLocalStorage({ conn, storage, prefix = "denotio
     const result = { copied: 0, removed: 0, conflicts: 0, already: false };
     // 1. One transaction: check the marker (another tab may have finished), clear, copy, read everything back,
     //    compare exactly, write the marker. Any mismatch or error aborts it, so IndexedDB is left as it was.
-    const copied = await conn.run([RECORDS, META], "readwrite", (s, t) => {
+    const copied = await conn.run([RECORDS, META, DBIDX], "readwrite", (s, t) => {
       const state = { already: false };
       const m = s[META].get(MARKER);
       m.onsuccess = () => {
@@ -167,7 +211,11 @@ export async function migrateFromLocalStorage({ conn, storage, prefix = "denotio
           return;
         }
         s[RECORDS].clear();
-        for (const r of snapshot) s[RECORDS].put(r.raw, r.key);
+        s[DBIDX].clear();
+        for (const r of snapshot) {
+          s[RECORDS].put(r.raw, r.key);
+          idxSet(s, r.key, r.raw);
+        }
         const ks = s[RECORDS].getAllKeys();
         const vs = s[RECORDS].getAll();
         vs.onsuccess = () => {
@@ -190,13 +238,14 @@ export async function migrateFromLocalStorage({ conn, storage, prefix = "denotio
       moved = snapshot;
     } else if (snapshot.length) {
       // Leftovers after the marker: fill gaps, never overwrite.
-      const status = await conn.run([RECORDS], "readwrite", (s) => {
+      const status = await conn.run([RECORDS, DBIDX], "readwrite", (s) => {
         const st = new Map();
         for (const r of snapshot) {
           const g = s[RECORDS].get(r.key);
           g.onsuccess = () => {
             if (g.result === undefined) {
               s[RECORDS].put(r.raw, r.key);
+              idxSet(s, r.key, r.raw);
               st.set(r.key, "copied");
             } else st.set(r.key, g.result === r.raw ? "same" : "conflict");
           };
@@ -251,6 +300,38 @@ export async function migrateFromLocalStorage({ conn, storage, prefix = "denotio
 }
 
 /**
+ * Fill the rows-by-database index once (marker "dbidx-v1" in META): a database upgraded from version 1 has the store but no
+ * entries. One transaction: check the marker, read every row key and value, write the entries, write the marker. Writers
+ * keep the index current from then on (same transaction as the record), so it never drifts. Failure leaves no marker and the
+ * adapter reads without the index (a full scan, as before). -> true when the index is complete.
+ */
+export async function ensureDbIdIndex(conn, KeyRange, { force = false } = {}) {
+  return conn.run([RECORDS, DBIDX, META], "readwrite", (s) => {
+    const st = { ready: false };
+    const fill = () => {
+      const ks = s[RECORDS].getAllKeys(rangeOf(KeyRange, "rows"));
+      const vs = s[RECORDS].getAll(rangeOf(KeyRange, "rows"));
+      vs.onsuccess = () => {
+        s[DBIDX].clear();
+        ks.result.forEach((k, i) => idxSet(s, k, vs.result[i]));
+        s[META].put({ v: 1, at: Date.now(), count: ks.result.length }, IDX_MARKER);
+        st.ready = true;
+      };
+    };
+    const m = s[META].get(IDX_MARKER);
+    m.onsuccess = () => {
+      if (!m.result || force) return fill();
+      // Marker present: still check the index holds exactly the rows' keys. Records written around the adapter (an older
+      // app version, a script) leave it short, and a short index would hide rows, so it is rebuilt.
+      const rows = s[RECORDS].getAllKeys(rangeOf(KeyRange, "rows"));
+      const idx = s[DBIDX].getAllKeys();
+      idx.onsuccess = () => (rows.result.length === idx.result.length && rows.result.every((k, i) => k === idx.result[i]) ? void (st.ready = true) : fill());
+    };
+    return () => st.ready;
+  });
+}
+
+/**
  * Open the IndexedDB adapter, migrating localStorage records first. Throws (nothing changed in localStorage) when
  * IndexedDB can't be opened (code "unavailable") or the migration fails (code "migration").
  * opts: { indexedDB, IDBKeyRange, name, storage (localStorage), prefix, keyring, Channel (BroadcastChannel), locks }
@@ -263,7 +344,8 @@ export async function openIndexedDbAdapter({
   prefix = "denotion",
   keyring = null,
   Channel = typeof globalThis.BroadcastChannel === "function" ? globalThis.BroadcastChannel : null,
-  locks = globalThis.navigator?.locks
+  locks = globalThis.navigator?.locks,
+  useIndex = true
 } = {}) {
   if (!idb || !KeyRange) throw Object.assign(new Error("IndexedDB is not available here"), { code: "unavailable" });
   const conn = connection(idb, name);
@@ -279,7 +361,13 @@ export async function openIndexedDbAdapter({
     conn.close();
     throw e;
   }
-  const adapter = createIndexedDbAdapter({ conn, KeyRange, keyring, Channel });
+  let indexed = false;
+  try {
+    indexed = await ensureDbIdIndex(conn, KeyRange);
+  } catch (e) {
+    console.warn(`Couldn't build the rows index (${e?.message}); reading rows without it.`);
+  }
+  const adapter = createIndexedDbAdapter({ conn, KeyRange, keyring, Channel, useIndex: indexed && useIndex });
   adapter.migration = migration;
   if (migration.conflicts) {
     adapter.note = `${migration.conflicts} record${migration.conflicts === 1 ? "" : "s"} from an older version of the app were left in localStorage because this browser's database has a different copy.`;
@@ -288,7 +376,7 @@ export async function openIndexedDbAdapter({
 }
 
 /** The adapter over an open connection (see openIndexedDbAdapter). */
-export function createIndexedDbAdapter({ conn, KeyRange, keyring = null, Channel = null }) {
+export function createIndexedDbAdapter({ conn, KeyRange, keyring = null, Channel = null, useIndex = false }) {
   const keyOf = (col, id) => `${col}:${id}`;
   const matches = (item, filter) => Object.entries(filter || {}).every(([k, v]) => item[k] === v);
   const cache = new Map();
@@ -389,8 +477,11 @@ export function createIndexedDbAdapter({ conn, KeyRange, keyring = null, Channel
   const encrypt = (k, col, id, text) => encryptText(k, keyring.kid, col, id, text).then((env) => JSON.stringify(env));
   /** Write jobs [{ key, raw, text, dbId }] in one transaction, then update the cache. k: encryption key or null. */
   const putAll = (col, jobs, k) =>
-    conn.run(RECORDS, "readwrite", (s) => {
-      for (const j of jobs) s[RECORDS].put(j.raw, j.key);
+    conn.run([RECORDS, DBIDX], "readwrite", (s) => {
+      for (const j of jobs) {
+        s[RECORDS].put(j.raw, j.key);
+        if (col === "rows") s[DBIDX].put(k !== null ? { enc: 1 } : typeof j.dbId === "string" ? { dbId: j.dbId } : {}, j.key);
+      }
     }, { commit: true }).then(() => {
       checkKey();
       const keep = (k === null && keepPlain(col)) || (k !== null && keyring?.key === k);
@@ -401,6 +492,11 @@ export function createIndexedDbAdapter({ conn, KeyRange, keyring = null, Channel
       announce(jobs.map((j) => j.key));
     });
 
+  let rebuilding = null;
+  /** The index was found short: refill it in the background (one at a time); reads use a full scan meanwhile. */
+  const rebuildIndex = () => {
+    rebuilding ??= ensureDbIdIndex(conn, KeyRange, { force: true }).catch(() => {}).finally(() => (rebuilding = null));
+  };
   const records = {
     async list() {
       const out = [];
@@ -421,12 +517,13 @@ export function createIndexedDbAdapter({ conn, KeyRange, keyring = null, Channel
     /** Compare-and-set in one transaction, ordered with this adapter's own writes of the key. */
     set: (key, next, prev) =>
       queue([key], null, () =>
-        conn.run(RECORDS, "readwrite", (s) => {
+        conn.run([RECORDS, DBIDX], "readwrite", (s) => {
           const st = { ok: false };
           const g = s[RECORDS].get(key);
           g.onsuccess = () => {
             if ((g.result ?? null) !== prev) return;
             s[RECORDS].put(next, key);
+            idxSet(s, key, next);
             st.ok = true;
           };
           return () => st.ok;
@@ -447,11 +544,40 @@ export function createIndexedDbAdapter({ conn, KeyRange, keyring = null, Channel
     browserCache: true,
     records,
     async list(col, filter) {
-      const [keys, vals] = await conn.run(RECORDS, "readonly", (s) => {
-        const ks = s[RECORDS].getAllKeys(rangeOf(KeyRange, col));
-        const vs = s[RECORDS].getAll(rangeOf(KeyRange, col));
-        return () => [ks.result, vs.result];
-      });
+      const viaIndex = useIndex && col === "rows" && filter && typeof filter.dbId === "string";
+      let pair = viaIndex
+        ? await conn.run([RECORDS, DBIDX], "readonly", (s) => {
+          // the rows of this database (index) plus the encrypted rows (their dbId is only known once opened); one snapshot
+          const out = { keys: [], vals: [] };
+          const nRows = s[RECORDS].count(rangeOf(KeyRange, "rows"));
+          const nIdx = s[DBIDX].count();
+          const byDb = s[DBIDX].index("dbId").getAllKeys(KeyRange.only(filter.dbId));
+          byDb.onsuccess = () => {
+            const enc = s[DBIDX].index("enc").getAllKeys(KeyRange.only(1));
+            enc.onsuccess = () => {
+              for (const k of new Set([...byDb.result, ...enc.result])) {
+                const at = out.keys.push(k) - 1;
+                const g = s[RECORDS].get(k);
+                g.onsuccess = () => void (out.vals[at] = g.result);
+              }
+            };
+          };
+          return () => {
+            if (nRows.result !== nIdx.result) return null; // the index is short (rows written around it): read everything
+            const live = out.keys.map((k, i) => [k, out.vals[i]]).filter(([, v]) => v !== undefined);
+            return [live.map((x) => x[0]), live.map((x) => x[1])];
+          };
+        })
+        : null;
+      if (!pair) {
+        if (viaIndex) rebuildIndex();
+        pair = await conn.run(RECORDS, "readonly", (s) => {
+          const ks = s[RECORDS].getAllKeys(rangeOf(KeyRange, col));
+          const vs = s[RECORDS].getAll(rangeOf(KeyRange, col));
+          return () => [ks.result, vs.result];
+        });
+      }
+      const [keys, vals] = pair;
       const byDb = col === "rows" && filter && Object.prototype.hasOwnProperty.call(filter, "dbId");
       const p = col.length + 1;
       const got = [];
@@ -519,7 +645,10 @@ export function createIndexedDbAdapter({ conn, KeyRange, keyring = null, Channel
     async remove(col, id) {
       const key = keyOf(col, id);
       await queue([key], null, () =>
-        conn.run(RECORDS, "readwrite", (s) => void s[RECORDS].delete(key), { commit: true }).then(() => {
+        conn.run([RECORDS, DBIDX], "readwrite", (s) => {
+          s[RECORDS].delete(key);
+          idxSet(s, key, null);
+        }, { commit: true }).then(() => {
           cache.delete(key);
           announce([key]);
         })

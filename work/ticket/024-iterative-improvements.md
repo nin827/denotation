@@ -1,6 +1,6 @@
 # 024: Iterative improvements (plan)
 
-Status: open
+Status: done (0.3)
 Raised: 2026-11-29
 
 Done in this pass: LOOKUP formula, sidebar brand removed, workspace menu regrouped, compact database toolbar.

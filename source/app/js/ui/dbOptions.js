@@ -1,6 +1,7 @@
 import { colLabel } from "../columnNames.js";
 import { needsValue, opsFor, OP_LABEL, pathCol, rollupCol } from "../dbviews.js";
-import { specOf, leafPaths } from "../typespec.js";
+import { leafPaths } from "../typespec.js";
+import { jsonView } from "../typeLibrary.js";
 import { DISPLAY_MODES, DISPLAY_LABEL, columnDisplay, setViewDisplay } from "../columns.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
@@ -21,7 +22,7 @@ export function openDbOptions(kind, a, { onDone, redraw }) {
   function pathInput(col, item, after) {
     if (col?.type !== "json") return null;
     const id = `dbo-paths-${++uid}`;
-    const paths = leafPaths(specOf(col.typeText));
+    const paths = leafPaths(jsonView(col).spec);
     return h(
       "span",
       { class: "opt-path" },

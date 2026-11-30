@@ -40,6 +40,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     };
     const pinDialog = async (page, cls, fields, sixDigits = false) => {
       await menu(page, "Settings");
+      await page.locator(".set-nav-item[data-tab=privacy]").click();
       await page.locator(cls).click();
       if (await page.locator(".pin-length").count()) await page.locator(".pin-length button", { hasText: sixDigits ? "6 digits" : "4 digits" }).click();
       for (const [sel, v] of fields) await page.fill(sel, v);

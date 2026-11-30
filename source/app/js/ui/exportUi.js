@@ -302,7 +302,7 @@ export function openExportDialog(src, { format = null } = {}) {
       }
       let built;
       try {
-        built = await buildFiles(src, state.items, opts, { databaseToMarkdown, firstTableCsv });
+        built = await buildFiles(src, state.items, opts, { databaseToMarkdown, firstTableCsv, attachments: multi ? state.output.kind !== "individual" : true });
       } catch (e) {
         if (!(e instanceof PdfUnavailable)) throw e;
         toast(e.message, "error");

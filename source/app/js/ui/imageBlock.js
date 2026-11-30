@@ -3,7 +3,7 @@ import { IMAGE_ALIGNS } from "../blocks/model.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { toast } from "./dialogs.js";
-import { shrink, safeSrc } from "./imageUtil.js";
+import { shrink, safeSrc, keepOriginal } from "./imageUtil.js";
 import { resolveSize, normSize, SIZE_RANGES } from "../sizes.js";
 import { constantsFor, onConstantsChange, openSizeDialog, dragHandle } from "./sizing.js";
 import { setBlockMenu } from "./blockExtras.js";
@@ -11,6 +11,21 @@ import { waitsForClick, imagePlaceholder } from "./remoteImage.js";
 
 const ALIGN_LABEL = { left: "Left", center: "Centre", right: "Right" };
 const ALIGN_ICON = { left: "text-align-start", center: "text-align-center", right: "text-align-end" };
+/** Save the original file of an image ("file:<id>"), fetching it from the storage location when this browser doesn't have it. */
+async function downloadOriginal(ref) {
+  try {
+    const { defaultFiles, parseFileRef } = await import("../fileStore.js");
+    const { saveBinaryFile } = await import("./files.js");
+    const id = parseFileRef(ref);
+    const files = defaultFiles();
+    const meta = id && (await files.getMeta(id));
+    const bytes = meta && (await files.load(id));
+    if (!bytes) throw new Error("The original isn't available here (it is in the storage location, which is not connected).");
+    await saveBinaryFile(meta.name, bytes, meta.type);
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
 export const alignOf = (b) => IMAGE_ALIGNS.includes(b.align) ? b.align : "left";
 
 /** The image size dialog (width and height as a size or a repository constant name). Used by the block and its menu. */
@@ -61,6 +76,13 @@ export function imageBody(b, inst, a) {
       if (!f) return;
       try {
         b.src = await shrink(f);
+        // the original goes to files/ (repository folder when synced); the shrunk copy stays as the preview in the page
+        const ref = await keepOriginal(f);
+        if (ref) b.file = ref;
+        else {
+          delete b.file;
+          toast("The original file could not be kept in this browser; the page keeps the shrunk picture.", "info");
+        }
         a.save();
         a.redraw();
       } catch (err) {
@@ -125,6 +147,7 @@ export function imageBody(b, inst, a) {
       const v = url.value.trim();
       if (!safeSrc(v)) return toast("Enter an http(s) image URL.", "error");
       b.src = v;
+      delete b.file;
       a.save();
       a.redraw();
     };
@@ -159,6 +182,7 @@ export function imageBody(b, inst, a) {
       { header: true, label: "Image" },
       { label: "Image size\u2026", icon: ico("ruler"), hint: [b.width, b.height].filter((v) => typeof v === "string").join(" \u00d7 ") || null, onSelect: () => openImageSizeDialog(b, inst, a) },
       { label: "Replace image\u2026", icon: ico("replace"), onSelect: () => picker.click() },
+      ...(b.file ? [{ label: "Download original", icon: ico("download"), onSelect: () => downloadOriginal(b.file) }] : []),
       { label: "Align:", icon: ico(ALIGN_ICON[cur]), hint: ALIGN_LABEL[cur], items: IMAGE_ALIGNS.map((k) => ({
         label: ALIGN_LABEL[k],
         icon: ico(cur === k ? "check" : ALIGN_ICON[k]),

@@ -1,6 +1,6 @@
 # 031: Rename follow-ups (names stored as text)
 
-Status: open (found in the 0.3 option-rename audit; not fixed yet)
+Status: done (0.3)
 Raised: 2026-11-30
 
 Renaming an option or a column is safe for row values, styles, pairs, view filters, linked views and row templates

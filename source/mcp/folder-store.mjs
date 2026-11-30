@@ -1,6 +1,10 @@
-// File access for the Denotation MCP server: reads and writes the Denotation JSON folder layout
-// (denotation.json, pages/<id>.json, rows/<id>.json) with strict path rules:
-//   - writes only pages/<id>.json, rows/<id>.json, tombstones/<id>.json (delete markers) and the stamp in
+// File access for the Denotation MCP server: reads and writes the Denotation JSON folder layout with strict path rules.
+// Two layouts are read (see app/js/layout.js): layout 2 (manifest `layout: 2`: one folder per repository holding repo.json,
+// pages/, rows/, tombstones/ and files/; pages outside any repository in _workspace/) and the older flat layout 1
+// (pages/, rows/ and tombstones/ at the root, until the app has moved the folder). Files (files/<id>.<ext> + sidecar) are
+// listed from their sidecars, never returned as content. A folder with a newer layout than this server knows is refused.
+//   - writes only <pages|rows>/<id>.json (inside the record's repository folder in layout 2, or a new folder for a new
+//     repository: repo.json), tombstones/<id>.json (delete markers) and the stamp in
 //     denotation.json ({ ..., updatedAt, rev, writer }, bumped after every write / delete so the app's cheap
 //     check notices the change and pulls)
 //   - never writes permissions.json (or anything else)
@@ -13,8 +17,10 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { validPage, validRow } from "../app/js/vault.js";
 import { sanitize, PERMISSIONS_FILE } from "../app/js/permissions.js";
-import { bumpManifest } from "../app/js/sync.js";
+import { bumpManifest, stableJson, stamp } from "../app/js/sync.js";
 import { manifestEncrypted, isEnvelope } from "../app/js/crypto.js";
+import { LAYOUT_VERSION, WORKSPACE_DIR, TEMP_DIR, REPO_FILE, LEGACY_DIRS, manifestLayout, sanitizeFolderName, repoIdOfPage } from "../app/js/layout.js";
+import { cleanSidecar, parseFileName } from "../app/js/fileMeta.js";
 
 export const ENCRYPTED_MESSAGE = "Denotation: this folder is encrypted; the AI server can't read it. " +
   "To use AI access, turn encryption off in the app (Settings \u2192 Security).";
@@ -27,6 +33,15 @@ const READ_MAX = 5 * 1024 * 1024; // skip absurdly large files
 export const RECORD_MAX = 250 * 1024; // same limit the app keeps per record
 export const TOMBS_DIR = "tombstones";
 export const MANIFEST_FILE = "denotation.json";
+const NEWER_MESSAGE = (n) => `Denotation: this folder uses layout ${n}, which is newer than this server understands. Update the Denotation MCP server.`;
+const better = (a, b) => {
+  const sa = stamp(a.rec);
+  const sb = stamp(b.rec);
+  if (sa !== sb) return sa > sb;
+  const ja = stableJson(a.rec);
+  const jb = stableJson(b.rec);
+  return ja !== jb ? ja > jb : a.path < b.path;
+};
 
 export class FolderStore {
   constructor(folder, { readOnly = false, permissionsPath = null, exportRoot = null } = {}) {
@@ -91,28 +106,114 @@ export class FolderStore {
     }
   }
 
-  async readCol(col) {
-    const out = [];
-    const dir = path.join(this.root, col);
+  /** The layout number in denotation.json (1 = flat). Throws for a layout newer than this server knows. */
+  async layout() {
+    const n = manifestLayout(await this.readJson(path.join(this.root, MANIFEST_FILE)));
+    if (n > LAYOUT_VERSION) throw new Error(NEWER_MESSAGE(n));
+    return n;
+  }
+
+  async #isRealDir(dir) {
     const st = await fs.lstat(dir).catch(() => null);
-    if (!st || st.isSymbolicLink() || !st.isDirectory()) return out;
+    return !!st && st.isDirectory() && !st.isSymbolicLink();
+  }
+  async #readRecDir(dir, col, folder, add) {
     const valid = col === "pages" ? validPage : validRow;
+    if (!(await this.#isRealDir(dir))) return;
     for (const ent of await fs.readdir(dir, { withFileTypes: true })) {
       const m = FILE_RE.exec(ent.name);
       if (!m || !ent.isFile()) continue; // skips symlinks and folders
       const rec = await this.readJson(path.join(dir, ent.name));
       if (isEnvelope(rec)) throw new Error(ENCRYPTED_MESSAGE); // never read an envelope as data
-      if (rec && valid(rec) && rec.id === m[1]) out.push(rec);
+      if (rec && valid(rec) && rec.id === m[1]) add(col, rec, path.join(dir, ent.name), folder);
     }
-    return out;
+  }
+  /**
+   * Every record copy in the folder, flat or in repository folders (a repository folder is one with a real repo.json; any
+   * other folder is not ours and is skipped). -> { recs: { pages: Map(id -> { rec, path, folder, copies }), rows }, repoFolders: Map(repoId -> folder), names: Set(lower-case root names) }
+   */
+  async scan() {
+    const recs = { pages: new Map(), rows: new Map() };
+    const repoFolders = new Map();
+    const repoWin = new Map();
+    const add = (col, rec, file, folder) => {
+      const copy = { rec, path: file, folder };
+      const cur = recs[col].get(rec.id);
+      if (!cur) recs[col].set(rec.id, { ...copy, copies: [copy] });
+      else {
+        cur.copies.push(copy);
+        if (better(copy, cur)) Object.assign(cur, copy);
+      }
+    };
+    const names = new Set();
+    const layout2 = (await this.layout()) >= 2;
+    const rootEnts = await fs.readdir(this.root, { withFileTypes: true });
+    for (const ent of rootEnts) {
+      names.add(ent.name.toLowerCase());
+      if (!layout2 || !ent.isDirectory() || ent.name === TEMP_DIR || LEGACY_DIRS.includes(ent.name)) continue;
+      const folder = path.join(this.root, ent.name);
+      if (ent.name !== WORKSPACE_DIR) {
+        const repoFile = path.join(folder, REPO_FILE);
+        const st = await fs.lstat(repoFile).catch(() => null);
+        if (!st || !st.isFile() || st.isSymbolicLink()) continue;
+        const rec = await this.readJson(repoFile);
+        if (isEnvelope(rec)) throw new Error(ENCRYPTED_MESSAGE);
+        if (!rec || !validPage(rec) || rec.type !== "repo") continue;
+        add("pages", rec, repoFile, ent.name);
+        // several folders claiming one repository (a copy made by hand): the app's rule, the newest copy (then the smaller path)
+        const mine = { rec, path: repoFile };
+        const cur = repoWin.get(rec.id);
+        if (!cur || better(mine, cur)) {
+          repoWin.set(rec.id, mine);
+          repoFolders.set(rec.id, ent.name);
+        }
+      }
+      await this.#readRecDir(path.join(folder, "pages"), "pages", ent.name, add);
+      await this.#readRecDir(path.join(folder, "rows"), "rows", ent.name, add);
+    }
+    // flat files: layout 1, or strays an older app version wrote into a layout-2 folder
+    for (const col of COLS) await this.#readRecDir(path.join(this.root, col), col, null, add);
+    return { recs, repoFolders, names };
+  }
+
+  async readCol(col) {
+    const { recs } = await this.scan();
+    return [...recs[col].values()].map((e) => e.rec);
   }
 
   /** A fresh snapshot of the workspace (re-read on every call). */
   async load() {
     await this.assertPlain();
-    const [pages, rows] = await Promise.all([this.readCol("pages"), this.readCol("rows")]);
+    const { recs } = await this.scan();
     const byCreated = (a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0);
-    return { pages: pages.sort(byCreated), rows: rows.sort(byCreated) };
+    return { pages: [...recs.pages.values()].map((e) => e.rec).sort(byCreated), rows: [...recs.rows.values()].map((e) => e.rec).sort(byCreated) };
+  }
+
+  /**
+   * The files stored in the folder (layout 2): sidecar data only, never the bytes. Each: { id, name, type, size, sha256,
+   * width?, height?, alt?, caption?, ext, createdAt, updatedAt, repoId (the repository folder it is in, or null) }.
+   */
+  async listFiles() {
+    await this.assertPlain();
+    if ((await this.layout()) < 2) return [];
+    const { repoFolders } = await this.scan();
+    const folderRepo = new Map([...repoFolders].map(([id, f]) => [f, id]));
+    const out = new Map();
+    for (const ent of await fs.readdir(this.root, { withFileTypes: true })) {
+      if (!ent.isDirectory() || ent.name === TEMP_DIR || LEGACY_DIRS.includes(ent.name)) continue;
+      if (ent.name !== WORKSPACE_DIR && !folderRepo.has(ent.name)) continue;
+      const dir = path.join(this.root, ent.name, "files");
+      if (!(await this.#isRealDir(dir))) continue;
+      for (const f of await fs.readdir(dir, { withFileTypes: true })) {
+        const p = parseFileName(f.name);
+        if (!p || p.kind !== "sidecar" || !f.isFile()) continue;
+        const meta = cleanSidecar(await this.readJson(path.join(dir, f.name)));
+        if (!meta || meta.id !== p.id || meta.ext !== p.ext) continue;
+        const prev = out.get(meta.id);
+        if (!prev || meta.updatedAt > prev.updatedAt) out.set(meta.id, { ...meta, repoId: folderRepo.get(ent.name) ?? null });
+      }
+    }
+    return [...out.values()];
   }
 
   /** permissions.json, sanitised; missing or invalid means everything no. Never written here. */
@@ -138,6 +239,51 @@ export class FolderStore {
     }
   }
 
+  /** Walk (and, for a write, create) directories below the root one name at a time: every one must be a real folder, never a link. */
+  async safeDir(parts, { forWrite = false } = {}) {
+    let dir = this.root;
+    let real = this.root;
+    for (const part of parts) {
+      if (!part || part === "." || part === ".." || part !== path.basename(part)) throw new Error("Denotation: refused unsafe path.");
+      dir = path.join(dir, part);
+      let st = await fs.lstat(dir).catch(() => null);
+      if (!st && forWrite) {
+        await fs.mkdir(dir).catch((e) => {
+          if (e.code !== "EEXIST") throw e;
+        });
+        st = await fs.lstat(dir);
+      }
+      if (!st) return null;
+      if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`Denotation: ${part}/ is not a plain folder; refusing to use it.`);
+      real = path.join(real, part);
+      if ((await fs.realpath(dir)) !== real) throw new Error("Denotation: refused path outside the folder.");
+    }
+    return dir;
+  }
+  async #fileIn(parts, name, { forWrite = false } = {}) {
+    if (!FILE_RE.test(name) && name !== REPO_FILE) throw new Error("Denotation: refused unsafe file name.");
+    const dir = await this.safeDir(parts, { forWrite });
+    if (!dir) return null;
+    const file = path.join(dir, name);
+    const fst = await fs.lstat(file).catch(() => null);
+    if (fst && (fst.isSymbolicLink() || !fst.isFile())) throw new Error("Denotation: refused to use a link or non-file.");
+    return file;
+  }
+  /** Remove a copy only if it still holds what was read (never delete an edit made since, by the app or another writer). */
+  async #rmIfSame(copy) {
+    const now = await this.readJson(copy.path);
+    if (now === null || stableJson(now) !== stableJson(copy.rec)) return false; // gone, unreadable or changed: left alone
+    await fs.rm(copy.path, { force: true });
+    return true;
+  }
+  /** The folder name a new repository gets: its sanitised title, made unique among everything in the root (case-insensitively). */
+  #newFolderName(title, names) {
+    const base = sanitizeFolderName(title);
+    let name = base;
+    for (let n = 2; names.has(name.toLowerCase()); n++) name = `${base} (${n})`;
+    return name;
+  }
+
   async writeRecord(col, rec) {
     this.assertWritable();
     const ok = col === "pages" ? validPage(rec) : col === "rows" ? validRow(rec) : false;
@@ -145,8 +291,26 @@ export class FolderStore {
     const text = JSON.stringify(rec, null, 2);
     if (Buffer.byteLength(text) > RECORD_MAX) throw new Error(`Denotation: that ${col === "pages" ? "page" : "row"} would be larger than ${RECORD_MAX / 1024} KB.`);
     await this.assertPlain();
-    const file = await this.safePath(col, `${rec.id}.json`, { forWrite: true });
+    if ((await this.layout()) < 2) {
+      const file = await this.safePath(col, `${rec.id}.json`, { forWrite: true });
+      await this.writeAtomic(file, text);
+      await this.bumpStamp();
+      return;
+    }
+    // layout 2: the record goes in its repository's folder (parent chain; a row follows its database); a new repository gets a folder
+    const { recs, repoFolders, names } = await this.scan();
+    const byId = new Map([...recs.pages].map(([id, e]) => [id, e.rec]));
+    if (col === "pages") byId.set(rec.id, rec);
+    const rid = col === "pages" ? repoIdOfPage(byId, rec.id) : repoIdOfPage(byId, rec.dbId);
+    let folder = WORKSPACE_DIR;
+    if (rid) folder = repoFolders.get(rid) ?? (col === "pages" && rec.type === "repo" && rec.id === rid ? this.#newFolderName(rec.title, names) : WORKSPACE_DIR);
+    const isRepo = col === "pages" && rec.type === "repo";
+    const file = await this.#fileIn(isRepo ? [folder] : [folder, col], isRepo ? REPO_FILE : `${rec.id}.json`, { forWrite: true });
     await this.writeAtomic(file, text);
+    // other copies (the record used to be in another folder, or flat): removed only after the new one is in place
+    const own = new Set([...repoFolders.values(), WORKSPACE_DIR]);
+    // only copies in the app's own places go; another folder (the user's copy of a repository) only if it is identical
+    for (const c of recs[col].get(rec.id)?.copies ?? []) if (c.path !== file && (c.folder === null || own.has(c.folder) || stableJson(c.rec) === stableJson(rec))) await this.#rmIfSame(c);
     await this.bumpStamp();
   }
 
@@ -173,10 +337,20 @@ export class FolderStore {
     this.assertWritable();
     if (!ID_RE.test(id)) throw new Error("Denotation: invalid id.");
     await this.assertPlain();
-    const tomb = await this.safePath(TOMBS_DIR, `${id}.json`, { forWrite: true });
+    if ((await this.layout()) < 2) {
+      const tomb = await this.safePath(TOMBS_DIR, `${id}.json`, { forWrite: true });
+      await this.writeAtomic(tomb, JSON.stringify({ id, collection: "rows", deletedAt: Date.now() }, null, 2));
+      const file = await this.safePath("rows", `${id}.json`, { forWrite: true });
+      await fs.rm(file, { force: true });
+      await this.bumpStamp();
+      return;
+    }
+    const { recs, repoFolders } = await this.scan();
+    const e = recs.rows.get(id);
+    const own = new Set([...repoFolders.values(), WORKSPACE_DIR]);
+    const tomb = await this.#fileIn([e?.folder ?? WORKSPACE_DIR, TOMBS_DIR], `${id}.json`, { forWrite: true });
     await this.writeAtomic(tomb, JSON.stringify({ id, collection: "rows", deletedAt: Date.now() }, null, 2));
-    const file = await this.safePath("rows", `${id}.json`, { forWrite: true });
-    await fs.rm(file, { force: true });
+    for (const c of e?.copies ?? []) if (c.folder === null || own.has(c.folder) || stableJson(c.rec) === stableJson(e.rec)) await this.#rmIfSame(c);
     await this.bumpStamp();
   }
 }

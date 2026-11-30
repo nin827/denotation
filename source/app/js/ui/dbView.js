@@ -2,7 +2,7 @@ import { colLabel } from "../columnNames.js";
 import { applyFormulas, formulaShown, isErrorValue, renameColumnRefs } from "../formula.js";
 import { validate, describe, typeLabel, rollupShown, rollupErrorTitle, rollupTitle } from "../schema.js";
 import { applyRollups, loadRelated, hasRelations, rowTitle, titleColumn } from "../relations.js";
-import { refreshRelated } from "../formulaRefresh.js";
+import { refreshRelated, loadFormulaEnv } from "../formulaRefresh.js";
 import {
   ensureViews,
   visibleRows,
@@ -20,7 +20,7 @@ import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openMenu } from "./popover.js";
 import { openModal } from "./modal.js";
-import { renderCell } from "./cellEditors.js";
+import { renderCell, backlinkCell } from "./cellEditors.js";
 import { rowIconNode } from "./rowIcon.js";
 import { noteNumberStats } from "./numberVisual.js";
 import { toast, confirmDialog } from "./dialogs.js";
@@ -36,6 +36,7 @@ import {
   renderFeed
 } from "./dbLayouts.js";
 import { renderChart, renderDashboard } from "./dbCharts.js";
+import { renderGraph, graphTools } from "./dbGraph.js";
 import {
   openLayoutMenu,
   tableWidth,
@@ -54,6 +55,8 @@ import { pickCsv } from "./csvFile.js";
 import { saveTextFile } from "./files.js";
 import { bindContextMenu } from "./contextMenu.js";
 import { bindRowMenu } from "./dbMenus.js";
+import { loadPrefs, savePrefs } from "./appearance.js";
+import { setRowCreator } from "./relationEditors.js";
 import { sortOnly, sortDir, clearSort, hideColumn } from "../dbMenuLogic.js";
 import { windowedRows } from "./bigLists.js";
 
@@ -76,6 +79,11 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     return;
   }
   const data = src ?? link;
+  // a relation to this very database adds its new rows through the open view (rows list, formulas, redraw)
+  if (!readOnly) setRowCreator(ws, { dbId: data.id, addRow: (patch) => api().addRow(patch), removeRow: async (row) => {
+    await api().removeRow(row);
+    draw();
+  } });
   const db = Object.create(null);
   Object.defineProperties(db, {
     id: { get: () => link.id },
@@ -94,8 +102,12 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
   let rows = await ws.listRows(data.id);
   // related databases (relation titles, rollup sources): loaded fresh on every open and reload, once each
   let related = new Map();
+  let formulaDbs = [];
   const loadRel = async () => {
-    related = hasRelations(data.columns) ? await loadRelated(ws, data.columns, { pages: ws.listPages ? await ws.listPages().catch(() => null) : null, self: { db: data, rows } }).catch(() => new Map()) : new Map();
+    const pages = ws.listPages ? await ws.listPages().catch(() => null) : null;
+    related = hasRelations(data.columns) ? await loadRelated(ws, data.columns, { pages, self: { db: data, rows } }).catch(() => new Map()) : new Map();
+    // the other databases that #column.<db>.<col> / #row.<db>.<row> formulas read
+    formulaDbs = pages ? await loadFormulaEnv(ws, pages, data).catch(() => []) : [];
   };
   await loadRel();
   const rowPages = data.rowPages !== false;
@@ -156,13 +168,20 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     noteNumberStats(db.columns, rows);
     // rollups first (formulas can read them); a self relation reads the live rows
     if (related.has(data.id)) related.set(data.id, { db: data, rows, byId: new Map(rows.map((r) => [r.id, r])) });
-    const changedRows = new Set(applyRollups(db.columns, rows, related));
-    for (const r of applyFormulas(db.columns, rows, { title: (r) => rowTitle(db, r) })) changedRows.add(r);
+    const changedRows = new Set(applyRollups(db.columns, rows, related, { db: data, databases: formulaDbs }));
+    for (const r of applyFormulas(db.columns, rows, { db: data, databases: formulaDbs, title: (r) => rowTitle(db, r) })) changedRows.add(r);
     const ch = [...changedRows];
     if (ch.length > 1 && ws.saveRows) saveRowsQueued(ch).catch(() => {});
     else for (const r of ch) saveRow(r).catch(() => {});
     if (settled) refreshDependents();
     settled = true;
+    // back-reference cells repaint from the freshly computed ids (a self relation changes them when a row is edited)
+    let backById = null;
+    for (const el of root.querySelectorAll("[data-brow]")) {
+      const col = db.columns.find((c) => c.id === el.dataset.bcol);
+      const row = (backById ??= new Map(rows.map((r) => [r.id, r]))).get(el.dataset.brow);
+      if (col && row) el.replaceWith(backlinkCell(col, row.values?.[col.id], { rowId: row.id, wrap: el.classList.contains("wrap") }));
+    }
     const els = root.querySelectorAll("[data-frow]");
     if (!els.length) return;
     const byId = new Map(rows.map((r) => [r.id, r]));
@@ -188,7 +207,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     onSave: async (next) => {
       let columns = col ? db.columns.map((c) => c.id === col.id ? next : c) : [...db.columns, next];
       if (col && col.name !== next.name) {
-        columns = columns.map((c) => (c.type === "formula" || c.type === "rollup" && c.config?.expr) && c.id !== next.id ? { ...c, config: { ...c.config, expr: renameColumnRefs(c.config?.expr, col.name, next.name) } } : c);
+        columns = columns.map((c) => (c.type === "formula" || c.type === "rollup" && c.config?.expr) && c.id !== next.id ? { ...c, config: { ...c.config, expr: renameColumnRefs(c.config?.expr, col.name, next.name, data) } } : c);
       }
       db.columnGroups = cleanGroups(columns, db.columnGroups);
       await ws.updateColumns(data, columns);
@@ -222,6 +241,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     const grid = ["table", "sheet"].includes(view.type) ? gridColumns(shown, db.columnGroups, view) : shown;
     return {
       ws: ws,
+      dataId: data.id, // the database that owns the rows (a linked view's source)
       locked: !!link.locked || readOnly,
       readOnly,
       db,
@@ -385,7 +405,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         let next = columns;
         for (const c of columns) {
           const old = before.get(c.id);
-          if (old && old.name !== c.name) next = next.map((x) => (x.type === "formula" || x.type === "rollup" && x.config?.expr) && x.id !== c.id ? { ...x, config: { ...x.config, expr: renameColumnRefs(x.config?.expr, old.name, c.name) } } : x);
+          if (old && old.name !== c.name) next = next.map((x) => (x.type === "formula" || x.type === "rollup" && x.config?.expr) && x.id !== c.id ? { ...x, config: { ...x.config, expr: renameColumnRefs(x.config?.expr, old.name, c.name, data) } } : x);
         }
         db.columnGroups = columnGroups;
         await ws.updateColumns(data, next);
@@ -396,6 +416,40 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       }
     });
   }
+  // Toolbar "expanded": show the tool names beside their icons (remembered in prefs.toolbarLabels)
+  let toolLabels = loadPrefs().toolbarLabels === true;
+  const toolLabel = (text) => (toolLabels ? h("span", { class: "tool-text" }, text) : null);
+  const openFilter = () => openDbOptions("filter", api(), { onDone: async () => {
+    await saveViews();
+    draw();
+  }, redraw: drawBody });
+  const openSort = () => openDbOptions("sort", api(), { onDone: async () => {
+    await saveViews();
+    draw();
+  }, redraw: drawBody });
+  // Alt+Shift+F / Alt+Shift+S while focus is inside this database view (the physical key, so Option on a Mac works too)
+  if (root._dbKeys) root.removeEventListener("keydown", root._dbKeys);
+  root._dbKeys = (e) => {
+    if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.defaultPrevented || e.isComposing) return;
+    // on a Mac, Option+Shift+letter types a character: leave it alone in text fields
+    if (/Mac|iPhone|iPad/.test(navigator.platform || "") && e.target?.closest?.("input, textarea, select, [contenteditable]")) return;
+    const open = e.code === "KeyF" ? openFilter : e.code === "KeyS" ? openSort : null;
+    if (!open) return;
+    e.preventDefault();
+    open();
+  };
+  root.addEventListener("keydown", root._dbKeys);
+  // other views (several on a page, other tabs) follow the remembered toolbar-labels state
+  const syncLabels = (e) => {
+    if (!bar.isConnected) return window.removeEventListener(e.type, syncLabels);
+    const on = loadPrefs().toolbarLabels === true;
+    if (on !== toolLabels) {
+      toolLabels = on;
+      drawBar();
+    }
+  };
+  window.addEventListener("denotation:toolbar-labels", syncLabels);
+  window.addEventListener("storage", syncLabels);
   function drawBar() {
     const view = current();
     const filterN = view.filter.rules.length;
@@ -442,16 +496,10 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       ),
       h(
         "div",
-        { class: "db-tools" },
-        h("button", { class: "tool-filter", title: "Filter", "aria-label": "Filter", onClick: () => openDbOptions("filter", api(), { onDone: async () => {
-          await saveViews();
-          draw();
-        }, redraw: drawBody }) }, ico("funnel"), badge(filterN)),
-        h("button", { class: "tool-sort", title: "Sort", "aria-label": "Sort", onClick: () => openDbOptions("sort", api(), { onDone: async () => {
-          await saveViews();
-          draw();
-        }, redraw: drawBody }) }, ico("arrow-up-down"), badge(view.sorts.length)),
-        !["calendar", "sheet", "chart", "dashboard"].includes(view.type) ? h("button", {
+        { class: `db-tools${toolLabels ? " labels" : ""}` },
+        h("button", { class: "tool-filter", title: "Filter (Alt+Shift+F)", "aria-label": "Filter", "aria-keyshortcuts": "Alt+Shift+F", onClick: openFilter }, ico("funnel"), toolLabel("Filter"), badge(filterN)),
+        h("button", { class: "tool-sort", title: "Sort (Alt+Shift+S)", "aria-label": "Sort", "aria-keyshortcuts": "Alt+Shift+S", onClick: openSort }, ico("arrow-up-down"), toolLabel("Sort"), badge(view.sorts.length)),
+        !["calendar", "sheet", "chart", "dashboard", "graph"].includes(view.type) ? h("button", {
           class: "tool-group",
           title: group ? `Grouped by ${colLabel(group)}` : "Group",
           "aria-label": "Group",
@@ -467,7 +515,8 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
               draw();
             } }))
           ], { width: 200 })
-        }, ico("group"), group ? h("span", { class: "tool-val" }, colLabel(group)) : null) : null,
+        }, ico("group"), group ? h("span", { class: "tool-val" }, colLabel(group)) : toolLabel("Group")) : null,
+        ...view.type === "graph" ? graphTools(api()) : [],
         view.type === "chart" ? h("button", { class: "tool-chart", onClick: (e) => openMenu(e.currentTarget, chartMenu(view)) }, ico("chart-column"), h("span", { class: "tool-val" }, "Chart")) : null,
         view.type === "calendar" ? h("button", {
           class: "tool-datecol",
@@ -484,11 +533,20 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         h("button", { class: "tool-props", title: "Properties", "aria-label": "Properties", onClick: () => openDbOptions("props", api(), { onDone: async () => {
           await saveViews();
           draw();
-        }, redraw: drawBody }) }, ico("sliders-horizontal"), badge(view.hidden.length)),
+        }, redraw: drawBody }) }, ico("sliders-horizontal"), toolLabel("Properties"), badge(view.hidden.length)),
         h("button", { class: "icon tool-more", title: "More: layout, row height, CSV", "aria-label": "More", "aria-haspopup": "menu", onClick: (e) => openMenu(e.currentTarget, [
           ["table", "sheet"].includes(view.type) ? { label: "Layout\u2026", icon: ico("move-horizontal"), onSelect: () => openLayoutMenu(e.currentTarget, api()) } : null,
           ["table", "sheet"].includes(view.type) ? { label: "Row height\u2026", icon: ico("rows-3"), onSelect: () => openRowHeight() } : null,
           ["table", "sheet"].includes(view.type) ? { separator: true } : null,
+          { label: toolLabels ? "Hide toolbar labels" : "Show toolbar labels", icon: ico(toolLabels ? "check" : "tag"), onSelect: () => {
+            toolLabels = !toolLabels;
+            try {
+              savePrefs({ ...loadPrefs(), toolbarLabels: toolLabels });
+            } catch {
+            }
+            drawBar();
+            window.dispatchEvent(new Event("denotation:toolbar-labels")); // other open views follow
+          } },
           { label: "CSV:", icon: ico("file-spreadsheet"), items: csvMenu() }
         ].filter(Boolean), { width: 210 }) }, ico("ellipsis")),
         readOnly ? null : h("button", { class: "primary add-row-top", onClick: async () => {
@@ -646,6 +704,9 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         break;
       case "dashboard":
         content = renderDashboard(a);
+        break;
+      case "graph":
+        content = renderGraph(a);
         break;
       default:
         content = tableLayout(a);

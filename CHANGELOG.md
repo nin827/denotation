@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Two-way relations:** a relation column's **Two-way** switch adds a read-only back-reference column in the related database, listing the rows that link to it (computed, never stored; works in filters, sorts, rollups, LOOKUP, exports and the AI connector).
+- **Graph view** for databases: rows as nodes (colour and size from columns), edges from up to 2 one-way relations or 1 two-way relation, extra **Sources** to compare, and **Link mode** to link rows by dragging an arrow (tap-tap on touch, keyboard through the node list).
+- Relations and databases: live **Preview** in the rollup editor, **+ New row** in the relation picker, **Alt+Shift+F / Alt+Shift+S** for Filter / Sort, and **Show toolbar labels**.
+- **Formulas:** `#column.<col>` (a whole column as an array), `#row.<db>.<row>` (a row as a dictionary) and `#row.<db>.<row>.<col>`; rows by id or **primary key** (composite `[a|b]`); new FILTER, UNIQUE, RANK, MATCH, SORT, JOIN. Databases get an identifier **name** besides their label (**Rename…**, **Primary key…**). Existing formulas give the same results as before.
+- **Linked JSON types:** a per-repository type library (**⋯ → Repository → Types…**), columns link to a type, values keep internal ids so renaming or reordering keys never loses data; names everywhere you read them.
+- **Terms and references:** `!@` opens the page picker, pasted references become chips, Term **level** sorts, Term **domains** (`@#term.<domain>:<name>`), `@#column…` and `@#page…` references, and `#self` for this page.
+- **Settings** grouped into Appearance, Privacy, Storage & sync, AI and About. Sidebar: Favourites and Templates fold, and pages can be dragged to reorder or nest (Move up / Move down on touch and keyboard).
+- Renames now also follow into view-block filters, graph style rules, formula text comparisons, automatic callout rules and inline `value()`.
+- **Storage folders:** one folder per repository (named by its title), with image **originals** kept in `files/` (plus a details file each); old folders move over on the first sync, checked before anything old is removed. Google Drive takes files up to 25 MB. Markdown export writes originals to `attachments/`. Listing a database's rows in this browser is about 20× faster.
 - This browser's copy of the workspace now lives in IndexedDB instead of localStorage, so large workspaces (tens of MB) fit; existing data moves over by itself on the next start.
 - Folders on this computer get **Change folder…** in Storage, like Google Drive locations.
 - Fixed: **Reset local cache** in one tab could be undone by another open tab (locked or not) writing its old data back; other tabs now stop saving and reload.

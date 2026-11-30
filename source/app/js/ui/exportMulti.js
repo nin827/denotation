@@ -6,6 +6,7 @@ import { toast } from "./dialogs.js";
 import { watchMarquee } from "./cellEditors.js";
 import { openAnchoredEditor } from "./anchoredEditor.js";
 import { createZip } from "../zip.js";
+import { createAttachments } from "../vault.js";
 import { saveBinaryFile, saveTextFile } from "./files.js";
 import { databaseToCsv } from "../csv.js";
 import { resolveSource } from "../sources.js";
@@ -165,12 +166,13 @@ export function itemsEditor(src, state, onChange, opts, onPreview = () => {}) {
 export class PdfUnavailable extends Error {}
 /**
  * The files for `items`: one per item and format (see planFiles), Markdown and CSV as text, PDF as bytes from the in-house
- * writer (loaded on demand). `src` hooks: markdownOf(page), listRows(dbId), getPage(id), markdown(opts) for the SELF item,
- * `src.ws` (default: src) for the PDF writer. Returns { files: [{ name, text } | { name, data }], notes: [string] }.
+ * writer (loaded on demand). `src` hooks: markdownOf(page, opts, attachments), listRows(dbId), getPage(id), markdown(opts) for the SELF item,
+ * `src.ws` (default: src) for the PDF writer. With `attachments` (not for "individual" output) image originals are added as `attachments/<original name>` files linked from the Markdown. Returns { files: [{ name, text } | { name, data }], notes: [string] }.
  */
-export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTableCsv, now = new Date(), loadPdf = () => import("../pdf/export.js") }) {
+export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTableCsv, now = new Date(), attachments = true, files: fileStore, loadPdf = () => import("../pdf/export.js") }) {
   const { entries, plan } = planOf(src, items, opts, now);
   const files = [];
+  const att = attachments ? createAttachments(fileStore ? { files: fileStore } : {}) : null;
   const notes = entries.filter((e) => e.kind === "missing").map((e) => `“${e.title}” is missing or in the trash`);
   let pdf = null;
   for (const f of plan) {
@@ -210,7 +212,7 @@ export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTa
         notes.push(`“${title}” has no table`);
         continue;
       }
-      text = await src.markdown(opts);
+      text = await src.markdown(opts, att);
     } else if (kind === "database") {
       const { columns, rows } = selectView(d.data, viewOf(d.host, item.viewId), await src.listRows(d.data.id));
       text = csv
@@ -218,7 +220,7 @@ export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTa
         : databaseToMarkdown(title, columns, rows);
     } else {
       const page = (await src.getPage(d.page.id)) ?? d.page;
-      text = csv ? firstTableCsv(page.blocks, opts.csv.delimiter) : await src.markdownOf(page, opts);
+      text = csv ? firstTableCsv(page.blocks, opts.csv.delimiter) : await src.markdownOf(page, opts, att);
       if (text === null) {
         notes.push(`“${title}” has no table`);
         continue;
@@ -227,6 +229,7 @@ export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTa
     if (csv && opts.csv.bom) text = `\ufeff${text}`;
     files.push({ name: f.name, text });
   }
+  for (const a of att?.files ?? []) files.push({ name: a.path, data: a.data });
   return { files, notes };
 }
 

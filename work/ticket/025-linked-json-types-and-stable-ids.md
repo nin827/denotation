@@ -1,6 +1,6 @@
 # 025: Linked JSON types and stable internal IDs (Custom JSON columns)
 
-Status: resolved (planned for 0.3, group G)
+Status: done (0.3)
 Raised: 2026-11-29
 
 ## Request

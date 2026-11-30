@@ -1,5 +1,6 @@
 import { config } from "./config.js";
 import { createStore } from "./store.js";
+import { registerFlushHook } from "./adapters/indexeddb.js";
 import { newBlock } from "./blocks/model.js";
 import { isTrashed, isHidden, isArchived, inTemplate, createWorkspace } from "./workspace.js";
 import { h } from "./ui/dom.js";
@@ -8,6 +9,7 @@ import { renderSidebar, activeRepo } from "./ui/sidebar.js";
 import { createLayout } from "./ui/layout.js";
 import { openModal } from "./ui/modal.js";
 import { setPrintMode, setPrintSetup } from "./ui/printMode.js";
+import { setRowCreator } from "./ui/relationEditors.js";
 import { loadPrefs, applyPrefs, savePrefs, openSettings } from "./ui/appearance.js";
 import { toast } from "./ui/dialogs.js";
 import { pickCsv } from "./ui/csvFile.js";
@@ -19,9 +21,12 @@ import { loadRelated, hasRelations, applyRollups } from "./relations.js";
 import { makePersistence, renderRowPage, renderHeader, renderDocPage, archiveWithConfirm, openExportWindow } from "./ui/pageView.js";
 import { renderTrash, renderArchive, openQuickFind } from "./ui/workspaceViews.js";
 import { openRepoRename } from "./ui/repoRename.js";
+import { openDbRename } from "./ui/dbRename.js";
 import { openFeedback } from "./ui/feedback.js";
 import { openAiAccess, openPageAiAccess } from "./ui/aiAccess.js";
 import { openRepoSettings, installFormulaConstants } from "./ui/repoSettings.js";
+import { openRepoTypes } from "./ui/repoTypes.js";
+import { setTypesProvider, cleanTypes } from "./typeLibrary.js";
 import { hasPin, onUnlock } from "./lock.js";
 import { lockSync, reaction } from "./lockSync.js";
 import { createLockScreen } from "./ui/lock.js";
@@ -41,7 +46,8 @@ import { setTermProvider } from "./structured.js";
 import { setRefProvider } from "./choice.js";
 import { findRepo } from "./constants.js";
 import { printSetupOf } from "./exportOpts.js";
-import { termsOf, resolveIn, termDisplayOf, termLabel, findTermByName } from "./terms.js";
+import { termsOf, resolveIn, termDisplayOf, termLabel, findTermByName, findTermByRef } from "./terms.js";
+import { refsChanged } from "./ui/termsUi.js";
 import "./ui/plugins/flowchart.js";
 import "./ui/plugins/math.js";
 import "./ui/plugins/plot.js";
@@ -61,6 +67,8 @@ let currentId = null;
 let shownPage = null; // the page record the open view renders (and edits)
 let view = null;
 let persistence = null;
+// another tab upgrades the browser database: save the pending edits before this tab reloads
+registerFlushHook(() => persistence?.flush());
 let env = null;
 let vaultUi = null;
 let prefs = loadPrefs();
@@ -78,7 +86,7 @@ onUnlock(async (pin) => {
 });
 applyPrefs(prefs);
 const setPrefs = (patch) => {
-  prefs = { ...prefs, ...patch };
+  prefs = { ...prefs, ...loadPrefs(), ...patch }; // re-read: other modules (toolbar labels) save prefs too
   savePrefs(prefs);
 };
 const togglePrint = (on = !prefs.printMode) => {
@@ -127,7 +135,7 @@ setTermProvider({
   text: (id) => termsEverywhere().get(id)?.label ?? null,
   find: (name, category) => {
     termsEverywhere();
-    return findTermByName(termList, name, category);
+    return category ? findTermByName(termList, name, category) : findTermByRef(termList, name); // a bare name: no-domain term first, else the only one
   }
 });
 // Choice columns: @ / @@ references to pages show a chosen property of the page (default Title)
@@ -176,6 +184,7 @@ const resetCtx = () => ({
     persistence?.dispose?.({ drop: true }); // pending edits are discarded with everything else
     persistence = null;
     ws = null;
+    setRowCreator(null);
   }
 });
 const lockUi = createLockScreen({
@@ -259,6 +268,7 @@ function showFatal(e) {
 }
 function showLogin() {
   ws = null;
+  setRowCreator(null);
   user = null;
   appEl.hidden = true;
   loginEl.hidden = false;
@@ -274,6 +284,7 @@ function showLogin() {
 async function start(u) {
   user = u;
   ws = createWorkspace(store);
+  setRowCreator(ws);
   persistence?.dispose?.();
   persistence = makePersistence(ws, { win: window, afterFlush: () => store.flush?.() });
   env = {
@@ -308,6 +319,12 @@ async function start(u) {
     }
   };
   installFormulaConstants(env);
+  // Custom (JSON) columns find their repository's type library through this (types are looked up by id; read-only, never written back)
+  let typesMemo = { pages: null, list: [] };
+  setTypesProvider(() => {
+    if (typesMemo.pages !== pages) typesMemo = { pages, list: pages.filter((p) => p.type === "repo" && Array.isArray(p.types) && p.types.length).flatMap((r) => cleanTypes(r.types).types) };
+    return typesMemo.list;
+  });
   vaultUi = createVaultUi({
     store,
     ws: () => ws,
@@ -338,6 +355,8 @@ async function start(u) {
       toast(e.message, "error");
     }
     pages = await ws.listPages();
+    const skipped = ws.skippedJsonColumns?.() ?? [];
+    if (skipped.length) toast(`${skipped.length} Custom (JSON) column${skipped.length === 1 ? "" : "s"} could not be converted to the new type format (${skipped.slice(0, 3).map((x) => `${x.dbTitle}.${x.name}: ${x.reason}`).join("; ")}) and stay as they are. Open the column to fix its type.`, "warning");
   } catch (e) {
     return showFatal(e);
   }
@@ -439,6 +458,7 @@ async function refresh() {
   if (!ws) return;
   pages = await ws.listPages();
   drawSidebar();
+  refsChanged();
 }
 /** Print mode prints with the print setup of the repository being shown (page size, margins, paper colour). */
 const syncPrintSetup = () => setPrintSetup(prefs.printMode ? printSetupOf(activeRepo(pages, currentId)) : null);
@@ -453,6 +473,7 @@ function drawSidebar() {
     showHidden: prefs.showHidden,
     printMode: prefs.printMode,
     favOpen: prefs.favOpen,
+    tplOpen: prefs.tplOpen,
     onShowHidden: (on) => {
       setPrefs({ showHidden: on });
       drawSidebar();
@@ -464,6 +485,19 @@ function drawSidebar() {
       setPrefs({ favOpen: on });
       drawSidebar();
     },
+    onTplOpen: (on) => {
+      setPrefs({ tplOpen: on });
+      drawSidebar();
+    },
+    onReorder: async (parentId, ids, movedId) => {
+      await persistence?.flush?.();
+      await ws.reorderPages(parentId, ids, movedId);
+      await refresh();
+    },
+    onMove: async (id, parentId) => {
+      await persistence?.flush?.();
+      if (await ws.movePage(id, parentId)) await refresh();
+    },
     onHide: async (p) => {
       await ws.setHidden(p.id, !p.hidden);
       await refresh();
@@ -474,7 +508,7 @@ function drawSidebar() {
       layout.apply();
     },
     onClose: () => layout.close(),
-    onSettings: () => openSettings({ prefs, onChange: (p) => {
+    onSettings: () => openSettings({ prefs: { ...prefs, ...loadPrefs() }, onChange: (p) => {
       const redrawPage = p.remoteImages !== prefs.remoteImages; // linked pictures switch between loaded and placeholder
       prefs = p;
       layout.apply();
@@ -497,7 +531,7 @@ function drawSidebar() {
       toast(fresh.dataSource ? `"${fresh.title || "Untitled"}" is now a data source` : `"${fresh.title || "Untitled"}" is no longer a data source`);
       if (currentId === p.id) route();
     },
-    onRepoSettings: (p, tab) => openRepoSettings(env, p, tab),
+    onRepoSettings: (p, tab) => (tab === "types" ? openRepoTypes(env, p) : openRepoSettings(env, p, tab)),
     vaultItems: () => vaultUi.menuItems(),
     onOpen: (id) => env.open(id),
     onRedraw: drawSidebar,
@@ -576,6 +610,7 @@ async function importCsv(parentId) {
 }
 function renamePage(p) {
   if (p.type === "repo") return openRepoRename(env, p);
+  if (p.type === "database" && !p.sourceId) return openDbRename(env, p);
   const input = h("input", { type: "text", value: p.title || "", maxlength: 200, placeholder: "Untitled" });
   openModal({
     title: "Rename",

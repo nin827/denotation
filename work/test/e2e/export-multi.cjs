@@ -14,7 +14,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
 const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
 
 /** Minimal ZIP reader (stored or deflate) for the test. */
-function unzip(buf) {
+function unzip(buf, raw = false) {
   const out = {};
   let eocd = buf.length - 22;
   while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
@@ -29,8 +29,9 @@ function unzip(buf) {
     const lho = buf.readUInt32LE(p + 42);
     const name = buf.slice(p + 46, p + 46 + nlen).toString("utf8");
     const dstart = lho + 30 + buf.readUInt16LE(lho + 26) + buf.readUInt16LE(lho + 28);
-    const raw = buf.slice(dstart, dstart + csize);
-    out[name] = (method === 8 ? zlib.inflateRawSync(raw) : raw).toString("utf8");
+    const body = buf.slice(dstart, dstart + csize);
+    const bytes = method === 8 ? zlib.inflateRawSync(body) : body;
+    out[name] = raw ? bytes : bytes.toString("utf8");
     p += 46 + nlen + xlen + clen;
   }
   return out;
@@ -329,6 +330,34 @@ function unzip(buf) {
   check(/CSV needs a database/.test((await p2.locator(".export-dialog .ex-formats button", { hasText: "CSV" }).getAttribute("aria-description")) ?? ""), "pages only: CSV button explains itself");
   check(await p2.locator("select[aria-label^='Format for Welcome'] option[value=csv]").isDisabled(), "per-item CSV should be disabled on a page");
   check(await p2.locator(".ex-print").count() === 1, "Print button for the open page");
+  // an uploaded picture: Markdown ZIP carries the ORIGINAL bytes as attachments/<original name>, linked from the page
+  const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const PNG = Buffer.from(PNG_B64, "base64");
+  await p2.reload();
+  await p2.waitForSelector(".side-item");
+  await p2.setInputFiles(".side-footer input[type=file]", { name: "gallery.md", mimeType: "text/markdown", buffer: Buffer.from(`# Gallery\n\n![Pixel](data:image/png;base64,${PNG_B64})\n`) });
+  await p2.waitForSelector(".side-item:has-text('Gallery')", { timeout: 8000 });
+  await p2.locator(".side-item", { hasText: "Gallery" }).first().click();
+  await p2.waitForSelector(".img-box img.img");
+  await p2.setInputFiles(".img-wrap input[type=file]", { name: "Holiday photo.png", mimeType: "image/png", buffer: PNG });
+  await p2.waitForTimeout(800);
+  await p2.locator("button[aria-label='Page options']").click();
+  await p2.locator(".menu-item", { hasText: /^Export/ }).click();
+  await p2.waitForSelector(".export-dialog");
+  await p2.locator(".ex-formats button", { hasText: "MD" }).click();
+  const [dlImg] = await Promise.all([p2.waitForEvent("download"), p2.locator(".modal-actions .primary").click()]);
+  const zf = unzip(fs.readFileSync(await dlImg.path()), true);
+  const mdName = Object.keys(zf).find((n) => /\.md$/.test(n));
+  check(!!mdName, `image export: no .md in ${Object.keys(zf)}`);
+  const att = zf["attachments/Holiday photo.png"];
+  check(!!att && Buffer.compare(att, PNG) === 0, `image export: attachments/Holiday photo.png missing or not the original (${Object.keys(zf)})`);
+  check(mdName && /!\[Pixel\]\(attachments\/Holiday%20photo\.png\)/.test(zf[mdName].toString("utf8")), `image export: link missing: ${mdName && zf[mdName].toString("utf8")}`);
+  // Reset deletes the files database too
+  check((await p2.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).includes("denotation-files"), "files database should exist after an upload");
+  await Promise.all([p2.waitForNavigation().catch(() => {}), p2.evaluate(async () => (await import("/source/app/js/ui/security.js")).resetBrowser())]);
+  await p2.waitForSelector(".side-item", { timeout: 10000 }).catch(() => {});
+  const dbs = await p2.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
+  check(!dbs.includes("denotation-files") || !(await p2.evaluate(async () => (await (await import("/source/app/js/fileStore.js")).defaultFiles().list?.())?.length)), `reset left the files database: ${dbs}`);
   // single-item downloads still work
   if (errs.length) fails.push(...errs.map((e) => `console: ${e}`));
   console.log(fails.length ? `FAIL export-multi e2e\n  ${fails.join("\n  ")}` : "export-multi e2e OK");

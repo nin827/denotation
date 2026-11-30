@@ -17,7 +17,7 @@ const el = (tag, props = {}, ...kids) => {
   return e;
 };
 const title = (p) => String(p?.title ?? "").trim() || "Untitled";
-const kindLabel = (k) => (k === "row" ? "row" : k === "database" ? "database" : "page");
+const kindLabel = (k) => (k === "row" || k === "main" ? "row" : k === "database" ? "database" : "page");
 
 /**
  * @param {HTMLElement} container
@@ -33,14 +33,13 @@ export function createGraphList(container, opts = {}) {
   container.append(root);
   let g = null, shown = 0;
 
+  // one entry per edge: [neighbour, direction, edge]
   const neighboursOf = (i) => {
     const out = [];
-    const twoWay = new Map();
     for (let e = 0; e < g.edgeCount; e++) {
-      if (g.source[e] === i) twoWay.set(g.target[e], g.twoWay[e] ? "both" : "out");
-      else if (g.target[e] === i) twoWay.set(g.source[e], g.twoWay[e] ? "both" : "in");
+      if (g.source[e] === i) out.push([g.target[e], g.twoWay[e] ? "both" : "out", e]);
+      else if (g.target[e] === i) out.push([g.source[e], g.twoWay[e] ? "both" : "in", e]);
     }
-    for (let j = g.adjOffset[i]; j < g.adjOffset[i + 1]; j++) out.push([g.adj[j], twoWay.get(g.adj[j])]);
     return out;
   };
   const dirText = { both: "linked both ways", out: "linked from this page", in: "links to this page" };
@@ -57,9 +56,11 @@ export function createGraphList(container, opts = {}) {
       toggle.addEventListener("click", () => {
         const opening = sub.hidden;
         if (opening && !sub.childElementCount) {
-          for (const [j, dir] of neighboursOf(i)) {
+          for (const [j, dir, e] of neighboursOf(i)) {
+            // opts.onRemove(edge) adds a "Remove link" button (shown by the host only in Link mode)
             sub.append(el("li", {}, el("button", { type: "button", class: "graph-list-neighbour", onclick: () => opts.onOpen?.(j), onfocus: () => opts.onFocusNode?.(j) },
-              el("span", { text: title(g.nodes[j]) }), el("span", { class: "graph-list-meta", text: ` (${dirText[dir] || "linked"})` }))));
+              el("span", { text: title(g.nodes[j]) }), el("span", { class: "graph-list-meta", text: ` (${dirText[dir] || "linked"})` })),
+            opts.onRemove ? el("button", { type: "button", class: "graph-list-rm", onclick: () => opts.onRemove(e), "aria-label": `Remove link to ${title(g.nodes[j])}`, text: "Remove link" }) : null));
           }
         }
         sub.hidden = !opening;
@@ -84,7 +85,7 @@ export function createGraphList(container, opts = {}) {
 
   root.addEventListener("keydown", (e) => {
     // Up/Down walk node and (expanded) neighbour buttons; the Neighbours toggle is reached with Tab or Right/Left
-    const btns = [...ul.querySelectorAll(".graph-list-open, .graph-list-neighbour, .graph-list-toggle")]
+    const btns = [...ul.querySelectorAll(".graph-list-open, .graph-list-neighbour, .graph-list-toggle, .graph-list-rm")]
       .filter((b) => (b === document.activeElement || !b.classList.contains("graph-list-toggle")) && (b.offsetParent !== null || b === document.activeElement));
     const at = btns.indexOf(document.activeElement);
     if (at < 0) return;

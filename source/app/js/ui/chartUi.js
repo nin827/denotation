@@ -7,7 +7,7 @@ import { openAnchoredEditor } from "./anchoredEditor.js";
 import { evalExpression } from "../formula.js";
 import { sourceList, sourceLabel, isTableSourceId, findTableSource } from "../sources.js";
 import * as chips from "./inlineChips.js";
-import { loadRelated, hasRelations } from "../relations.js";
+import { hydrateRelated, hasRelations } from "../relations.js";
 import {
   KINDS, AGGS, SIZES, HUES, LIMITS, cleanSpec, sourceOf, parseNumbers, formatNumbers, literalData, dataFromRows, dataFromFormula,
   labelsFor, progressMax, progressValue, describe, fmtNum, stats, sparkGeometry, barGeometry, pieGeometry, progressGeometry, sliceHue
@@ -28,7 +28,7 @@ const BLOCK_W = 560;
 /** Rows of a database, with the relation titles of its columns loaded (cells, filters and labels read them synchronously). */
 const withRelated = async (ctx, id, rows) => {
   const db = ctx.livePages?.().find((p) => p.id === id);
-  if (db && hasRelations(db.columns)) await loadRelated(ctx.ws, db.columns, { pages: ctx.livePages(), self: { db, rows } }).catch(() => null);
+  if (db && hasRelations(db.columns)) await hydrateRelated(ctx.ws, db.columns, rows, { pages: ctx.livePages(), self: { db, rows } }).catch(() => null);
   return rows;
 };
 const rowCache = new Map();

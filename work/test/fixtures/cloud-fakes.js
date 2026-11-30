@@ -46,7 +46,9 @@ export function fakeDrive({ tokens = ["gtoken"], user = { permissionId: "perm-1"
     return files.get(id);
   };
   const ROOT = "root";
-  const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, modifiedTime: f.modifiedTime, createdTime: f.createdTime, trashed: f.trashed, parents: [...(f.parents ?? [])] });
+  const bytesOf = (c) => (typeof c === "string" ? Buffer.byteLength(c) : (c?.length ?? 0));
+  const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, modifiedTime: f.modifiedTime, createdTime: f.createdTime, trashed: f.trashed, parents: [...(f.parents ?? [])], size: String(bytesOf(f.content)) });
+  const sessions = new Map(); // upload_id -> { file (existing or null), metadata, chunks: [Uint8Array], received }
   function search(qs) {
     const name = /name = '((?:\\.|[^'\\])*)'/.exec(qs)?.[1]?.replace(/\\(.)/g, "$1");
     const mime = /mimeType = '((?:\\.|[^'\\])*)'/.exec(qs)?.[1];
@@ -65,6 +67,7 @@ export function fakeDrive({ tokens = ["gtoken"], user = { permissionId: "perm-1"
     files,
     stats,
     lag,
+    sessions,
     user,
     revoke: (t) => valid.delete(t),
     grant: (t) => valid.add(t),
@@ -93,6 +96,45 @@ export function fakeDrive({ tokens = ["gtoken"], user = { permissionId: "perm-1"
       if (path === "/drive/v3/files" && method === "POST") {
         const b = JSON.parse(init.body);
         return json(200, meta(mk(b.name, b.mimeType, b.parents ?? [ROOT])));
+      }
+      // resumable uploads: POST (or PATCH on an existing file) opens a session, PUT sends pieces with Content-Range
+      if (url.searchParams.get("uploadType") === "resumable" && (path === "/upload/drive/v3/files" || path.startsWith("/upload/drive/v3/files/")) && (method === "POST" || method === "PATCH")) {
+        const existing = method === "PATCH" ? files.get(decodeURIComponent(path.split("/").pop())) : null;
+        if (method === "PATCH" && (!existing || existing.trashed)) return json(404, { error: { code: 404 } });
+        const metadata = method === "POST" ? JSON.parse(init.body) : {};
+        const uid = `up${++seq}`;
+        sessions.set(uid, { file: existing, metadata, chunks: [], received: 0, total: Number(header(init, "X-Upload-Content-Length")) });
+        stats.upload++;
+        return json(200, {}, { Location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${uid}` });
+      }
+      if (path === "/upload/drive/v3/files" && method === "PUT" && url.searchParams.get("upload_id")) {
+        const ses = sessions.get(url.searchParams.get("upload_id"));
+        if (!ses) return json(404, { error: { code: 404 } });
+        const range = header(init, "Content-Range") ?? "";
+        const m2 = /^bytes (?:(\d+)-(\d+)|\*)\/(\d+)$/.exec(range);
+        if (!m2) return json(400, { error: { code: 400, message: "bad range" } });
+        const total = Number(m2[3]);
+        if (m2[1] === undefined) {
+          // a status query
+          return ses.received >= total && total > 0 ? json(200, meta(ses.file ?? ses.made)) : new Response(null, { status: 308, headers: ses.received ? { Range: `bytes=0-${ses.received - 1}` } : {} });
+        }
+        const a = Number(m2[1]);
+        const b = Number(m2[2]);
+        if (a !== ses.received) return new Response(null, { status: 308, headers: ses.received ? { Range: `bytes=0-${ses.received - 1}` } : {} });
+        const piece = init.body instanceof Uint8Array ? init.body : Buffer.from(init.body ?? "");
+        if (piece.length !== b - a + 1) return json(400, { error: { code: 400, message: "length mismatch" } });
+        ses.chunks.push(piece);
+        ses.received = b + 1;
+        if (ses.received < total) return new Response(null, { status: 308, headers: { Range: `bytes=0-${b}` } });
+        const content = new Uint8Array(Buffer.concat(ses.chunks));
+        stats.update++;
+        if (ses.file) {
+          ses.file.content = content;
+          ses.file.modifiedTime = tick();
+          return json(200, meta(ses.file));
+        }
+        ses.made = mk(ses.metadata.name, ses.metadata.mimeType ?? "application/octet-stream", ses.metadata.parents ?? [ROOT], content);
+        return json(200, meta(ses.made));
       }
       if (path === "/upload/drive/v3/files" && method === "POST") {
         stats.upload++;
@@ -138,12 +180,16 @@ export function fakeDrive({ tokens = ["gtoken"], user = { permissionId: "perm-1"
         parent = mk(rootName, "application/vnd.google-apps.folder", [space]);
       }
       if (!dir) return parent.id;
-      let d = [...files.values()].find((f) => !f.trashed && f.name === dir && f.parents.includes(parent.id) && f.mimeType.endsWith("folder"));
-      if (!d) {
-        if (!create) return null;
-        d = mk(dir, "application/vnd.google-apps.folder", [parent.id]);
+      let at = parent;
+      for (const part of dir.split("/")) {
+        let d = [...files.values()].find((f) => !f.trashed && f.name === part && f.parents.includes(at.id) && f.mimeType.endsWith("folder"));
+        if (!d) {
+          if (!create) return null;
+          d = mk(part, "application/vnd.google-apps.folder", [at.id]);
+        }
+        at = d;
       }
-      return d.id;
+      return at.id;
     },
     put(rootName, path, content, { dup = false } = {}) {
       const i = path.lastIndexOf("/");

@@ -239,7 +239,7 @@ test("workspace: the first page list converts and saves once through the normal 
   assert.ok(notified >= 1);
   const items = list.find((p) => p.id === "items");
   assert.deepEqual(items.columns.map((c) => c.name), ["Name", "unit_price_2", "qty_n", "unit_price", "line_total", "cafe"]);
-  assert.ok(items.updatedAt > T, "saved with a new updatedAt (sync pushes it)");
+  assert.equal(items.updatedAt, T, "converted with its updatedAt unchanged: the same conversion on every device, and never newer than another device's edit");
   assert.equal((await adapter.get("pages", "doc")).updatedAt, T, "unchanged pages are not saved");
   assert.equal((await adapter.get("pages", "orders")).columns[5].config.expr.includes('"unit_price_2"'), true);
   // a second list saves nothing

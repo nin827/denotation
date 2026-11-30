@@ -210,6 +210,11 @@ export function createBlockEditor(container, ctx) {
       },
       onBlur: () => {
         closeSlash();
+        if (!isCode && !ctx.locked && hasTyped(ta.value)) {
+          const before = b.text;
+          convertTyped(b, ta);
+          if (b.text !== before) save();
+        }
         if (!isCode) {
           content.classList.remove("editing");
           view.replaceChildren(...renderInline(b.text, ctx));
@@ -388,7 +393,7 @@ export function createBlockEditor(container, ctx) {
     return h("div", { class: "code-box" }, badge, main);
   }
   function onInput(e, b, ta) {
-    if (b.type !== "code" && !e.isComposing && (ta.value.includes("[[") && e.data?.includes("]") || (ta.value.includes("@@") || ta.value.includes("@#")) && /^\s$/.test(e.data ?? "") || /^insertFrom(Paste|Drop)/.test(e.inputType ?? ""))) convertTyped(b, ta);
+    if (b.type !== "code" && !e.isComposing && (ta.value.includes("[[") && e.data?.includes("]") || (ta.value.includes("@@") || ta.value.includes("@#")) && /^\s$/.test(e.data ?? "") || /^insertFrom(Paste|Drop)/.test(e.inputType ?? ""))) convertTyped(b, ta, !/^insertFrom(Paste|Drop)/.test(e.inputType ?? ""));
     b.text = ta.value;
     fit(ta);
     if (b.type === "p" && !e.isComposing) {
@@ -428,16 +433,17 @@ export function createBlockEditor(container, ctx) {
   // Typed or pasted [[Title]], x[[Title]], ![[Title][Heading]], ![[Title](ids)], @@page.alias, !@@page and @#term.Name.description
   // become id tokens (js/links.js). Text before
   // and after the caret convert separately, so the caret stays where it was relative to the text around it.
-  const typedConverter = () => {
+  // `typing`: converting while the user types (not paste or leaving the block): a name another one continues waits
+  const typedConverter = (typing = false) => {
     const pages = ctx.livePages();
     const resolve = makeTitleResolver(pages);
-    const opts = { self: { id: ctx.pageId, blocks: container.blocks }, pages };
+    const opts = { self: { id: ctx.pageId, blocks: container.blocks }, pages, typing, selfIsRow: !!container.dbId }; // a row's ctx.pageId is its database
     return (text) => parseWikiSyntax(text, resolve, opts);
   };
   const hasTyped = (t) => t.includes("[[") || t.includes("@@") || t.includes("@#");
-  function convertTyped(b, ta) {
+  function convertTyped(b, ta, typing = false) {
     const caret = ta.selectionStart;
-    const convert = typedConverter();
+    const convert = typedConverter(typing);
     const a = convert(ta.value.slice(0, caret));
     const c = convert(ta.value.slice(caret));
     const amb = [...a.ambiguous, ...c.ambiguous];
@@ -503,12 +509,24 @@ export function createBlockEditor(container, ctx) {
     if (bref) return openBrefMenu(b, ta, bref, caret);
     let m = /(?:^|\s)\/([^\n/]{0,24})$/.exec(before);
     if (m && b.type !== "code") return openSlashMenu(b, ta, m, caret, "slash");
+    // `!@` opens the page list like `@`; picking embeds the page (the same as typing !@@page); Esc leaves the text as typed
+    m = before.includes("!@") ? /(?:^|\s)!@([^\n@]{0,24})$/.exec(before) : null;
+    if (m && b.type !== "code") return openSlashMenu(b, ta, m, caret, "embedat");
     m = /(?:^|\s)@([^\n@]{0,24})$/.exec(before);
     if (m && b.type !== "code") return openSlashMenu(b, ta, m, caret, "mention");
     closeSlash();
   }
   function slashItems(b, ta, q, start, kind) {
     const caret = ta.selectionStart;
+    if (kind === "embedat") {
+      const query = q.trim().toLowerCase();
+      return ctx.livePages().filter((p) => p.id !== ctx.pageId && (!query || (p.title || "Untitled").toLowerCase().includes(query))).slice(0, 8).map((p) => ({
+        label: p.title || "Untitled",
+        icon: pageIcon(p),
+        hint: "embed",
+        onSelect: () => putText(b, start, caret, buildToken("embed", [p.id, "p", ""]))
+      }));
+    }
     if (kind === "mention") {
       const query = q.trim().toLowerCase();
       const put = (text) => {

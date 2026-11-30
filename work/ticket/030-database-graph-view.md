@@ -1,6 +1,6 @@
 # 030: Graph view inside a database, with Link mode
 
-Status: resolved (planned for 0.3, group B2)
+Status: done (0.3)
 Raised: 2026-11-30
 
 ## Request

@@ -1,7 +1,9 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { createMemoryAdapter } from "../../source/app/js/adapters/memory.js";
-import { createFolderAdapter, SYNC_COOLDOWN_MS } from "../../source/app/js/adapters/folder.js";
+import { createFolderAdapter as createFolderAdapterV2, SYNC_COOLDOWN_MS } from "../../source/app/js/adapters/folder.js";
+// These tests cover the flat layout 1 (and the sync logic that is the same in both): layout 2 has its own tests (layout2.test.js)
+const createFolderAdapter = (cache, opts = {}) => createFolderAdapterV2(cache, { legacyLayout: true, ...opts });
 import { createWorkspace } from "../../source/app/js/workspace.js";
 import { sameCloudFolder, createLocationRegistry, memoryHandles, LOCATIONS_KEY, SYNC_MODE_KEY, loadSyncSettings, saveSyncSettings, clampPushMinutes, loadWriterId, PUSH_MINUTES } from "../../source/app/js/adapters/locations.js";
 import { importFiles } from "../../source/app/js/vault.js";

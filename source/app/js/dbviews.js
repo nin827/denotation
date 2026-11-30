@@ -2,9 +2,10 @@ import { colLabel } from "./columnNames.js";
 import { textOf } from "./structured.js";
 import { choiceLabels, itemFromText } from "./choice.js";
 import { summarize, rollupKind, rollupText } from "./schema.js";
-import { relationTitles, hasTitles, idsForTitles } from "./relationIndex.js";
+import { relationTitles, hasTitles, idsForTitles, isRelLike } from "./relationIndex.js";
 import { newId } from "./ids.js";
-import { specOf, specAt, getPath, scalarKind } from "./typespec.js";
+import { specAt, getPath, scalarKind } from "./typespec.js";
+import { jsonView } from "./typeLibrary.js";
 import { resolveDisplay, HIDE_WIDTH, isDisplay } from "./columns.js";
 
 export const VIEW_TYPES = [
@@ -83,6 +84,7 @@ const OPS = {
   array: ["contains", "empty", "not_empty"],
   multiSelect: ["contains", "not_contains", "empty", "not_empty"],
   relation: ["contains", "not_contains", "empty", "not_empty"],
+  backlink: ["contains", "not_contains", "empty", "not_empty"],
   dictionary: ["contains", "empty", "not_empty"],
   json: ["contains", "not_contains", "empty", "not_empty"]
 };
@@ -112,20 +114,20 @@ export const opsFor = (col, path) => col?.type === "json" && path ? OPS[pathCol(
 const ROLLUP_AS = { number: "number", date: "date", list: "array", any: "text" };
 export const rollupCol = (col) => ({ id: col.id, name: col.name, ...(col.label ? { label: col.label } : {}), type: ROLLUP_AS[rollupKind(col)], config: {} });
 /** A stand-in column for a field of a Custom (JSON) column: { type: "number" | "checkbox" | "text" }. */
-export const pathCol = (col, path) => ({ id: `${col.id}.${path}`, name: `${col.name}.${path}`, ...(col.label ? { label: `${colLabel(col)}.${path}` } : {}), type: scalarKind(specAt(specOf(col.typeText), path)), config: {} });
+export const pathCol = (col, path) => ({ id: `${col.id}.${path}`, name: `${col.name}.${path}`, ...(col.label ? { label: `${colLabel(col)}.${path}` } : {}), type: scalarKind(specAt(jsonView(col).spec, path)), config: {} });
 /** The value a filter / sort reads: the whole cell, or a field of a Custom (JSON) cell at a dotted path. */
 const ruleValue = (col, values, path) => {
   const v = values?.[col.id];
-  return col.type === "json" && path ? getPath(v, path) : v;
+  return col.type === "json" && path ? getPath(jsonView(col).toNames(v), path) : v;
 };
 const jsonText = (v) => v == null ? "" : typeof v === "string" ? v : JSON.stringify(v);
 export const isNumeric = (col) => col.type === "number" || col.type === "formula" || col.type === "rollup" && rollupKind(col) === "number";
 /** Text of a choice / relation cell for filters and sorts (relation: the related rows' titles). */
-const listText = (col, v) => col.type === "relation" ? relationTitles(col, v).join(", ") : Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
+const listText = (col, v) => isRelLike(col) ? relationTitles(col, v).join(", ") : Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
 export function isEmpty(col, v) {
   if (col.type === "checkbox") return false;
   // relation: only live related rows count (dangling ids of deleted rows are ignored once the target is loaded)
-  if (col.type === "relation") return !Array.isArray(v) || !v.length || hasTitles(col.config?.target) && !relationTitles(col, v).length;
+  if (isRelLike(col)) return !Array.isArray(v) || !v.length || hasTitles(col.config?.target) && !relationTitles(col, v).length;
   if (v == null || v === "") return true;
   if (col.type === "structured") return textOf(v, col.config).trim() === "";
   if (Array.isArray(v)) return v.every((x) => x == null || x === "");
@@ -159,7 +161,8 @@ function matchRule(col, value, rule) {
     case "dictionary":
       return op === "contains" ? low(flat(value)).includes(low(arg)) : true;
     case "multiSelect":
-    case "relation": {
+    case "relation":
+    case "backlink": {
       const has = low(listText(col, value)).includes(low(arg));
       return op === "contains" ? has : op === "not_contains" ? !has : true;
     }
@@ -170,7 +173,8 @@ function matchRule(col, value, rule) {
     }
   }
 }
-function matchJson(col, value, rule) {
+function matchJson(col, value0, rule) {
+  const value = value0 == null ? value0 : jsonView(col).toNames(value0); // filters see names, never internal ids
   if (rule.path) {
     const sub = pathCol(col, rule.path);
     const v = getPath(value, rule.path);
@@ -196,6 +200,7 @@ function compareValues(col, a, b) {
   switch (col.type) {
     case "multiSelect":
     case "relation":
+    case "backlink":
       return collator.compare(listText(col, a), listText(col, b));
     case "rollup":
       if (typeof a === "number" && typeof b === "number") return a - b;
@@ -212,7 +217,10 @@ function compareValues(col, a, b) {
     case "dictionary":
       return Object.keys(a || {}).length - Object.keys(b || {}).length;
     case "json":
-      return collator.compare(jsonText(a), jsonText(b));
+      {
+      const view = jsonView(col);
+      return collator.compare(jsonText(view.toNames(a)), jsonText(view.toNames(b)));
+    }
     case "structured":
       return collator.compare(toText(col, a), toText(col, b));
     case "formula":
@@ -277,7 +285,7 @@ export function groupRows(rows, columns, colId) {
       none.rows.push(r);
       continue;
     }
-    const text = col.type === "array" || col.type === "dictionary" || col.type === "json" ? summarize(col, v) : ["multiSelect", "relation", "rollup", "structured"].includes(col.type) ? toText(col, v) : String(v);
+    const text = col.type === "array" || col.type === "dictionary" || col.type === "json" ? summarize(col, v) : ["multiSelect", "relation", "backlink", "rollup", "structured"].includes(col.type) ? toText(col, v) : String(v);
     (index.get(`v:${text}`) ?? add(`v:${text}`, text, col.type === "select" || col.type === "text" ? text : void 0)).rows.push(r);
   }
   if (col.type !== "select") groups.sort((a, b) => groupCollator.compare(a.label, b.label));
@@ -390,20 +398,25 @@ export function toText(col, v) {
     case "multiSelect":
       return Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : String(v);
     case "relation":
+    case "backlink":
       return relationTitles(col, v).join(", ");
     case "rollup":
       return rollupText(col, v);
     case "dictionary":
       return v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).length ? JSON.stringify(v) : "" : String(v);
     case "json":
-      return JSON.stringify(v);
+      return JSON.stringify(jsonView(col).toNames(v));
     case "structured":
       return textOf(v, col.config, { bold: false });
     default:
       return String(v);
   }
 }
-export function fromText(col, text) {
+/**
+ * Text -> cell value. `opts.prev` (the stored value being replaced) keeps what a JSON cell's names cannot show; `opts.types` is the
+ * type library for linked JSON columns (default: the provider); `opts.raw` keeps parsed JSON as it is (names, no conversion).
+ */
+export function fromText(col, text, opts = {}) {
   const t = String(text ?? "");
   switch (col.type) {
     case "checkbox":
@@ -425,6 +438,7 @@ export function fromText(col, text) {
       return t.trim() === "" ? [] : idsForTitles(col, splitOptions(t, null));
     case "formula":
     case "rollup":
+    case "backlink":
       return void 0;
     case "dictionary": {
       if (t.trim() === "") return {};
@@ -438,7 +452,7 @@ export function fromText(col, text) {
     case "json": {
       if (t.trim() === "") return null;
       try {
-        return JSON.parse(t);
+        return opts.raw ? JSON.parse(t) : jsonView(col, opts.types).toIds(JSON.parse(t), opts.prev);
       } catch {
         return t;
       }

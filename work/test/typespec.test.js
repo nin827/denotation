@@ -183,3 +183,14 @@ test("dotted paths", () => {
   assert.equal(specAt(spec, "stats.nope"), null);
   assert.deepEqual(leafPaths(spec).map((p) => p.path), ["stats.hp", "alt.x", "alt", "list"]);
 });
+
+test("type references (@Name) parse, format and round trip", () => {
+  const r = parseType('Dictionary{a: @Item, b: Array[@"Item stats"], c: @Item | String}');
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(r.spec.keys[0].spec, { kind: "ref", name: "Item" });
+  assert.deepEqual(r.spec.keys[1].spec, { kind: "array", of: { kind: "ref", name: "Item stats" } });
+  assert.equal(formatType(r.spec), 'Dictionary{a: @Item, b: Array[@"Item stats"], c: @Item | String}');
+  assert.equal(parseType("@").ok, false);
+  assert.equal(parseType('@""').ok, false);
+  assert.equal(parseType("@A | @A").ok, false);
+});

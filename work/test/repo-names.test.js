@@ -128,7 +128,7 @@ test("workspace: the first page list names repositories once; new and duplicated
   const list = await ws.listPages();
   assert.equal(sets, 2);
   assert.deepEqual(list.map((p) => p.name), ["my_notes", "my_notes_2", "kept_name"]);
-  assert.ok(list[0].updatedAt > T, "saved with a new updatedAt (sync pushes it)");
+  assert.equal(list[0].updatedAt, T, "converted with its updatedAt unchanged (a stale copy must not beat a newer edit elsewhere)");
   assert.equal((await adapter.get("pages", "b")).blocks[0].text, "hi");
   await ws.listPages();
   assert.equal(sets, 2, "a second list saves nothing");

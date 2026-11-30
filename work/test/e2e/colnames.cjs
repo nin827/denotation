@@ -75,7 +75,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
   if (!cells.some((t) => t.trim() === "6")) fails.push(`formula value after conversion: ${cells.join("|")}`);
   const rec = await readRecord(page, "pages", "olddb");
   if (rec?.columns?.[2]?.config?.expr !== "[unit_price] * 2") fails.push(`stored formula: ${rec?.columns?.[2]?.config?.expr}`);
-  if (!(rec?.updatedAt > T + 1)) fails.push("converted page not saved with a new updatedAt");
+  if (rec?.updatedAt !== T + 1) fails.push(`converted page keeps its updatedAt (no LWW win over other devices): ${rec?.updatedAt}`);
 
   await browser.close();
   server.kill();

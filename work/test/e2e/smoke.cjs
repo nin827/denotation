@@ -134,6 +134,7 @@ const idbRecords = (page, re) =>
     const openMenuItem = async (re) => {
       await page.locator(".act-more").click();
       await page.locator(".menu-item", { hasText: re }).click();
+      if (re === "Settings") await page.locator(".set-nav-item[data-tab=privacy]").click(); // Settings is grouped into sections
     };
     const noTitles = async (label) => {
       const leak = await page.evaluate(() => ({
@@ -239,6 +240,7 @@ const idbRecords = (page, re) =>
     const openMenuItem = async (re) => {
       await page.locator(".act-more").click();
       await page.locator(".menu-item", { hasText: re }).click();
+      if (re === "Settings") await page.locator(".set-nav-item[data-tab=privacy]").click(); // Settings is grouped into sections
     };
     const closeAll = async () => {
       while (await page.locator(".modal").count()) {
@@ -323,6 +325,7 @@ const idbRecords = (page, re) =>
     // storage location (OPFS folder) encrypted, then decrypted
     if (await page.evaluate(() => typeof showDirectoryPicker === "function")) {
       await openMenuItem("Settings");
+      await page.locator(".set-nav-item[data-tab=storage]").click();
       await page.locator(".settings .set-link", { hasText: "Storage" }).click();
       await page.locator(".modal-actions .loc-add").click();
       await page.locator(".menu-item", { hasText: "Folder as main" }).click();
@@ -338,9 +341,16 @@ const idbRecords = (page, re) =>
       const opfs = () => page.evaluate(async () => {
         const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("vault");
         const read = async (d, name) => (await (await d.getFileHandle(name)).getFile()).text();
-        const pages = await dir.getDirectoryHandle("pages");
+        // layout 2: records live in <repository folder>/pages (plus repo.json) and _workspace/pages
         const vals = [];
-        for await (const [n] of pages.entries()) vals.push(await read(pages, n));
+        for await (const [fn, fh] of dir.entries()) {
+          if (fh.kind !== "directory") continue;
+          try { vals.push(await read(fh, "repo.json")); } catch { /* not a repository folder */ }
+          try {
+            const pages = await fh.getDirectoryHandle("pages");
+            for await (const [n] of pages.entries()) vals.push(await read(pages, n));
+          } catch { /* no pages here */ }
+        }
         let keys = null;
         try { keys = await read(dir, "keys.json"); } catch { keys = null; }
         return { manifest: JSON.parse(await read(dir, "denotation.json")), vals, keys };
@@ -831,6 +841,7 @@ const idbRecords = (page, re) =>
     await page.locator(".act-more").click();
     await page.locator(".menu-item", { hasText: "Settings" }).click();
     await page.waitForSelector(".modal");
+    await page.locator(".set-nav-item[data-tab=about]").click();
     if (await page.locator(".settings .install").count()) errs.push("install: row shown although the browser offered no install");
     await page.evaluate(() => {
       const e = new Event("beforeinstallprompt", { cancelable: true });

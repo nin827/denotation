@@ -3,9 +3,13 @@
 // keeps working if access lapses. Locations are reached through providers (see locations.js); the
 // folder (File System Access, Chromium only) is the first provider.
 //
-// Layout on every location (the Denotation JSON vault format):
-//   denotation.json, pages/<id>.json, rows/<id>.json, tombstones/<id>.json, permissions.json
-// Only those files are ever written or deleted; anything else in the folder is left alone.
+// Layout on every location (the Denotation JSON vault format). Layout 2 (manifest `layout: 2`, ticket 029; see ../layout.js):
+//   denotation.json, keys.json, permissions.json at the root, then one folder per repository named by its title:
+//   <Repository>/repo.json, pages/<id>.json, rows/<id>.json, tombstones/<id>.json, files/<fileId>.<ext> (+ .json sidecar);
+//   pages outside any repository live in _workspace/. Layout 1 (versions before 0.3) had pages/, rows/ and tombstones/
+//   at the root: the first sync with this version moves a flat location to layout 2 (layoutIo.js migrateFlat: write,
+//   check, stamp `layout: 2`, only then remove the old files). A location whose manifest says a newer layout than this
+//   app knows is never written (code "newer-layout"). Anything the app doesn't own is left alone.
 // `rows/.deleted.json` (written by older versions of the MCP server) is read as extra tombstones, never written.
 //
 // Main location: two-way sync planned by ../sync.js.
@@ -53,7 +57,13 @@ import { PERMISSIONS_FILE } from "../permissions.js";
 import { syncPermissions, loadLocalPermissions } from "./folderPermissions.js";
 import { planSync, applyPlan, summarize, conflictCount, keyOf, stamp, isNoop, TOMBSTONE_TTL_MS, manifestStamp, sameStamp, bumpManifest } from "../sync.js";
 import { createLocationRegistry, asProvider, sameCloudFolder, loadSyncSettings, saveSyncSettings, clampPushMinutes, loadWriterId } from "./locations.js";
-import { KEYS_FILE, isEnvelope, encryptText, decryptText, sanitizeKeyFile, encFields, manifestEncrypted } from "../crypto.js";
+import { KEYS_FILE, isEnvelope, encryptText, decryptText, sanitizeKeyFile, encFields, manifestEncrypted, sealBytes, openBytes, isSealedBytes } from "../crypto.js";
+import { LAYOUT_VERSION, WORKSPACE_DIR, LEGACY_DIRS, manifestLayout, recordPath, placer, repoIdOf, ownerOf, filePath, assignFolders } from "../layout.js";
+import { readLocation, planFolders, settleRecord, settleTombstone, settleFile, relocateFile, readFileBytes, pruneEmpty, migrateFlat, removeCopy, dropOldRepoFiles, moveTombstones, samePath } from "./layoutIo.js";
+import { registerFlushHook } from "./indexeddb.js";
+import { MAX_CLOUD_ORIGINAL_BYTES, cloudWarning } from "./oauth.js";
+import { collectFileRefs, sha256Hex, bytesName, parseFileName } from "../fileMeta.js";
+import { defaultFiles, linkEmbeddedImages } from "../fileStore.js";
 
 export { encFields, manifestEncrypted };
 
@@ -74,10 +84,10 @@ const recPath = (col, id) => `${col}/${id}.json`;
 const tombPath = (id) => `${TOMBS}/${id}.json`;
 const tombKey = (col, id) => `${col}:${id}`;
 const fromCacheTomb = (t) => ({ collection: t.col, id: t.rid, deletedAt: Number(t.deletedAt) || 0 });
-const manifestText = () => JSON.stringify({ app: "denotation", format: "json", version: 1, exportedAt: new Date().toISOString() }, null, 2);
+const manifestText = (layout = 1) => JSON.stringify({ app: "denotation", format: "json", version: 1, ...(layout >= 2 ? { layout } : {}), exportedAt: new Date().toISOString() }, null, 2);
 const ENC_DIRS = [...COLS, TOMBS];
 const lockedError = (msg) => Object.assign(new Error(msg), { code: "locked" });
-/** Parse a record file: plain JSON, or an envelope decrypted with `dek`. null = unreadable / can't decrypt. */
+/** Parse a record file: plain JSON, or an envelope decrypted with `dek`. null = unreadable / can't decrypt. A repo.json envelope carries its id (`id` hint) since its name doesn't. */
 async function decodeText(text, dir, id, dek) {
   let v;
   try {
@@ -88,7 +98,7 @@ async function decodeText(text, dir, id, dek) {
   if (!isEnvelope(v)) return v;
   if (!dek) return null;
   try {
-    return JSON.parse(await decryptText(dek, dir, id, v));
+    return JSON.parse(await decryptText(dek, dir, id ?? v.id ?? "", v));
   } catch {
     return null;
   }
@@ -111,11 +121,11 @@ async function readRecords(p, col, dek = null) {
   return out;
 }
 /** tombstones/<id>.json plus the legacy rows/.deleted.json ({ deleted: { <id>: deletedAt } }). */
-async function readTombs(p, now = Date.now(), dek = null) {
+async function readTombs(p, now = Date.now(), dek = null, { flat = true } = {}) {
   const out = [];
   const legacyOnly = new Set();
   const cutoff = now - TOMBSTONE_TTL_MS;
-  for (const ent of await p.list(TOMBS)) {
+  for (const ent of flat ? await p.list(TOMBS) : []) {
     const m = FILE_RE.exec(ent.name);
     if (!m || ent.kind !== "file") continue;
     try {
@@ -162,8 +172,12 @@ export function createFolderAdapter(cache, {
   storage = globalThis.localStorage,
   writer = loadWriterId(storage ?? undefined),
   registry = createLocationRegistry({ storage: storage ?? undefined }),
-  keyring = null
+  keyring = null,
+  files = globalThis.indexedDB ? defaultFiles() : null,
+  legacyLayout = false
 } = {}) {
+  // files: this browser's copy of the originals (fileStore.js); null = no file sync (no IndexedDB, tests).
+  // legacyLayout: never migrate and always use the flat layout 1 (a test seam; also what a location stays in if migration is impossible).
   const settings = loadSyncSettings(storage);
   let mode = initialMode === "manual" || initialMode === "auto" ? initialMode : settings.mode;
   let pushMinutes = clampPushMinutes(initialPushMinutes ?? settings.pushMinutes);
@@ -171,6 +185,7 @@ export function createFolderAdapter(cache, {
   const statusFns = new Set();
   const remoteFns = new Set();
   const dirty = new Map(); // "col/id" -> [col, id]: auto-mode edits not pushed to the main yet
+  const dirtyFiles = new Set(); // file ids added or edited here since the last full merge (they travel with a full merge)
   let backupDirty = false; // local edits the backups haven't been given yet (no main, or auto mode)
   let trailTimer = null; // one trailing automatic check queued by a focus inside the window
   const pending = new Set(); // manual mode: keys edited here since the last sync
@@ -185,6 +200,11 @@ export function createFolderAdapter(cache, {
   let lastCheckEnd = 0; // end of the last check (manifest read in auto, read-only plan in manual)
   let coolTimer = null;
 
+  files?.onChange?.((ids) => {
+    if (applyingFiles) return;
+    for (const id of ids ?? []) dirtyFiles.add(id);
+    backupDirty = true;
+  });
   const main = () => locs.find((l) => l.role === "main") ?? null;
   const backups = () => locs.filter((l) => l.role === "backup");
   const ready = (l) => !!l && l.state !== "needs-permission" && l.state !== "locked";
@@ -193,7 +213,7 @@ export function createFolderAdapter(cache, {
   let job = null; // { id, name, target, done, total } while an encryption job runs
   const hidden = () => win?.document?.visibilityState === "hidden";
   const pushMs = () => pushMinutes * MINUTE;
-  const publicLoc = (l) => ({ id: l.id, type: l.type, name: l.name, role: l.role, state: l.state, error: l.error, addedAt: l.addedAt, lastSyncAt: l.lastSyncAt, encrypted: !!l.mode && l.mode !== "plain", encMode: l.mode ?? null });
+  const publicLoc = (l) => ({ id: l.id, type: l.type, name: l.name, role: l.role, state: l.state, error: l.error, addedAt: l.addedAt, lastSyncAt: l.lastSyncAt, encrypted: !!l.mode && l.mode !== "plain", encMode: l.mode ?? null, fileProblems: l.fileProblems ?? [] });
   const unpushedCount = () => (mode === "auto" ? dirty.size : new Set([...pending, ...planUnpushed]).size);
   const status = () => {
     const m = main();
@@ -239,7 +259,7 @@ export function createFolderAdapter(cache, {
     lock = next.catch(() => {});
     return next.finally(() => running--);
   };
-  const makeLoc = (cfg, provider, state) => ({ ...cfg, seen: manifestStamp(cfg.seen), name: cfg.name || provider.name, provider, state, error: "", chains: new Map(), known: null, manifestOk: false, permsAt: 0, mode: null, keyFile: null });
+  const makeLoc = (cfg, provider, state) => ({ ...cfg, seen: manifestStamp(cfg.seen), name: cfg.name || provider.name, provider, state, error: "", chains: new Map(), known: null, v2: null, layout: undefined, manifestOk: false, permsAt: 0, mode: null, keyFile: null });
 
   // ---------- file IO on a location (serialised per file) ----------
   const serial = (l, path, job) => {
@@ -343,6 +363,34 @@ export function createFolderAdapter(cache, {
       keyring.saveFile(next);
     }
   }
+  /** Layout 2: every record file, repo.json, sidecar and original in the repository folders (names only, nothing is read). */
+  async function listTransformTargets(l) {
+    const out = [];
+    for (const ent of await l.provider.list("")) {
+      if (ent.kind !== "directory" || ent.name === "_temporary" || LEGACY_DIRS.includes(ent.name)) continue;
+      const entries = await l.provider.list(ent.name);
+      const has = (n, kind) => entries.some((e) => e.name === n && e.kind === kind);
+      const oursOnly = entries.length > 0 && entries.every((e) => e.kind === "directory" && ["pages", "rows", "tombstones", "files"].includes(e.name)); // what a deleted repository leaves
+      if (ent.name !== WORKSPACE_DIR && !has("repo.json", "file") && !oursOnly) continue; // not a repository folder: not ours
+      if (has("repo.json", "file")) out.push({ path: `${ent.name}/repo.json`, dir: "pages", id: null, kind: "json" });
+      for (const dir of ENC_DIRS) {
+        if (!has(dir, "directory")) continue;
+        for (const e of await l.provider.list(`${ent.name}/${dir}`)) {
+          const m = FILE_RE.exec(e.name);
+          if (m && e.kind === "file") out.push({ path: `${ent.name}/${dir}/${e.name}`, dir, id: m[1], kind: "json" });
+        }
+      }
+      if (has("files", "directory")) {
+        for (const e of await l.provider.list(`${ent.name}/files`)) {
+          const p = parseFileName(e.name);
+          if (!p || e.kind !== "file") continue;
+          if (p.kind === "sidecar") out.push({ path: `${ent.name}/files/${e.name}`, dir: "files", id: p.id, kind: "json" });
+          else if (typeof l.provider.readBytes === "function") out.push({ path: `${ent.name}/files/${e.name}`, dir: "files", id: p.id, kind: "bytes" });
+        }
+      }
+    }
+    return out;
+  }
   /**
    * Encrypt (target "encrypted") or decrypt (target "plain") every record file of `l` in place. Resumable:
    * files already in the target form are verified and skipped. Never deletes a record file.
@@ -372,20 +420,53 @@ export function createFolderAdapter(cache, {
         await markManifest(l, { encrypted: true, keyId: kid, encryption: { state: "decrypting", startedAt } });
         l.mode = "decrypting";
       }
-      const files = [];
+      // every file this location holds that is ours: flat record files (layout 1 and strays), repository folders (layout 2)
+      const targets = [];
       for (const dir of ENC_DIRS) {
         for (const ent of await l.provider.list(dir)) {
           const m = FILE_RE.exec(ent.name);
-          if (m && ent.kind === "file") files.push([dir, m[1]]);
+          if (m && ent.kind === "file") targets.push({ path: `${dir}/${ent.name}`, dir, id: m[1], kind: "json" });
         }
       }
-      job.total = files.length;
+      if (manifestLayout(await readManifestFile(l.provider)) >= LAYOUT_VERSION) targets.push(...(await listTransformTargets(l)));
+      job.total = targets.length;
       const result = { changed: 0, skipped: 0, failed: [] };
-      for (const [dir, id] of files) {
+      for (const tg of targets) {
         job.done++;
         onProgress?.({ ...job });
         if (job.done % 25 === 0) notify();
-        const path = `${dir}/${id}.json`;
+        const { path, dir } = tg;
+        if (tg.kind === "bytes") {
+          const bytes = await l.provider.readBytes(path);
+          if (bytes == null) continue;
+          const sealed = isSealedBytes(bytes);
+          let plainBytes;
+          try {
+            plainBytes = sealed ? await openBytes(key, dir, tg.id, bytes) : bytes;
+          } catch {
+            result.failed.push(path);
+            continue;
+          }
+          if ((target === "encrypted") === sealed) {
+            result.skipped++;
+            continue;
+          }
+          const out = target === "encrypted" ? await sealBytes(key, dir, tg.id, plainBytes) : plainBytes;
+          await serial(l, path, () => l.provider.writeBytes(path, out, "application/octet-stream"));
+          const back = await l.provider.readBytes(path);
+          let ok = false;
+          try {
+            ok = !!back && isSealedBytes(back) === (target === "encrypted") && (await sha256Hex(isSealedBytes(back) ? await openBytes(key, dir, tg.id, back) : back)) === (await sha256Hex(plainBytes));
+          } catch (e) {
+            if (isPermission(e)) throw e;
+          }
+          if (!ok) {
+            await serial(l, path, () => l.provider.writeBytes(path, bytes, "application/octet-stream"));
+            throw new Error(`Couldn't verify ${path} after writing it; the original was put back.`);
+          }
+          result.changed++;
+          continue;
+        }
         const text = await l.provider.readText(path);
         if (text == null) continue;
         let v;
@@ -396,6 +477,7 @@ export function createFolderAdapter(cache, {
           continue;
         }
         const enc = isEnvelope(v);
+        const id = tg.id ?? (enc ? v.id : v?.id) ?? "";
         let plain;
         try {
           plain = enc ? await decryptText(key, dir, id, v) : text;
@@ -407,7 +489,11 @@ export function createFolderAdapter(cache, {
           result.skipped++;
           continue;
         }
-        const next = target === "encrypted" ? JSON.stringify(await encryptText(key, kid, dir, id, plain)) : plain;
+        let next = plain;
+        if (target === "encrypted") {
+          const env = await encryptText(key, kid, dir, id, plain);
+          next = JSON.stringify(dir === "pages" && tg.id === null ? { ...env, id } : env); // repo.json: the id hint
+        }
         await writeFile(l, path, next);
         let ok = false;
         try {
@@ -462,6 +548,358 @@ export function createFolderAdapter(cache, {
     await transform(l, target);
     keyring.saveSettings({ files: target === "encrypted", filesJob: false });
     return readManifestFile(l.provider);
+  }
+
+
+  // ---------- layout v2: one folder per repository (ticket 029) ----------
+  const newerLayout = (n) => Object.assign(new Error(`This location was written by a newer version of Denotation (layout ${n}). Update the app before syncing with it; nothing was changed.`), { code: "newer-layout" });
+  const bytesCapable = (l) => typeof l.provider.writeBytes === "function" && typeof l.provider.readBytes === "function";
+  /** What layoutIo.js needs to read and write location `l`. */
+  const ctxFor = (l) => {
+    const p = l.provider;
+    const ctx = {
+      list: (path) => p.list(path),
+      readText: (path) => p.readText(path),
+      decode: (text, col, id) => decodeText(text, col, id, dek()),
+      encode: async (col, id, obj) => {
+        const text = await encode(l, col, id, obj);
+        if (col === "pages" && obj?.type === "repo" && wantsEnc(l)) return JSON.stringify({ ...JSON.parse(text), id }); // so a repo.json can be opened without knowing its folder's id
+        return text;
+      },
+      writeText: (path, text) => writeFile(l, path, text),
+      remove: (path) => removeFile(l, path),
+      opaque: wantsEnc(l)
+    };
+    if (typeof p.removeDir === "function") ctx.removeDir = (path) => serial(l, path, () => p.removeDir(path));
+    if (bytesCapable(l)) {
+      ctx.readBytes = (path) => p.readBytes(path);
+      ctx.writeBytes = (path, bytes, type) => serial(l, path, () => p.writeBytes(path, bytes, type));
+      if (typeof p.size === "function") ctx.size = (path) => p.size(path);
+      ctx.openBytes = async (id, bytes) => (isSealedBytes(bytes) ? openBytes(dek(), "files", id, bytes) : wantsEnc(l) ? Promise.reject(new Error("A file in this encrypted location isn't encrypted.")) : bytes);
+      if (wantsEnc(l)) ctx.sealBytes = async (id, bytes) => {
+        if (!dek()) throw lockedError("Encrypted storage is locked. Unlock the app to sync.");
+        return sealBytes(dek(), "files", id, bytes);
+      };
+    }
+    return ctx;
+  };
+  /**
+   * Which layout `l` is in now (1 or 2), moving a flat location to layout 2 first. Throws code "newer-layout" for a
+   * location this app is too old for. `manifest` = denotation.json as read (null = none).
+   */
+  async function ensureLayout(l, manifest) {
+    const n = manifestLayout(manifest);
+    if (n > LAYOUT_VERSION) throw newerLayout(n);
+    if (legacyLayout) return { layout: 1, manifest };
+    if (n >= LAYOUT_VERSION) return { layout: 2, manifest };
+    const root = await l.provider.list("");
+    const flat = root.some((e) => e.kind === "directory" && LEGACY_DIRS.includes(e.name));
+    const ctx = ctxFor(l);
+    if (!flat && manifest == null) {
+      await markManifest(l, { layout: LAYOUT_VERSION }); // a new location starts in layout 2
+      return { layout: 2, manifest: await readManifestFile(l.provider) };
+    }
+    // a flat location (or an empty one with an older manifest): move it
+    await migrateFlat(ctx, { verified: () => markManifest(l, { layout: LAYOUT_VERSION }) });
+    l.v2 = null;
+    return { layout: 2, manifest: await readManifestFile(l.provider) };
+  }
+  const fileFolderRepo = (loc, id) => loc.folderRepo.get(loc.files.get(id)?.folder) ?? null;
+  /** The final pages of `local` after `plan` (merge / pull: remote winners in, deleted out; push: just local). */
+  function finalPagesOf(localPages, plan, direction) {
+    if (direction === "push") return localPages;
+    const byId = new Map(localPages.map((p) => [p.id, p]));
+    for (const c of plan.toLocal) if (c.collection === "pages") byId.set(c.id, c.record);
+    for (const c of plan.deleteLocal) if (c.collection === "pages") byId.delete(c.id);
+    return [...byId.values()];
+  }
+  const noteRepo = (loc, id, path, folder) => {
+    const prev = loc.repoCopies.get(id) ?? [];
+    loc.repoCopies.set(id, [{ path, folder }, ...prev.filter((c) => !samePath(c.path, path))]);
+  };
+  /** Remote writers over `loc` (kept up to date as it writes), shared by the main and the backups. */
+  function remoteIo(l, ctx, loc, place, claimed) {
+    const entryOf = (c, id) => loc.recs[c].get(id);
+    const gone = new Map(); // key -> the folder a removed record was in (its tombstone goes next to where it was)
+    const tombFolder = (c, id) => gone.get(keyOf(c, id)) ?? entryOf(c, id)?.folder ?? WORKSPACE_DIR;
+    return {
+      async putRemote(c, id, r) {
+        const folder = place.folderOf(c, r);
+        const e = entryOf(c, id);
+        const path = await settleRecord(ctx, c, r, folder, e?.copies ?? [], claimed, []);
+        loc.recs[c].set(id, { rec: r, path, folder, copies: [{ path, folder, rec: r }] });
+        if (c === "pages" && r.type === "repo") noteRepo(loc, r.id, path, folder);
+      },
+      async removeRemote(c, id) {
+        const e = entryOf(c, id);
+        if (e?.folder) gone.set(keyOf(c, id), e.folder);
+        let left = false;
+        for (const cp of e?.copies ?? []) if (!(await removeCopy(ctx, cp, c, e.rec))) left = true; // changed since it was read (or not ours to remove): kept
+        if (left) return;
+        loc.recs[c].delete(id);
+        if (c === "pages") {
+          loc.repos.delete(id);
+          loc.repoCopies.delete(id);
+        }
+      },
+      async putTombstone(t) {
+        const k = keyOf(t.collection, t.id);
+        const folder = tombFolder(t.collection, t.id) ?? WORKSPACE_DIR;
+        const path = await settleTombstone(ctx, t, folder, loc.tombs.get(k)?.paths ?? []);
+        loc.tombs.set(k, { collection: t.collection, id: t.id, deletedAt: t.deletedAt, paths: [path] });
+      },
+      async removeTombstone(t, legacyOnly) {
+        const k = keyOf(t.collection, t.id);
+        for (const p of loc.tombs.get(k)?.paths ?? []) await ctx.remove(p);
+        loc.tombs.delete(k);
+        void legacyOnly;
+      }
+    };
+  }
+  /** Repositories that were not part of the plan but sit in a folder that no longer matches their title: move them first. */
+  async function settleRepos(ctx, loc, pagesFinal, folders, claimed, skip) {
+    for (const repo of pagesFinal) {
+      if (repo.type !== "repo" || skip.has(keyOf("pages", repo.id))) continue;
+      const e = loc.recs.pages.get(repo.id);
+      const want = folders.get(repo.id);
+      if (!e || !want) continue;
+      if (samePath(e.path, recordPath(want, "pages", e.rec)) && e.copies.length === 1) {
+        claimed.add(want);
+        continue;
+      }
+      const path = await settleRecord(ctx, "pages", e.rec, want, e.copies, claimed, []);
+      loc.recs.pages.set(repo.id, { rec: e.rec, path, folder: want, copies: [{ path, folder: want, rec: e.rec }] });
+      loc.repos.set(repo.id, want);
+      noteRepo(loc, repo.id, path, want);
+    }
+  }
+  /** Records the plan left alone but that sit in the wrong place (a repository was renamed, a page moved, a stray copy): move them. */
+  async function relocateRecords(ctx, loc, place, claimed, skip, only = null) {
+    let moved = 0;
+    const touched = new Set();
+    for (const col of COLS) {
+      for (const [id, e] of [...loc.recs[col]]) {
+        if (col === "pages" && e.rec.type === "repo") continue;
+        if (skip.has(keyOf(col, id)) || (only && !only(col, id))) continue;
+        const folder = place.folderOf(col, e.rec);
+        if (samePath(e.path, recordPath(folder, col, e.rec)) && e.copies.length === 1) continue;
+        for (const cp of e.copies) if (cp.folder && cp.folder !== folder) touched.add(cp.folder);
+        const path = await settleRecord(ctx, col, e.rec, folder, e.copies, claimed);
+        loc.recs[col].set(id, { rec: e.rec, path, folder, copies: [{ path, folder, rec: e.rec }] });
+        moved++;
+      }
+    }
+    return { moved, touched };
+  }
+  let applyingFiles = false; // our own writes to the file store are not "new files"
+  const warnedBig = new Set();
+  /**
+   * Files: sidecars sync like records (newest `updatedAt` wins, per file id) and the bytes follow by checksum: a file whose
+   * sidecar says the same sha256 as the copy already in the location is never sent again. Nothing is ever deleted here.
+   *   main: both ways; backup: copy-only (to the location). -> { pushed, pulled, moved, skipped }
+   */
+  async function syncFiles(l, ctx, loc, { pagesFinal, rowsFinal, place, folders, direction, copyOnly = false, relocateOnly = false, plan: _plan }) {
+    const out = { pushed: 0, pulled: 0, moved: 0, skipped: 0, failed: 0, errors: [] };
+    if (!files || !ctx.writeBytes || paused()) return out;
+    // one bad file (damaged original, a refused upload) must not stop the others, nor the records' bookkeeping
+    const guarded = async (meta, fn) => {
+      try {
+        return await fn();
+      } catch (e) {
+        if (isPermission(e) || e?.code === "locked" || e?.code === "needs-permission") throw e;
+        out.failed++;
+        if (out.errors.length < 5) out.errors.push(`${meta.name}: ${e?.message ?? e}`);
+        return false;
+      }
+    };
+    const refs = new Map();
+    const addRefs = (col, rec) => {
+      const ids = collectFileRefs(rec);
+      if (!ids.size) return;
+      const rid = repoIdOf(col, rec, place.byId);
+      for (const id of ids) (refs.get(id) ?? refs.set(id, new Set()).get(id)).add(rid);
+    };
+    for (const p of pagesFinal) addRefs("pages", p);
+    for (const r of rowsFinal) addRefs("rows", r);
+    const ownerFolder = (id) => {
+      const rid = ownerOf(refs, id, fileFolderRepo(loc, id));
+      return (rid && folders.get(rid)) || WORKSPACE_DIR;
+    };
+    const claimedFolder = (folder) => folder === WORKSPACE_DIR || loc.claimed.has(folder);
+    const local = await files.list();
+    dirtyFiles.clear(); // this pass covers every file known now
+    const localById = new Map(local.map((m) => [m.id, m]));
+    const remote = [...loc.files.values()].map((e) => e.meta);
+    const fp = planSync({ local: { files: local }, remote: { files: remote }, direction: "merge" });
+    const limit = l.provider.cloud ? MAX_CLOUD_ORIGINAL_BYTES : Infinity;
+    const push = async (meta, bytesLocal) => {
+      const entry = loc.files.get(meta.id) ?? null;
+      const folder = ownerFolder(meta.id);
+      if (!claimedFolder(folder)) return false;
+      if (meta.size > limit) {
+        const key = `${l.id}/${meta.id}`;
+        if (!warnedBig.has(key)) {
+          warnedBig.add(key);
+          cloudWarning({ type: "too-large", provider: l.provider.type, location: l.name, path: `files/${meta.name}`, size: meta.size });
+        }
+        out.skipped++;
+        return false;
+      }
+      const bPath = filePath(folder, bytesName(meta.id, meta.ext));
+      const have = !!entry && entry.meta.sha256 === meta.sha256 && entry.bytes.some((b) => b.path === bPath);
+      let bytes = null;
+      if (!have) {
+        bytes = bytesLocal;
+        if (!bytes && entry && entry.meta.sha256 === meta.sha256 && entry.bytes.length) bytes = await readFileBytes(ctx, entry.bytes[0].path, entry.meta);
+        if (!bytes) return false; // not in this browser and not in the location: nothing to send
+        if ((await sha256Hex(bytes)) !== meta.sha256) throw new Error(`The file ${meta.name} doesn't match its checksum; it was not copied.`);
+      }
+      const r = await settleFile(ctx, meta, bytes, folder, entry);
+      const b1 = { name: bytesName(meta.id, meta.ext), path: r.bytesPath, folder };
+      loc.files.set(meta.id, { meta, path: r.sidecarPath, folder, copies: [{ meta, path: r.sidecarPath, folder, bytes: [b1] }], bytes: [b1] });
+      out.pushed++;
+      return true;
+    };
+    const writes = direction !== "pull" || relocateOnly;
+    applyingFiles = true;
+    try {
+      if (!copyOnly && direction !== "push") {
+        for (const c of fp.toLocal) {
+          await files.putMeta(c.record);
+          out.pulled++;
+        }
+      }
+    } finally {
+      applyingFiles = false;
+    }
+    if ((writes || relocateOnly) && bytesCapable(l)) {
+      const sent = new Set();
+      for (const c of relocateOnly ? [] : fp.toRemote) {
+        const m = localById.get(c.id) ?? c.record;
+        if (await guarded(m, async () => push(m, await files.getBytes(m.id)))) sent.add(m.id);
+      }
+      // present on both sides with the same checksum: only the place may be wrong (repository renamed / page moved)
+      for (const [id, e] of [...loc.files]) {
+        if (sent.has(id)) continue;
+        const folder = ownerFolder(id);
+        if (!claimedFolder(folder)) continue;
+        const bPaths = e.bytes.map((b) => b.path);
+        if (e.folder === folder && e.copies.length === 1 && e.bytes.length <= 1 && bPaths.every((p) => p.startsWith(`${folder}/`))) continue;
+        if (copyOnly && !localById.has(id)) continue;
+        if (e.meta.size > limit) continue;
+        if (!e.bytes.length) continue; // a sidecar without bytes: nothing to move
+        await guarded(e.meta, async () => {
+          const r = await relocateFile(ctx, e, folder, sha256Hex);
+          const b1 = { name: bytesName(e.meta.id, e.meta.ext), path: r.bytesPath, folder };
+          loc.files.set(id, { meta: e.meta, path: r.sidecarPath, folder, copies: [{ meta: e.meta, path: r.sidecarPath, folder, bytes: [b1] }], bytes: [b1] });
+          out.moved++;
+        });
+      }
+    }
+    return out;
+  }
+  /** Read-only snapshot of a layout-2 main (the same shape snapshot() gives for layout 1, plus `loc`). */
+  async function snapshot2(l) {
+    const ctx = ctxFor(l);
+    const loc = await readLocation(ctx, { withFiles: !!files && bytesCapable(l) });
+    const local = { pages: await cache.list("pages"), rows: await cache.list("rows") };
+    // the plan gets its own copies: linking changes records in place, and loc keeps what is on disk (removals compare with it)
+    const remote = { pages: [...loc.recs.pages.values()].map((e) => structuredClone(e.rec)), rows: [...loc.recs.rows.values()].map((e) => structuredClone(e.rec)) };
+    if (files) {
+      await linkEmbeddedImages(cache, files, local);
+      await linkEmbeddedImages(null, files, remote);
+    }
+    const now = Date.now();
+    const { tombs: legacyTombs, legacyOnly } = await readTombs(l.provider, now, dek(), { flat: false });
+    const byKey = new Map([...loc.tombs.values()].map((t) => [keyOf(t.collection, t.id), { collection: t.collection, id: t.id, deletedAt: t.deletedAt }]));
+    for (const t of legacyTombs) {
+      const k = keyOf(t.collection, t.id);
+      if (!byKey.has(k) || byKey.get(k).deletedAt < t.deletedAt) byKey.set(k, t);
+      else legacyOnly.delete(k);
+    }
+    const lt = await localTombs();
+    return { local, remote, localTombstones: lt.filter((t) => !t.synced).map(fromCacheTomb), remoteTombstones: [...byKey.values()], legacyOnly, loc, ctx };
+  }
+  /** Apply `plan` to a layout-2 location, then settle everything the plan left in the wrong place. -> counts like applyPlan, plus `files`. */
+  async function applyV2(l, snap, plan, direction, { copyOnly = false, getLocal, filesPush = true } = {}) {
+    const { loc, ctx } = snap;
+    const pagesFinal = finalPagesOf(snap.local.pages, plan, direction);
+    const folders = planFolders(pagesFinal, loc, { opaque: wantsEnc(l) });
+    // A backup also holds records this device doesn't have: they keep their place (their repository's folder stays as it is)
+    let placePages = pagesFinal;
+    if (copyOnly) {
+      const mine = new Set(pagesFinal.map((p) => p.id));
+      const foreign = [...loc.recs.pages.values()].map((e) => e.rec).filter((p) => !mine.has(p.id));
+      placePages = [...pagesFinal, ...foreign];
+      for (const p of foreign) if (p.type === "repo" && loc.repos.has(p.id)) folders.set(p.id, loc.repos.get(p.id));
+    }
+    const place = placer(placePages, folders);
+    ctx.own = new Set([...folders.values(), WORKSPACE_DIR]); // places the app manages: anywhere else only an identical copy is removed
+    const claimed = loc.claimed;
+    const io = remoteIo(l, ctx, loc, place, claimed);
+    const writes = direction !== "pull";
+    const skip = new Set([...plan.toRemote, ...plan.deleteRemote].map((c) => keyOf(c.collection, c.id)));
+    let moved = { moved: 0, touched: new Set() };
+    if (writes) await settleRepos(ctx, loc, pagesFinal, folders, claimed, skip);
+    const isRepo = (c) => c.collection === "pages" && c.record?.type === "repo";
+    plan.toRemote.sort((a, b) => (isRepo(a) ? 0 : 1) - (isRepo(b) ? 0 : 1));
+    const done = await applyPlan(plan, {
+      getLocal: getLocal ?? ((c, id) => cache.get(c, id)),
+      putLocal: (c, id, r) => cache.set(c, id, r),
+      removeLocal: (c, id) => cache.remove(c, id),
+      putRemote: (c, id, r) => io.putRemote(c, id, r),
+      removeRemote: (c, id) => io.removeRemote(c, id),
+      putTombstone: (t) => io.putTombstone(t),
+      removeTombstone: (t) => (snap.legacyOnly?.has(keyOf(t.collection, t.id)) ? null : io.removeTombstone(t)),
+      forgetLocalTombstone: async (t) => {
+        const cur = await cache.get(TOMBS, tombKey(t.collection, t.id));
+        if (cur && !cur.synced && Number(cur.deletedAt) === t.deletedAt) await cache.remove(TOMBS, cur.id);
+      }
+    });
+    if (writes) {
+      moved = await relocateRecords(ctx, loc, place, claimed, skip);
+    }
+    if (writes) await moveTombstones(ctx, loc, folders);
+    let fileCounts = { pushed: 0, pulled: 0, moved: 0, skipped: 0, failed: 0 };
+    if (files) {
+      let rowsFinal = snap.local.rows;
+      if (direction !== "push") {
+        const dropped = new Set(plan.deleteLocal.filter((d) => d.collection === "rows").map((d) => d.id));
+        const incoming = new Map(plan.toLocal.filter((c) => c.collection === "rows").map((c) => [c.id, c.record]));
+        rowsFinal = [...snap.local.rows.filter((r) => !dropped.has(r.id) && !incoming.has(r.id)), ...incoming.values()];
+      }
+      fileCounts = await syncFiles(l, ctx, loc, { pagesFinal, rowsFinal, place, folders, direction: filesPush ? direction : "pull", copyOnly, plan, relocateOnly: !filesPush });
+    }
+    if (writes) {
+      // last: an old repo.json (and its folder) goes only once its records, tombstones and files have all moved
+      await pruneEmpty(ctx, [...moved.touched, ...snapOldFolders(loc, folders), ...loc.shells]);
+      await dropOldRepoFiles(ctx, loc, folders);
+    }
+    l.v2 = { loc, folders };
+    l.fileProblems = fileCounts.errors ?? [];
+    return { ...done, files: fileCounts, relocated: moved.moved };
+  }
+  /**
+   * Move what is in the wrong place (folder names after encryption was turned on or off, a renamed repository) without
+   * syncing any record content: the same moves a sync makes, copy-only (nothing is removed that isn't a stale copy).
+   */
+  async function tidyLayout(l) {
+    if (legacyLayout || !ready(l)) return;
+    const manifest = await readManifestFile(l.provider);
+    if (manifestLayout(manifest) < LAYOUT_VERSION) return;
+    const ctx = ctxFor(l);
+    const loc = await readLocation(ctx, { withFiles: !!files && bytesCapable(l) });
+    const snap = { local: { pages: await cache.list("pages"), rows: await cache.list("rows") }, loc, ctx, legacyOnly: new Set() };
+    const plan = { toLocal: [], toRemote: [], deleteLocal: [], deleteRemote: [], writeTombstones: [], removeTombstones: [], forgetLocalTombstones: [] };
+    await applyV2(l, snap, plan, "push", { copyOnly: true, filesPush: false });
+    if (l.role === "main") await stampManifest(l, manifest);
+  }
+  /** Repository folders left behind by a rename: holding nothing now that the repository has a different folder. */
+  function snapOldFolders(loc, folders) {
+    const want = new Set(folders.values());
+    const out = new Set();
+    for (const f of loc.claimed) if (!want.has(f) && f !== WORKSPACE_DIR) out.add(f);
+    return out;
   }
 
   // ---------- local tombstones ----------
@@ -547,15 +985,18 @@ export function createFolderAdapter(cache, {
       let applied = false;
       try {
         if (paused()) throw lockedError("Encrypted storage is locked. Unlock the app to sync.");
-        const before = await settleMain(l, await readManifestFile(l.provider));
-        const snap = await snapshot(l);
+        let before = await settleMain(l, await readManifestFile(l.provider));
+        const lay = direction === "pull" && manifestLayout(before) < LAYOUT_VERSION && !legacyLayout ? { layout: 1, manifest: before } : await ensureLayout(l, before);
+        if (lay.manifest !== before) before = lay.manifest;
+        l.layout = lay.layout;
+        const snap = lay.layout === 2 ? await snapshot2(l) : await snapshot(l);
         const plan = planSync({ ...snap, direction, now: Date.now() });
         if (direction !== "merge" && conflictCount(plan) && !force) {
           setLoc(l, "synced");
           return { applied: false, plan, conflicts: plan.conflicts, counts: summarize(plan) };
         }
-        const done = await applyPlan(plan, mainIo(l, snap));
-        const changedRemote = done.pushed || done.deletedRemote || plan.writeTombstones.length || plan.removeTombstones.length;
+        const done = lay.layout === 2 ? await applyV2(l, snap, plan, direction) : await applyPlan(plan, mainIo(l, snap));
+        const changedRemote = done.pushed || done.deletedRemote || plan.writeTombstones.length || plan.removeTombstones.length || done.relocated || done.files?.pushed || done.files?.moved;
         if (direction !== "pull" && (changedRemote || before == null)) await stampManifest(l, before);
         else l.seen = manifestStamp(before);
         await recordKnownTombs(snap.remoteTombstones, plan);
@@ -587,8 +1028,10 @@ export function createFolderAdapter(cache, {
       const l = main();
       if (!ready(l)) return { unpushed: 0, incoming: 0 };
       try {
-        await inspect(l, await readManifestFile(l.provider));
-        const snap = await snapshot(l);
+        const manifest = await readManifestFile(l.provider);
+        await inspect(l, manifest);
+        if (manifestLayout(manifest) > LAYOUT_VERSION) throw newerLayout(manifestLayout(manifest));
+        const snap = manifestLayout(manifest) >= LAYOUT_VERSION && !legacyLayout ? await snapshot2(l) : await snapshot(l); // read-only: a flat location is read as it is, never moved here
         const plan = planSync({ ...snap, direction: "merge" });
         planUnpushed = new Set([...plan.toRemote, ...plan.deleteRemote].map((c) => keyOf(c.collection, c.id)));
         incoming = plan.toLocal.length + plan.deleteLocal.length;
@@ -627,8 +1070,83 @@ export function createFolderAdapter(cache, {
     const r = await runSync("merge", { quiet: true });
     return { pulled: true, counts: r.counts };
   }
+  /** The repository a cached record belongs to, walking parentId in the cache (the final state is what the cache holds). */
+  async function repoOfCached(col, rec) {
+    let page = col === "pages" ? rec : await cache.get("pages", rec.dbId);
+    for (let n = 0; page && n < 1000; n++) {
+      if (page.type === "repo") return page.id;
+      page = page.parentId ? await cache.get("pages", page.parentId) : null;
+    }
+    return null;
+  }
+  /** Queued key for a layout-2 main: write the record where it belongs (not renaming folders: a full merge does that) or delete it. */
+  async function pushKey2(l, col, id) {
+    const { loc } = l.v2;
+    const ctx = ctxFor(l);
+    ctx.own = new Set([...loc.repos.values(), WORKSPACE_DIR]);
+    const key = keyOf(col, id);
+    void key;
+    const rec = await cache.get(col, id);
+    if (rec) {
+      const rid = await repoOfCached(col, rec);
+      let folder = rid ? loc.repos.get(rid) : WORKSPACE_DIR;
+      // a repo.json is only ever written into a folder that is free or already this repository's: another repository may
+      // have taken the name since the last full merge (read before write; the tagged name otherwise)
+      const safeFolder = async (repoRec, name) => {
+        const there = name ? await ctx.readText(`${name}/repo.json`) : null;
+        const who = there == null ? null : await ctx.decode(there, "pages", null);
+        if (there != null && !who) throw new Error(`${name}/repo.json can't be read; nothing was written there.`);
+        if (!who || who.id === repoRec.id) return name;
+        return assignFolders([repoRec], { opaque: wantsEnc(l), reserved: [...loc.repos.values(), ...loc.foreign, ...loc.claimed, name] }).get(repoRec.id);
+      };
+      if (rid && !folder) {
+        // a repository created since the last full merge: its folder first (repo.json before anything else goes in)
+        const repoRec = col === "pages" && rec.id === rid ? rec : await cache.get("pages", rid);
+        if (!repoRec) folder = WORKSPACE_DIR;
+        else {
+          folder = await safeFolder(repoRec, assignFolders([repoRec], { opaque: wantsEnc(l), reserved: [...loc.repos.values(), ...loc.foreign, ...loc.claimed] }).get(rid));
+          if (col !== "pages" || rec.id !== rid) {
+            const e0 = loc.recs.pages.get(rid);
+            const path0 = await settleRecord(ctx, "pages", repoRec, folder, e0?.copies ?? [], loc.claimed, []);
+            loc.recs.pages.set(rid, { rec: repoRec, path: path0, folder, copies: [{ path: path0, folder, rec: repoRec }] });
+            loc.repos.set(rid, folder);
+            noteRepo(loc, rid, path0, folder);
+          }
+        }
+      } else if (rid && col === "pages" && rec.id === rid) {
+        folder = await safeFolder(rec, folder);
+      }
+      const e = loc.recs[col].get(id);
+      if (e && e.folder !== folder && col === "pages") l.v2.needMerge = true; // a page moved to another repository: its subtree follows in a full merge
+      if (e && col === "pages" && rec.type !== "repo" && e.rec.type === "repo") l.v2.needMerge = true;
+      const path = await settleRecord(ctx, col, rec, folder, e?.copies ?? [], loc.claimed, []);
+      loc.recs[col].set(id, { rec, path, folder, copies: [{ path, folder, rec }] });
+      if (col === "pages" && rec.type === "repo") {
+        loc.repos.set(rec.id, folder);
+        noteRepo(loc, rec.id, path, folder);
+      }
+      return;
+    }
+    const t = await cache.get(TOMBS, tombKey(col, id));
+    if (!t || t.synced) return;
+    const e = loc.recs[col].get(id);
+    // Don't delete a copy edited in the main after this delete; the next merge pulls it back.
+    if (e && stamp(e.rec) > t.deletedAt) return;
+    for (const cp of e?.copies ?? []) if (!(await removeCopy(ctx, cp, col, e.rec))) return; // changed since: the next merge decides
+    if (col === "pages" && e?.rec.type === "repo") l.v2.needMerge = true; // a deleted repository: files other repositories use move out of its folder
+    loc.recs[col].delete(id);
+    if (col === "pages") {
+      loc.repos.delete(id);
+      loc.repoCopies.delete(id);
+    }
+    const old = loc.tombs.get(key);
+    const path = await settleTombstone(ctx, fromCacheTomb(t), e?.folder ?? WORKSPACE_DIR, old?.paths ?? []);
+    loc.tombs.set(key, { collection: col, id, deletedAt: t.deletedAt, paths: [path] });
+    await cache.set(TOMBS, t.id, { ...t, synced: true });
+  }
   /** Write one queued key to the main: the cached record, or its delete (tombstone). */
   async function pushKey(l, col, id) {
+    if (l.layout === 2 && l.v2) return pushKey2(l, col, id);
     const rec = await cache.get(col, id);
     if (rec) return void (await writeRec(l, col, rec));
     const t = await cache.get(TOMBS, tombKey(col, id));
@@ -665,6 +1183,8 @@ export function createFolderAdapter(cache, {
       }
       // Never synced with this folder yet (just added, or its folder was changed): a full merge, not a partial push.
       if (!l.lastSyncAt || !sameStamp(manifestStamp(before), l.seen)) return { merge: true };
+      // layout 2 needs what the last full merge learned (where every record is); new files go with a full merge too
+      if (l.layout === undefined || (l.layout === 2 && (!l.v2 || dirtyFiles.size))) return { merge: true };
       const keys = takeDirty();
       try {
         for (const [col, id] of keys) await pushKey(l, col, id);
@@ -673,7 +1193,9 @@ export function createFolderAdapter(cache, {
         persist();
         if (l.state !== "synced") setLoc(l, "synced");
         notify();
-        return { done: true, pushed: keys.length };
+        const again = !!l.v2?.needMerge;
+        if (l.v2) l.v2.needMerge = false;
+        return { done: true, pushed: keys.length, merge: again };
       } catch (e) {
         requeue(keys);
         failLoc(l, e);
@@ -731,7 +1253,12 @@ export function createFolderAdapter(cache, {
     if (keyring && l.mode !== wantedMode()) {
       await transform(l, wantedMode());
       l.known = null;
+      l.v2 = null;
     }
+    // layout: a flat location is moved to layout 2 first (a new one starts there)
+    const lay = await ensureLayout(l, await readManifestFile(l.provider));
+    l.layout = lay.layout;
+    if (lay.layout === 2) return backupOnce2(l);
     const now = Date.now();
     if (!l.known) {
       const records = new Map();
@@ -770,6 +1297,43 @@ export function createFolderAdapter(cache, {
       }
     });
     await ensureManifest(l);
+    const perms = loadLocalPermissions();
+    if (perms.updatedAt > 0 && l.permsAt !== perms.updatedAt) {
+      await writeFile(l, PERMISSIONS_FILE, JSON.stringify(perms, null, 2));
+      l.permsAt = perms.updatedAt;
+    }
+    const first = !l.lastSyncAt;
+    l.lastSyncAt = now;
+    persist();
+    if (l.state !== "synced") setLoc(l, "synced");
+    else if (first || !isNoop(plan)) notify();
+  }
+
+  /** A backup in layout 2: the same moves as the main, copy-only (nothing the app didn't delete itself is removed). */
+  async function backupOnce2(l) {
+    const ctx = ctxFor(l);
+    const now = Date.now();
+    if (!l.v2) l.v2 = { loc: await readLocation(ctx, { withFiles: !!files && bytesCapable(l) }) };
+    const loc = l.v2.loc;
+    if (!main()) for (const t of await localTombs()) if (t.deletedAt < now - TOMBSTONE_TTL_MS) await cache.remove(TOMBS, t.id);
+    const local = { pages: await cache.list("pages"), rows: await cache.list("rows") };
+    if (files) await linkEmbeddedImages(cache, files, local);
+    const remote = { pages: [], rows: [] };
+    for (const col of COLS) for (const e of loc.recs[col].values()) remote[col].push({ id: e.rec.id, updatedAt: stamp(e.rec) });
+    const remoteTombstones = [...loc.tombs.values()].map((t) => ({ collection: t.collection, id: t.id, deletedAt: t.deletedAt }));
+    const plan = planSync({ local, remote, localTombstones: (await localTombs()).map(fromCacheTomb), remoteTombstones, direction: "push", now });
+    // Copy-only: never delete a record file this device has no delete for.
+    const foreign = new Set(plan.conflicts.newerRemote.filter((c) => c.reason === "only-remote").map((c) => keyOf(c.collection, c.id)));
+    plan.deleteRemote = plan.deleteRemote.filter((c) => !foreign.has(keyOf(c.collection, c.id)));
+    plan.writeTombstones = plan.writeTombstones.filter((t) => !foreign.has(keyOf(t.collection, t.id)));
+    plan.forgetLocalTombstones = [];
+    applyingFiles = true;
+    try {
+      await applyV2(l, { local, loc, ctx, legacyOnly: new Set() }, plan, "push", { copyOnly: true });
+    } finally {
+      applyingFiles = false;
+    }
+    l.v2 = { loc };
     const perms = loadLocalPermissions();
     if (perms.updatedAt > 0 && l.permsAt !== perms.updatedAt) {
       await writeFile(l, PERMISSIONS_FILE, JSON.stringify(perms, null, 2));
@@ -1013,6 +1577,7 @@ export function createFolderAdapter(cache, {
         if (old) {
           old.role = "backup";
           old.known = null;
+          old.v2 = null;
         }
         l.role = "main";
         persist();
@@ -1035,9 +1600,11 @@ export function createFolderAdapter(cache, {
         clearTimers();
         old.role = "backup";
         old.known = null;
+        old.v2 = null;
       }
       l.role = "main";
       l.known = null;
+      l.v2 = null;
       pending.clear();
       planUnpushed = new Set();
       incoming = 0;
@@ -1098,7 +1665,7 @@ export function createFolderAdapter(cache, {
         if (!locs.includes(l)) throw new Error("Unknown storage location.");
         await Promise.all([...l.chains.values()]);
         await (registry.replaceHandle ? registry.replaceHandle(l.id, provider.handle ?? handle) : registry.putHandle(l.id, provider.handle ?? handle));
-        Object.assign(l, { provider, type: provider.type, name: provider.name, seen: null, lastSyncAt: 0, known: null, manifestOk: false, permsAt: 0, mode: null, keyFile: null, chains: new Map(), error: "", state: state === "synced" && l.role === "main" ? "syncing" : state });
+        Object.assign(l, { provider, type: provider.type, name: provider.name, seen: null, lastSyncAt: 0, known: null, v2: null, layout: undefined, manifestOk: false, permsAt: 0, mode: null, keyFile: null, chains: new Map(), error: "", state: state === "synced" && l.role === "main" ? "syncing" : state });
         if (l.role === "main") {
           clearTimeout(trailTimer);
           trailTimer = null;
@@ -1171,16 +1738,24 @@ export function createFolderAdapter(cache, {
         throw e;
       });
       const now = Date.now();
-      const files = [{ path: MANIFEST, data: manifestText() }];
+      const out = [{ path: MANIFEST, data: manifestText() }];
       let newest = 0;
       let count = 0;
-      for (const col of COLS) {
-        for (const r of (await readRecords(l.provider, col, dek())).values()) {
+      const records = [];
+      if (manifestLayout(await readManifestFile(l.provider)) >= LAYOUT_VERSION) {
+        const loc = await readLocation(ctxFor(l), { withFiles: false });
+        for (const col of COLS) records.push([col, [...loc.recs[col].values()].map((e) => e.rec)]);
+      } else {
+        for (const col of COLS) records.push([col, [...(await readRecords(l.provider, col, dek())).values()]]);
+      }
+      for (const [col, list] of records) {
+        for (const r of list) {
           newest = Math.max(newest, stamp(r));
           count++;
-          files.push({ path: recPath(col, r.id), data: JSON.stringify(restamp ? { ...r, updatedAt: now } : r) });
+          out.push({ path: recPath(col, r.id), data: JSON.stringify(restamp ? { ...r, updatedAt: now } : r) });
         }
       }
+      const files = out;
       return { files, newest, count, name: l.name };
     },
     /** Newest updatedAt (fallback createdAt) among this browser's records. */
@@ -1188,6 +1763,26 @@ export function createFolderAdapter(cache, {
       let n = 0;
       for (const col of COLS) for (const r of await cache.list(col)) n = Math.max(n, stamp(r));
       return n;
+    },
+    /**
+     * The bytes of a file this browser doesn't hold, from the main location (else a backup), checked against the sidecar's
+     * sha256. null when no location has it (or none can store files). The file store calls this for `files.load(id)`.
+     */
+    async fetchFile(id) {
+      let bad = null;
+      for (const l of [main(), ...backups()]) {
+        if (!l || !ready(l) || !bytesCapable(l)) continue;
+        const e = l.v2?.loc?.files.get(id);
+        if (!e?.bytes.length) continue;
+        for (const b of e.bytes) {
+          const bytes = await readFileBytes(ctxFor(l), b.path, e.meta).catch(() => null);
+          if (!bytes) continue;
+          if ((await sha256Hex(bytes)) === e.meta.sha256) return bytes;
+          bad = new Error(`The file ${e.meta.name} in "${l.name}" doesn't match its checksum, so it was not used.`);
+        }
+      }
+      if (bad) throw bad;
+      return null;
     },
     /** Read permissions.json from the main: parsed JSON, or null if missing/unreadable/not connected. */
     async readPermissionsFile() {
@@ -1236,6 +1831,7 @@ export function createFolderAdapter(cache, {
           if (l.mode === target) return { changed: 0, skipped: 0, failed: [] };
           const r = await transform(l, target, onProgress);
           l.known = null;
+          l.v2 = null;
           return r;
         };
         try {
@@ -1248,6 +1844,12 @@ export function createFolderAdapter(cache, {
         }
       }
       if (!results.some((r) => r.error)) keyring.saveSettings({ filesJob: false });
+      // folder names follow the mode (repository titles are never shown in an encrypted location): tidy up now, not at the next change
+      if (!results.some((r) => r.error) && !legacyLayout) {
+        const m = main();
+        if (ready(m)) await exclusive(() => tidyLayout(m)).catch((e) => failLoc(m, e)); // both modes: the folders are renamed now, not at the next push
+        for (const b of backups().filter(ready)) await runBackup(b);
+      }
       notify();
       return results;
     },
@@ -1332,5 +1934,7 @@ export function createFolderAdapter(cache, {
     win.addEventListener("beforeunload", onHide);
     if (!mergeOnFocus) win.document?.addEventListener?.("visibilitychange", () => hidden() && onHide());
   }
+  files?.setLoader?.((meta) => adapter.fetchFile(meta.id));
+  registerFlushHook(() => adapter.flush()); // another tab upgrades the browser database: pending edits go out first
   return adapter;
 }

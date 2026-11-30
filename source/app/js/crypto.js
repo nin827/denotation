@@ -272,6 +272,31 @@ export async function decryptText(dek, col, id, env) {
   if (!dek) throw Object.assign(new Error("Encrypted data is locked."), { code: "locked" });
   return openText(dek, env, aadFor(col, id));
 }
+// Binary files (the originals in files/, ticket 029): "DNENC1\0" + 12-byte IV + AES-256-GCM ciphertext, AAD "<col>/<id>".
+const BIN_MAGIC = new Uint8Array([0x44, 0x4e, 0x45, 0x4e, 0x43, 0x31, 0x00]);
+/** True when bytes start with the sealed-file header. */
+export const isSealedBytes = (b) => b instanceof Uint8Array && b.length > BIN_MAGIC.length + 12 && BIN_MAGIC.every((x, i) => b[i] === x);
+/** Encrypt bytes for <col>/<id>. -> Uint8Array (header + IV + ciphertext) */
+export async function sealBytes(dek, col, id, bytes) {
+  if (!dek) throw Object.assign(new Error("Encrypted data is locked."), { code: "locked" });
+  const iv = rand(12);
+  const ct = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: te.encode(aadFor(col, id)) }, dek, bytes));
+  const out = new Uint8Array(BIN_MAGIC.length + 12 + ct.length);
+  out.set(BIN_MAGIC, 0);
+  out.set(iv, BIN_MAGIC.length);
+  out.set(ct, BIN_MAGIC.length + 12);
+  return out;
+}
+/** Decrypt sealed bytes for <col>/<id>. Throws (code "decrypt") on a wrong key, a swap or tampering. */
+export async function openBytes(dek, col, id, sealed) {
+  if (!isSealedBytes(sealed)) throw new Error("Not an encrypted file.");
+  if (!dek) throw Object.assign(new Error("Encrypted data is locked."), { code: "locked" });
+  try {
+    return new Uint8Array(await subtle().decrypt({ name: "AES-GCM", iv: sealed.slice(BIN_MAGIC.length, BIN_MAGIC.length + 12), additionalData: te.encode(aadFor(col, id)) }, dek, sealed.slice(BIN_MAGIC.length + 12)));
+  } catch {
+    throw Object.assign(new Error("This file can't be decrypted with this key (wrong key, or the file was changed)."), { code: "decrypt" });
+  }
+}
 export const encryptRecord = (dek, kid, col, id, rec) => encryptText(dek, kid, col, id, JSON.stringify(rec));
 export const decryptRecord = async (dek, col, id, env) => JSON.parse(await decryptText(dek, col, id, env));
 

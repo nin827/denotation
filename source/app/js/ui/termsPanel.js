@@ -11,7 +11,7 @@ import { HUES } from "../blocks/model.js";
 import {
   MAX_TERMS, MAX_TERM_TEXT, MAX_TERM_ABBR, MAX_TERM_DEF, MAX_TERM_CAT, termDisplayOf, cleanTermDisplay, cleanTerms, cleanCategories, cleanIcon, termsOf, categoriesOf, newTerm, canBranch,
   resolveTerm, groupTerms, filterTerms, categoryNames, subcategoryNames, countTermUsers, deleteTerm, renameCategory, childrenOf,
-  isGroup, canAddMember, memberTerms, groupsOf, filterByKind, MAX_LEVEL
+  isGroup, canAddMember, memberTerms, groupsOf, filterByKind, MAX_LEVEL, MAX_TERM_DOMAIN, cleanDomain, termNameTaken, convertDefinitionMentions, byLevelName
 } from "../terms.js";
 import { buildToken } from "../blocks/inline.js";
 import { termChipNode, termIcon, definitionNodes, groupBadgeText } from "./termsUi.js";
@@ -133,7 +133,7 @@ export function createTermsPanel({ current, persist, countLists }) {
       const q = input.value.trim().toLowerCase();
       const have = new Set(t.members);
       const found = terms.filter((x) => x.id !== t.id && !have.has(x.id) && (!q || hasQuery(x, q)))
-        .sort((a, b) => a.text.localeCompare(b.text)).slice(0, 8);
+        .sort(byLevelName).slice(0, 8);
       results.replaceChildren(...found.map((x) => {
         const ok = canAddMember(terms, t.id, x.id);
         return h("button", { type: "button", role: "option", class: `tm-pick-item${ok ? "" : " is-blocked"}`, "aria-disabled": ok ? null : "true", "data-pick": x.text,
@@ -144,7 +144,7 @@ export function createTermsPanel({ current, persist, countLists }) {
             focusPick = true;
             save();
             draw();
-          } }, termChipNode(resOf(x) ?? { text: x.text }, { tag: "span" }), ok ? null : h("span", { class: "hint" }, "would loop"));
+          } }, termChipNode(resOf(x) ?? { text: x.text }, { tag: "span" }), x.domain ? h("span", { class: "tm-domain", title: "Domain" }, x.domain) : null, ok ? null : h("span", { class: "hint" }, "would loop"));
       }));
     };
     input.addEventListener("input", drawResults);
@@ -180,6 +180,7 @@ export function createTermsPanel({ current, persist, countLists }) {
     const text = h("input", { type: "text", maxlength: MAX_TERM_TEXT, value: t.text, autocomplete: "off", style: "font-size:16px", "aria-label": "Term text" });
     text.addEventListener("input", () => {
       if (!text.value.trim()) return showErr("Enter the term text.");
+      if (termNameTaken(terms, text.value, t.domain ?? "", t.id)) return showErr(t.domain ? `Another term in the domain “${t.domain}” already has that name.` : "Another term without a domain already has that name. Give one of them a domain.");
       showErr("");
       t.text = text.value;
       saveSoon();
@@ -187,6 +188,19 @@ export function createTermsPanel({ current, persist, countLists }) {
     text.addEventListener("change", () => {
       if (!text.value.trim()) text.value = t.text;
       showErr("");
+      draw();
+    });
+    const dlDom = fid("tmd");
+    const domIn = h("input", { type: "text", maxlength: MAX_TERM_DOMAIN, value: t.domain ?? "", list: dlDom, autocomplete: "off", placeholder: "Optional, e.g. stat", style: "font-size:16px", "aria-label": "Domain" });
+    domIn.addEventListener("change", () => {
+      const raw = domIn.value.trim();
+      const v = cleanDomain(raw);
+      if (raw && !v) return showErr("A domain uses letters, digits, _ and - only.");
+      if (termNameTaken(terms, t.text, v, t.id)) return showErr(`Another term named “${t.text}” is already in ${v ? `the domain “${v}”` : "no domain"}.`);
+      showErr("");
+      if (v) t.domain = v;
+      else delete t.domain;
+      save();
       draw();
     });
     const abbrIn = h("input", { type: "text", maxlength: MAX_TERM_ABBR, value: t.abbr ?? "", autocomplete: "off", placeholder: "Optional, e.g. STN", style: "font-size:16px", "aria-label": "Abbreviation" });
@@ -239,7 +253,7 @@ export function createTermsPanel({ current, persist, countLists }) {
       sugg.replaceChildren(...suggList.map((x, i) => h("button", {
         type: "button", role: "option", class: `tm-sugg-item${i === suggActive ? " active" : ""}`, "aria-selected": String(i === suggActive),
         onMousedown: (e) => e.preventDefault(), onClick: () => choose(x)
-      }, termChipNode(resolveTerm(terms, cats, x.id, mode) ?? { text: x.text }, { tag: "span" }))));
+      }, termChipNode(resolveTerm(terms, cats, x.id, mode) ?? { text: x.text }, { tag: "span" }), x.domain ? h("span", { class: "tm-domain", title: "Domain" }, x.domain) : null)));
     };
     const updateSugg = () => {
       const pos = def.selectionStart ?? 0;
@@ -247,7 +261,7 @@ export function createTermsPanel({ current, persist, countLists }) {
       if (!m) return closeSugg();
       const q = m[2].toLowerCase();
       suggList = terms.filter((x) => x.id !== t.id && (!q || hasQuery(x, q)))
-        .sort((a, b) => Number(startsQuery(b, q)) - Number(startsQuery(a, q)) || a.text.localeCompare(b.text))
+        .sort((a, b) => Number(startsQuery(b, q)) - Number(startsQuery(a, q)) || byLevelName(a, b))
         .slice(0, 6);
       if (!suggList.length) return closeSugg();
       mention = { start: pos - m[2].length - 1, end: pos };
@@ -255,10 +269,24 @@ export function createTermsPanel({ current, persist, countLists }) {
       sugg.hidden = false;
       drawSugg();
     };
+    // a typed @Name (a term's name, abbreviation or domain:name) followed by a space or punctuation becomes a term chip
+    const convertTyped = (atEnd) => {
+      if (def.value.includes("@") === false) return;
+      const pos = def.selectionStart ?? def.value.length;
+      const all = convertDefinitionMentions(def.value, terms, { atEnd, selfId: t.id });
+      if (!all.count || all.text.length > MAX_TERM_DEF) return;
+      const caret = convertDefinitionMentions(def.value.slice(0, pos), terms, { atEnd: false, selfId: t.id }).text.length;
+      def.value = all.text;
+      def.setSelectionRange(caret, caret);
+      closeSugg();
+      changed();
+    };
     def.addEventListener("input", () => {
       changed();
+      convertTyped(false);
       updateSugg();
     });
+    def.addEventListener("change", () => convertTyped(true));
     def.addEventListener("click", updateSugg);
     def.addEventListener("keydown", (e) => {
       if (sugg.hidden) return;
@@ -346,6 +374,8 @@ export function createTermsPanel({ current, persist, countLists }) {
     const del = h("button", { type: "button", class: "danger rs-del", onClick: () => remove(t) }, ico("trash"), " Delete");
     const box = h("div", { class: "rs-item tm-editor", "data-editing": t.text },
       h("div", { class: "rs-grid tm-grid-2" }, field("Text (full name)", text), field("Abbreviation", abbrIn)),
+      field("Domain", domIn),
+      h("datalist", { id: dlDom }, ...[...new Set(terms.map((x) => x.domain).filter(Boolean))].sort().map((d) => h("option", { value: d }))),
       parent,
       field("Definition", def), sugg, defPrev,
       h("div", { class: "rs-grid tm-grid-2" }, field("Category", catIn), field("Subcategory", subIn)),
@@ -425,7 +455,7 @@ export function createTermsPanel({ current, persist, countLists }) {
       ? h("span", { class: `tm-badge${r.isGroup ? " is-group" : ""}`, title: r.isGroup ? `Group of ${t.members.length}` : "Level" }, r.isGroup ? ico("layers") : null, ` ${groupBadgeText(r)}`)
       : null;
     return h("div", { class: `tm-row${depth ? " is-branch" : ""}`, "data-term": t.text, role: "listitem" },
-      h("div", { class: "tm-main" }, termChipNode(r, { tag: "span" }), badge, kids ? h("span", { class: "tm-count", title: `${kids} branch${kids === 1 ? "" : "es"}` }, ico("git-branch"), ` ${kids}`) : null,
+      h("div", { class: "tm-main" }, termChipNode(r, { tag: "span" }), t.domain ? h("span", { class: "tm-domain", title: "Domain" }, t.domain) : null, badge, kids ? h("span", { class: "tm-count", title: `${kids} branch${kids === 1 ? "" : "es"}` }, ico("git-branch"), ` ${kids}`) : null,
         meta),
       h("div", { class: "tm-acts" }, edit, more));
   }

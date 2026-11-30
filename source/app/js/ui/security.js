@@ -36,7 +36,7 @@ import {
   pinThrottle
 } from "../lock.js";
 
-const DB_NAMES = ["denotation", "denotation-data"]; // handles + tokens; the browser copy (adapters/indexeddb.js)
+const DB_NAMES = ["denotation", "denotation-data", "denotation-files"]; // handles + tokens; the browser copy (adapters/indexeddb.js); image originals (fileStore.js)
 export const HONEST = "The PIN hides the app on this device and encrypts its cloud sign-ins. On its own it doesn't encrypt your pages (see Encryption below).";
 export const ENC_HONEST = "Files are encrypted with a key unlocked by your PIN. A 4\u20136 digit PIN can be guessed by someone who has a copy of the files; keep the files private. If you forget the PIN and lose the recovery key, encrypted data can't be recovered.";
 

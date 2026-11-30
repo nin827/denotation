@@ -29,3 +29,27 @@ export function treePages(pages, showHidden = false) {
 
 /** Favourites section: favourite pages (not repositories), hidden ones included. */
 export const favouritePages = (pages) => pages.filter((p) => p.favorite && p.type !== "repo");
+
+/** Sort key of a page among its siblings: `order` when set, else createdAt (so pages never reordered keep today's order). */
+export const orderKey = (p) => Number.isFinite(p.order) ? p.order : Number.isFinite(p.createdAt) ? p.createdAt : 0;
+
+/** Siblings in sidebar order (by orderKey, ties keep their list order). Returns the list itself when nobody has an `order`. Never mutates. */
+export function sortSiblings(list) {
+  if (!list.some((p) => Number.isFinite(p.order))) return list;
+  return list.map((p, i) => [p, i]).sort((a, b) => (orderKey(a[0]) - orderKey(b[0])) || a[1] - b[1]).map((x) => x[0]);
+}
+
+/** New sibling id order after moving `id` by `delta` (-1 up, +1 down) or before/after `targetId`; null when nothing changes. */
+export function movedOrder(ids, id, { delta = 0, targetId = null, after = false } = {}) {
+  const from = ids.indexOf(id);
+  if (from < 0) return null;
+  const rest = ids.filter((x) => x !== id);
+  let at;
+  if (targetId) {
+    const t = rest.indexOf(targetId);
+    if (t < 0) return null;
+    at = t + (after ? 1 : 0);
+  } else at = Math.min(rest.length, Math.max(0, from + delta));
+  rest.splice(at, 0, id);
+  return rest.every((x, i) => x === ids[i]) ? null : rest;
+}

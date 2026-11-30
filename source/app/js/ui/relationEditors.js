@@ -6,6 +6,17 @@ import { titleEntry, relationItems } from "../relationIndex.js";
 import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { openModal } from "./modal.js";
+import { titleColumn } from "../relations.js";
+import { isTrashed, isArchived } from "../workspace.js";
+
+// The workspace, for "+ New row" in the relation picker (set by app.js, and by each database view with `own` = the view's
+// own database { dbId, addRow(patch) } so a self relation adds the row to the open view). Without it the button is not offered.
+let rowWs = null;
+let rowOwn = null;
+export const setRowCreator = (ws, own = null) => {
+  rowWs = ws && typeof ws.createRow === "function" && typeof ws.getPage === "function" ? ws : null;
+  rowOwn = rowWs ? own : null;
+};
 
 /** Columns edited with a picker (a checklist dialog) rather than an inline input. */
 export const isPicker = (col) => col?.type === "multiSelect" || col?.type === "relation";
@@ -41,7 +52,7 @@ export function chipNodes(col, value) {
         : h("a", { class: "chip pick-chip is-ref", href: `#page-${id}`, title: `Open ${label.slice(1)}`, onClick: (e) => e.stopPropagation(), onKeydown: (e) => e.stopPropagation() }, label);
     });
   }
-  if (col.type !== "relation") return [];
+  if (col.type !== "relation" && col.type !== "backlink") return [];
   if (list.length && !titleEntry(col.config?.target)) {
     return [h("span", { class: "chip pick-chip pick-unloaded", title: "The related database is not loaded yet" }, `${list.length} related`)];
   }
@@ -79,6 +90,8 @@ function openMultiSelectEditor(col, value, onSave) {
   });
 }
 
+const isRowIdish = (id) => typeof id === "string" && id.length > 0;
+
 function openRelationPicker(col, value, onSave) {
   const entry = titleEntry(col.config?.target);
   const ids = (Array.isArray(value) ? value : []).filter((v) => typeof v === "string");
@@ -86,7 +99,8 @@ function openRelationPicker(col, value, onSave) {
   const draft = entry ? ids.filter((id) => entry.titles.has(id)) : [...new Set(ids)];
   const items = entry ? [...entry.titles].map(([id, title]) => ({ id, label: title })) : [];
   const labelOf = (id) => entry?.titles.get(id) ?? `Row ${id.slice(0, 8)} (not loaded)`;
-  pickerDialog(col, {
+  const dlg = pickerDialog(col, {
+    canCreate: !!entry && !!rowWs,
     items,
     draft,
     single: col.config?.limit === 1,
@@ -95,12 +109,42 @@ function openRelationPicker(col, value, onSave) {
     empty: entry ? (items.length ? "No matching rows." : "The related database has no rows.") : "",
     onSave
   });
+  if (entry && rowWs) enableCreate(col, entry, dlg);
 }
 
-function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id) => id, note = null, empty, extra = null, onSave }) {
+/** "+ New row": offered only when the target database can take rows (not locked, trashed or archived). */
+async function enableCreate(col, entry, dlg) {
+  const ws = rowWs;
+  const own = rowOwn;
+  const target = col.config?.target;
+  if (!isRowIdish(target)) return;
+  let db = null;
+  try {
+    db = await ws.getPage(target);
+    const pages = ws.listPages ? await ws.listPages() : [db];
+    if (!db || db.type !== "database" || db.sourceId || db.locked || db.trashedAt || db.archivedAt) return;
+    if (isTrashed(pages, db) || isArchived(pages, db)) return;
+  } catch {
+    return;
+  }
+  const tcol = titleColumn(db);
+  if (!tcol) return;
+  dlg.setCreate(async (text) => {
+    const r = validate(tcol, text);
+    if (!r.ok) throw new Error(r.error);
+    const patch = { [tcol.id]: r.value };
+    const row = own && own.dbId === target ? await own.addRow(patch) : await ws.createRow(db, patch);
+    entry.titles.set(row.id, text);
+    return { id: row.id, label: text, remove: () => (own && own.dbId === target ? own.removeRow(row) : ws.deleteRow(row.id)) };
+  });
+}
+
+function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id) => id, note = null, empty, extra = null, canCreate = false, onSave }) {
+  let create = null; // set once the target database is known to take rows (see enableCreate)
+  const made = []; // rows created in this dialog: kept only when still chosen on Save
   const uid = `pk-${Math.random().toString(36).slice(2, 8)}`;
   const chosen = h("div", { class: "pick-chosen", "aria-live": "polite" });
-  const search = h("input", { type: "search", class: "pick-search", placeholder: extra ? "Search or add a value" : items.length ? "Search" : "Nothing to search", "aria-label": `Search ${colLabel(col)}`, "aria-controls": `${uid}-list`, disabled: !items.length && !extra, autocomplete: "off" });
+  const search = h("input", { type: "search", class: "pick-search", placeholder: extra ? "Search or add a value" : canCreate ? "Search or type a new row title" : items.length ? "Search" : "Nothing to search", "aria-label": `Search ${colLabel(col)}`, "aria-controls": `${uid}-list`, disabled: !items.length && !extra && !canCreate, autocomplete: "off" });
   const list = h("div", { class: "pick-list", id: `${uid}-list`, role: "group", "aria-label": single ? `${colLabel(col)}: choose one` : `${colLabel(col)}: choose any` });
   const more = h("p", { class: "hint pick-more", role: "status" });
   const has = (id) => draft.includes(id);
@@ -150,9 +194,32 @@ function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id
       const v = extra.parse(q);
       const dup = v !== null && (items.some((it) => it.id === v) || has(v));
       list.append(h("button", { type: "button", class: "pick-add", disabled: v === null || dup, onClick: () => addCustom(q) }, ico("plus"), v === null ? ` \u201c${q}\u201d can't be added here` : dup ? ` \u201c${q}\u201d is already chosen` : ` Add \u201c${q}\u201d`));
+    } else if (create && q) {
+      const dup = items.some((it) => String(it.label).trim().toLowerCase() === q.toLowerCase());
+      if (!dup) list.append(h("button", { type: "button", class: "pick-add pick-new", disabled: creating, onClick: () => newRow(q) }, ico("plus"), ` New row \u201c${q}\u201d`));
     } else if (!total && empty) list.append(h("p", { class: "hint pick-empty" }, empty));
     more.textContent = !refMode && total > shown.length ? `Showing ${shown.length} of ${total} matches. Type to narrow the list.` : extra?.hint ? `${extra.hint[0].toUpperCase()}${extra.hint.slice(1)}.` : "";
   };
+  let creating = false;
+  let kept = new Set();
+  async function newRow(q) {
+    if (creating || !create) return;
+    creating = true;
+    try {
+      const it = await create(q);
+      items.push(it);
+      made.push(it);
+      toggle(it.id, true);
+      search.value = "";
+    } catch (err) {
+      more.textContent = err?.message || "Could not create the row.";
+      creating = false;
+      return;
+    }
+    creating = false;
+    drawList();
+    search.focus();
+  }
   function addCustom(q) {
     const v = extra.parse(q);
     if (v === null) return;
@@ -177,6 +244,7 @@ function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id
       const first = boxes()[0];
       if (first && !first.disabled) toggle(first.dataset.id, !first.checked);
       else if (!first && extra && !search.value.trim().startsWith("@")) addCustom(search.value.trim());
+      else if (!first && create && search.value.trim()) newRow(search.value.trim());
     }
   });
   list.addEventListener("keydown", (e) => {
@@ -206,7 +274,16 @@ function pickerDialog(col, { items, draft, single, blocked = null, labelOf = (id
       const r = validate(col, [...draft]);
       if (!r.ok) throw new Error(r.error);
       onSave(r.value);
-    } }]
+      kept = new Set(r.value);
+    } }],
+    onClose: () => {
+      // rows made here but not chosen (Cancel, Escape, or removed again) are deleted
+      for (const it of made) if (!kept.has(it.id)) Promise.resolve(it.remove?.()).catch(() => {});
+    }
   });
-  requestAnimationFrame(() => (items.length || extra ? search : chosen.querySelector("button"))?.focus());
+  requestAnimationFrame(() => (items.length || extra || canCreate ? search : chosen.querySelector("button"))?.focus());
+  return { setCreate: (fn) => {
+    create = fn;
+    drawList();
+  } };
 }

@@ -5,9 +5,10 @@ import { openStructuredEditor, structuredCellText, structuredNodes } from "./str
 import { validateStructured } from "../structured.js";
 import { isErrorValue, formulaShown } from "../formula.js";
 import { defaultValue, validate, summarize, isComposite, isComputed, rollupShown, rollupErrorTitle, rollupTitle } from "../schema.js";
-import { relationTitles, relationItems, titleEntry } from "../relationIndex.js";
+import { relationTitles, relationItems, titleEntry, backlinkInfo } from "../relationIndex.js";
 import { toText } from "../dbviews.js";
-import { specOf, validate as validateJson, issueText, summary } from "../typespec.js";
+import { issueText } from "../typespec.js";
+import { jsonView } from "../typeLibrary.js";
 import { OBFUSCATED } from "../columns.js";
 import { h } from "./dom.js";
 import { numberFace, numberText, hasNumberLook } from "./numberVisual.js";
@@ -16,6 +17,7 @@ import { ico, iconNode } from "../icons/index.js";
 import { scalarInput, customSelect } from "./inputs.js";
 import { openValueEditor } from "./valueEditors.js";
 import { openModal } from "./modal.js";
+import { toast } from "./dialogs.js";
 import { isPicker, chipNodes } from "./relationEditors.js";
 
 function formulaCell(col, value, rowId) {
@@ -31,22 +33,40 @@ export function rollupCell(col, value, rowId) {
     title: err ? rollupErrorTitle(col, value) : rollupTitle(col)
   }, rollupShown(col, value));
 }
-/** The read-only cell of a computed column (formula or rollup). */
-export const computedCell = (col, value, rowId) => col.type === "rollup" ? rollupCell(col, value, rowId) : formulaCell(col, value, rowId);
+/**
+ * A backlink cell (the two-way side of a relation): the rows of the source database that relate to this row, as links.
+ * Read-only: clicking the cell (not a link) says where to edit. A removed source (database or relation column gone) shows
+ * a muted "Source removed".
+ */
+export function backlinkCell(col, value, { wrap = false, rowId = "" } = {}) {
+  const info = backlinkInfo(col);
+  if (info.state === "removed") return h("span", { class: "cell-ro back-removed", title: "The relation this column mirrors was removed (its database or relation column is gone). You can delete this column." }, "Source removed");
+  const where = info.title ? `${info.title}${info.relLabel ? ` (${info.relLabel})` : ""}` : "the source database";
+  const why = `Back-reference, computed from ${where}. It cannot be edited here: change the relation there.`;
+  const list = Array.isArray(value) ? value : [];
+  const chips = chipNodes(col, list);
+  const el = h("div", { class: `cell-btn chip-cell back-cell${wrap ? " wrap" : ""}`, title: why, ...(rowId ? { "data-brow": rowId, "data-bcol": col.id } : {}) }, chips.length ? h("span", { class: "chip-row" }, chips) : h("span", { class: "cell-btn-text chip-empty" }, "(empty)"));
+  el.addEventListener("click", (e) => {
+    if (!e.target.closest("a")) toast(why);
+  });
+  return el;
+}
+/** The read-only cell of a computed column (formula, rollup or backlink). */
+export const computedCell = (col, value, rowId) => col.type === "backlink" ? backlinkCell(col, value, { rowId }) : col.type === "rollup" ? rollupCell(col, value, rowId) : formulaCell(col, value, rowId);
 /** Plain text of a cell as the table shows it (for marquee, obfuscate and card properties). */
 export function cellText(col, v) {
   if (v == null) return "";
   if (col.type === "formula") return formulaShown(col.config?.expr, v);
   if (col.type === "checkbox") return v ? "Yes" : "";
   if (col.type === "multiSelect") return Array.isArray(v) ? choiceLabels(col.config, v).join(", ") : "";
-  if (col.type === "relation") return relationTitles(col, v).join(", ");
+  if (col.type === "relation" || col.type === "backlink") return relationTitles(col, v).join(", ");
   if (col.type === "rollup") return rollupShown(col, v);
   if (isComposite(col) || col.type === "structured") return summarize(col, v);
   if (col.type === "number" && typeof v === "number" && hasNumberLook(col)) return numberText(col, v);
   return toText(col, v);
 }
 /** Issues of a Custom (JSON) value against its column type ([] for other columns or empty values). */
-export const jsonIssues = (col, v) => col.type === "json" ? validateJson(specOf(col.typeText), v) : [];
+export const jsonIssues = (col, v) => col.type === "json" ? jsonView(col).issues(v) : [];
 
 // ---------- marquee (same idea as the sidebar's long titles: hold, scroll to the end, hold, repeat) ----------
 const HOLD_MS = 2e3;
@@ -132,6 +152,7 @@ function readOnlyCell(col, value, display) {
   if (display === "hide") return h("span", { class: "cell-ro d-hide", title: "Hidden" });
   if (display === "obfuscate") return h("span", { class: "cell-ro d-obfuscate", title: "Hidden" }, text ? OBFUSCATED : "");
   if (col.type === "rollup" && (display === "clip" || display === "wrap")) return rollupCell(col, value, "");
+  if (col.type === "backlink" && (display === "clip" || display === "wrap")) return backlinkCell(col, value, { wrap: display === "wrap" });
   if (isPicker(col) && (display === "clip" || display === "wrap")) return h("span", { class: `cell-ro chip-row${display === "wrap" ? " wrap" : ""}`, title: text }, chipNodes(col, value));
   return h("span", { class: `cell-ro d-${display}`, title: text }, text);
 }
@@ -212,6 +233,8 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
       return formulaCell(col, value, rowId);
     case "rollup":
       return rollupCell(col, value, rowId);
+    case "backlink":
+      return backlinkCell(col, value, { wrap, rowId });
     case "multiSelect":
     case "relation":
       return pickerCell(col, value, commit, { wrap, display });
@@ -276,7 +299,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
       });
       const paint = () => {
         // wrapped cells have room for more of the value
-        const text = wrap && col.type === "json" ? summary(specOf(col.typeText), value, 400) : summarize(col, value);
+        const text = wrap && col.type === "json" ? jsonView(col).summary(value, 400) : summarize(col, value);
         const issues = jsonIssues(col, value);
         const label = display === "hide" ? "" : display === "obfuscate" ? text ? OBFUSCATED : "" : text || "(empty)";
         const face = h("span", { class: "cell-btn-text" }, label);

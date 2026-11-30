@@ -1,6 +1,6 @@
 # 026 Term groups, `@#` technical references, `!@@` embeds
 
-Status: resolved (follow-ups planned for 0.3, group D)
+Status: done (0.3)
 Raised: 2026-11-29
 
 Built with the defaults below (all five items), confirm or change. Known gaps: typing `!@@` doesn't open the page picker; pasted `!@@`/`@#` text isn't converted; level has a filter but no sort; typed `@Name` in definitions isn't converted (use the `@` picker).

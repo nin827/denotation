@@ -2,6 +2,7 @@ import { rawOf } from "./structured.js";
 import { fromText, toText } from "./dbviews.js";
 import { isComputed } from "./schema.js";
 import { colLabel } from "./columnNames.js";
+import { jsonView } from "./typeLibrary.js";
 
 const DELIMS = [",", ";", "	", "|"];
 function parseDelimited(text, delim) {
@@ -100,7 +101,11 @@ export function tableFromCsv(grid) {
   const rows = body.map((r) => r.map((t, i) => fromText(columns[i], t)));
   return { columns, rows };
 }
-export function rowsFromCsv(grid, columns) {
+/**
+ * `opts.types`: the repository's type library, so Custom (JSON) columns read and write names, never internal ids (ticket 025);
+ * without it the provider set by `setTypesProvider` is used.
+ */
+export function rowsFromCsv(grid, columns, opts = {}) {
   const lines = grid.filter((r) => !blank(r));
   if (!lines.length) return { rows: [], matched: 0 };
   const heads = lines[0].map((x) => String(x).trim().toLowerCase());
@@ -123,7 +128,7 @@ export function rowsFromCsv(grid, columns) {
       const at = positional ? i : map[i];
       // computed columns (formula, rollup) are never imported; relation cells match the target's row titles (loadRelated first)
       if (at < 0 || at >= r.length || isComputed(c)) return;
-      const v = fromText(c, r[at]);
+      const v = fromText(c, r[at], { types: opts.types }); // JSON cells: names in the file, ids stored
       if (v !== void 0) values[c.id] = v;
     });
     return values;
@@ -141,9 +146,11 @@ export const csvSafeCell = (v) => {
 };
 /**
  * `opts.structuredRaw`: Structured columns as raw JSON (the stored form) instead of their text; `opts.structuredIds` keeps the
- * internal line and Term ids in it (default: names).
+ * internal line and Term ids in it (default: names). JSON columns always export names (`opts.types`: the type library).
  */
 export function databaseToCsv(columns, rows, delim = ",", opts = {}) {
-  const cell = (c, v) => (opts.structuredRaw && c.type === "structured" ? rawOf(v, c.config, { ids: !!opts.structuredIds }) : toText(c, v));
+  const views = new Map(columns.filter((c) => c.type === "json").map((c) => [c, jsonView(c, opts.types)]));
+  const named = (c, v) => (v != null && views.has(c) ? views.get(c).toNames(v) : v);
+  const cell = (c, v) => (opts.structuredRaw && c.type === "structured" ? rawOf(v, c.config, { ids: !!opts.structuredIds }) : toText(c, named(c, v)));
   return toCsv([columns.map((c) => csvSafeCell(colLabel(c))), ...rows.map((r) => columns.map((c) => csvSafeCell(cell(c, r.values?.[c.id]))))], delim);
 }

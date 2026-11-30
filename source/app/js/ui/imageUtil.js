@@ -49,3 +49,28 @@ export async function shrink(file, maxBytes = MAX_EMBED_BYTES) {
   }
   throw new Error("Could not shrink that picture enough to embed it.");
 }
+
+// ---------- keeping the original (ticket 029) ----------
+/**
+ * Keep an uploaded picture's original bytes in this browser's file store (they sync to files/ in the repository folder).
+ * -> "file:<id>", or null when it can't be kept (storage full, no IndexedDB): the preview is used on its own then.
+ */
+export async function keepOriginal(file, { files, now } = {}) {
+  try {
+    const { defaultFiles, addFile, fileRef } = await import("../fileStore.js");
+    let width;
+    let height;
+    try {
+      const bmp = await createImageBitmap(file);
+      ({ width, height } = bmp);
+      bmp.close?.();
+    } catch {
+      // SVG and the like: no pixel size
+    }
+    const meta = await addFile(files ?? defaultFiles(), { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name || "image", type: file.type || "application/octet-stream", width, height, now });
+    return fileRef(meta.id);
+  } catch (e) {
+    console.warn(`Couldn't keep the original file: ${e?.message ?? e}`);
+    return null;
+  }
+}

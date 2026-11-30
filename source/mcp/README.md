@@ -4,14 +4,14 @@ Lets AI assistants (Claude Code, Claude Desktop and other [Model Context Protoco
 clients) read and edit your Denotation workspace, within the permissions you set in the app.
 
 Denotation has no server, so the assistant talks to a small local program instead: `denotation-mcp.mjs` reads and
-writes the **connected folder** (the JSON layout the app keeps there: `denotation.json`, `pages/<id>.json`,
-`rows/<id>.json`). It needs only Node.js 18+ and has no dependencies.
+writes the **connected folder** (the JSON layout the app keeps there: `denotation.json` and one folder per repository
+with `pages/<id>.json` and `rows/<id>.json`; see *Folder layout* below). It needs only Node.js 18+ and has no dependencies.
 
 ## 1. Set it up in the app
 
-1. Connect a folder as the main storage location: sidebar **⋯** menu → **Storage… → Add location… → Folder as
+1. Connect a folder as the main storage location: sidebar **⋯** menu → **Settings → Storage & sync → Storage… → Add location… → Folder as
    main…** (Chrome or Edge on a computer).
-2. Open **⋯ → AI access…** and choose what assistants may do: Read, Create, Edit, Delete, each
+2. Open **⋯ → Settings → AI → AI access…** and choose what assistants may do: Read, Create, Edit, Delete, each
    **Yes**, **No** or **Ignore**. Right-click a repository, page or database → **AI access…** to override it there.
    Everything is **No** until you change it.
 
@@ -46,7 +46,7 @@ Any client that starts stdio servers works. For example, in Claude Desktop's `cl
 | Option | |
 |---|---|
 | `--folder <path>` | The workspace folder (or set `DENOTATION_FOLDER`). Required. |
-| `--read-only` | Offer only the read tools (`list_pages`, `read_page`, `search`, `get_reference`, `get_links`, `evaluate_formula`, `export`). Use it for an extracted *Denotation JSON* ZIP export, or for a JSON export the `export` tool wrote. |
+| `--read-only` | Offer only the read tools (`list_pages`, `read_page`, `search`, `get_reference`, `get_links`, `list_files`, `evaluate_formula`, `export`). Use it for an extracted *Denotation JSON* ZIP export, or for a JSON export the `export` tool wrote. |
 | `--permissions <file>` | Read permissions from this file instead of `<folder>/permissions.json` (e.g. for an export, which has none). |
 | `--export-root <folder>` | `export` may write only inside this folder (recommended when you use exports to a folder). |
 
@@ -59,9 +59,10 @@ Any client that starts stdio servers works. For example, in Claude Desktop's `cl
 | `search` | read | Titles, page text, page properties and row values. Archived pages only with `includeArchived: true`. |
 | `get_reference` | read on the repository | A repository's constants (value + formatted text), statuses, Terms (abbreviation, label in the repository's display mode, definition, category, subcategory, branch `parentId`, `level`, groups with `members`) and term categories. `id` = the repository or any page / row in it; no `id` = every readable repository. |
 | `get_links` | read | Outgoing links and embeds of a page or row, sub-pages, backlinks from readable pages and rows, headings (ids for embeds) and block aliases (for `@@` references). Unreadable targets appear as `{ id, access: false }` without a title; unreadable sources are left out. |
-| `evaluate_formula` | read on the database (or page) | Runs a formula and saves nothing. With `databaseId` / `rowId`: like a formula column on that row (default the first readable row): `[Column]`, `#self`, `ALL([Column])`, the repository's constants. Without: like an inline `{{= …}}` formula (`pageId` picks the repository for constants; `VALUE(db, key, col)` and `PRESET(name, key)` over readable databases). Returns `{ ok, value, shown }` (`shown` applies `FORMATNUMBER`) or `{ ok: false, error, detail }`. |
+| `list_files` | read | The files stored with the workspace (images and attachments in each repository's `files/` folder): id, name, type, size, checksum, pixel size, alt text, caption and the repository they are in. Never the content. Files of unreadable repositories are left out. Empty for a folder still in layout 1. |
+| `evaluate_formula` | read on the database (or page) | Runs a formula and saves nothing. With `databaseId` / `rowId`: like a formula column on that row (default the first readable row): `[Column]`, `#self`, `ALL([Column])`, the repository's constants, and `#column.<col>` / `#column.<db>.<col>` / `#row.<row>` / `#row.<db>.<row>[.<col>]` over other databases (a database by its name or `[label]`; a row by id or primary key). A formula that would read a database the assistant cannot read, or one that has unreadable rows, is withheld (`(no access)`), so it never leaks them. Without: like an inline `{{= …}}` formula (`pageId` picks the repository for constants; `VALUE(db, key, col)` and `PRESET(name, key)` over readable databases). Returns `{ ok, value, shown }` (`shown` applies `FORMATNUMBER`) or `{ ok: false, error, detail }`. |
 | `export` | read on each item | Mass export, inline (paged) or to a folder. See *Export* below. |
-| `create_page` | create on the parent (workspace for a new repository) | New doc page (Markdown body), database (columns `{ name, label?, type, options? }`; a name that isn't a valid identifier is converted and kept as the label) or repository. |
+| `create_page` | create on the parent (workspace for a new repository) | New doc page (Markdown body), database (columns `{ name, label?, type, options? }`; a name that isn't a valid identifier is converted and kept as the label) or repository. A database gets a `name` (identifier) from its title. |
 | `update_page` | edit | New title and/or Markdown body (replaces the body). |
 | `delete_page` | delete on the page and everything under it | Moves it to the trash, like the app; restore it from the trash. |
 | `add_row` | create on the database | New row with values (by column id, name or label, in that order) and an optional Markdown body. |
@@ -73,7 +74,7 @@ Any client that starts stdio servers works. For example, in Claude Desktop's `cl
 | Option | |
 |---|---|
 | `raw: true` | Markdown with the stored tokens (`{{link:<id>}}`, `{{const:<id>}}`, `{{term:<id>}}`, `{{= expr}}`, …). Use it before rewriting a body with `update_page` / `update_row`, so chips survive. |
-| *(default)* | Chips read as the app shows them: links `[Title](#page-<id>)`, constants their formatted value, statuses their label, Terms `**Label**`, `@#term` references the name or description, `@@` block references `@alias`, value / preset chips the looked-up value, `{{= expr}}` its result, embeds the embedded text, record previews a table. Anything unreadable reads `(no access)`. |
+| *(default)* | Chips read as the app shows them: links `[Title](#page-<id>)`, constants their formatted value, statuses their label, Terms `**Label**`, `@#term` references the name or description, `@@` block references `@alias`, value / preset chips the looked-up value, `{{= expr}}` its result, embeds the embedded text, record previews a table, `@#column` and `@#page` references the column's description / name / label or the page property's value. Anything unreadable reads `(no access)`. |
 | `details: true` | Databases: `views` (filters, sorts, groups, layout), `columnGroups`, `primaryKey`, `previewPresets`, `chipPresets`, `rowPages`, and each column's full `config` (option styles, number visuals, structured layout), `display` and `icon`. Pages: `autoCallouts` rules. |
 | `valuesAs: "text"` | Cells as the app shows them (number formats, `FORMATNUMBER`, choice labels) instead of raw values. Raw values are what formulas and `#self` see. |
 | `offset`, `limit` | Database rows page (default 0, 200; max 2000). |
@@ -81,8 +82,10 @@ Any client that starts stdio servers works. For example, in Claude Desktop's `cl
 Every page also carries its metadata: `icon`, `createdAt`, `updatedAt`, `archived` (+ `archivedAt`), `hidden` (hidden from the
 app's sidebar; still readable and exportable as usual), `favorite`, `template` (+ `templateFor`) and `props`
 (`{ name, type, value, text }`; a `page` property pointing at an unreadable page has `value: null`, `text: "(no access)"`).
-Columns always show `description`, select options, relation `target`, rollup `relation` / `target` / `fn` / `expr`,
-formula `expr` and a number column's range and format (`number: { min, max, rangeMode, format }`).
+Columns always show `description`, select options, relation `target`, back-reference (`backlink`) `target` / `relation`, rollup `relation` / `target` / `fn` / `expr`,
+formula `expr` and a number column's range and format (`number: { min, max, rangeMode, format }`). A back-reference column (the read-only other side of a two-way relation) holds the titles of the rows that link to the row, computed from the source database's rows (never stored; rows you can't read are left out); it appears in `read_page` columns and rows and in exports. A Custom (JSON) column shows `typeText` and, when linked to a library type, `typeName`; its values read and write with names, never the internal ids.
+
+Databases have a `name` (an identifier made from the title when missing) that formulas use in `#column.<name>.<col>` and `#row.<name>.<row>`. `primaryKey` (with `details: true`) is a column id or a list of ids for a composite key.
 
 ### Export
 
@@ -123,6 +126,15 @@ formula `expr` and a number column's range and format (`number: { min, max, rang
 ### Repositories
 Repositories carry `name` (identifier) and `label` (the title) in `list_pages`, `read_page` and `get_reference`; `read_page` returns a repository's home-page blocks as `markdown`. Where a tool takes a repository (`read_page.id`, `get_reference.id`, `export.id`, `create_page.parentId`), give its id, name or label (in that order). `create_page` with `type: "repo"` takes an optional `name`; otherwise one is made from the title.
 
+### Folder layout
+
+The server reads two layouts of the connected folder:
+
+- **Layout 2** (`denotation.json` says `"layout": 2`): one folder per repository, named by its title, with `repo.json`, `pages/`, `rows/`, `tombstones/` and `files/`; pages outside any repository live in `_workspace/`. A folder counts as a repository only when it holds a real `repo.json`. `_temporary/` is ignored.
+- **Layout 1** (flat `pages/`, `rows/`, `tombstones/` at the root): read and written as before, until the app moves the folder to layout 2 on its next sync.
+
+Writes go where the app would put them: a new or changed page or row goes into its repository's folder (a row follows its database), and a new repository gets a new folder (named from its title, made unique) with `repo.json` written first. A folder with a newer layout than this server knows is refused with a message to update. Files (`files/<id>.<ext>` plus a `.json` sidecar) are listed with `list_files` and never read or written; `file:<id>` references in a page are kept when you rewrite it. Encrypted folders (the app uses opaque folder names there) are refused, see below.
+
 ## Permissions
 
 - Each action is **Yes**, **No** or **Ignore** for the whole workspace (*broad*) and optionally per repository, page
@@ -155,7 +167,7 @@ but never reads them back, so changes the assistant makes in a backup are never 
 
 ## Security notes and limits
 
-- In the workspace folder the server writes only `pages/<id>.json`, `rows/<id>.json`, `tombstones/<id>.json` and the stamp in
+- In the workspace folder the server writes only `pages/<id>.json`, `rows/<id>.json` and `tombstones/<id>.json` (inside a repository or `_workspace/` folder in layout 2), `repo.json` for a new repository and the stamp in
   `denotation.json` (temp file + rename, like every write); outside it, only `export` files under an `outDir`. It never writes `permissions.json`, refuses ids that aren't Denotation ids, and doesn't follow symbolic links.
 - **The permissions are only enforced by this server.** An assistant that also has general file access to the folder
   (a shell, a file-system MCP server, Claude Code started inside the folder) can read or change the files directly,

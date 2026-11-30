@@ -1,6 +1,6 @@
 # 023: Two-way relations
 
-Status: resolved (planned for 0.3, group B)
+Status: done (0.3)
 Raised: 2026-11-29
 
 ## Question

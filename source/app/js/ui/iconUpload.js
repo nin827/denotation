@@ -1,5 +1,6 @@
 // Turns an uploaded image file into a page / row `iconFile` (see ../iconFile.js): a small display copy plus the original's name, size and resolution.
 import { ICON_MAX_SIDE, ICON_MAX_SRC, cleanIconFile } from "../iconFile.js";
+import { keepOriginal } from "./imageUtil.js";
 
 export const ICON_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,image/svg+xml";
 const MAX_INPUT = 25 * 1048576;
@@ -50,7 +51,11 @@ export async function makeIconFile(file) {
       const src = await readDataUrl(blob);
       if (src.length > ICON_MAX_SRC) continue;
       const out = cleanIconFile({ src, name: file.name, size: file.size, width, height, type: file.type });
-      if (out) return out;
+      if (out) {
+        // the original (SVG included) is kept in files/; src stays the small display copy
+        const ref = await keepOriginal(file);
+        return ref ? { ...out, file: ref } : out;
+      }
     }
   }
   throw new Error("Could not shrink that image enough to use as an icon.");

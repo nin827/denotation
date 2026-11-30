@@ -7,7 +7,7 @@ import { iconNode, ico, pageIcon, recIcon } from "../icons/index.js";
 import { openMenu } from "./popover.js";
 import { renderCell } from "./cellEditors.js";
 import { jsonEditor } from "./valueEditors.js";
-import { specOf } from "../typespec.js";
+import { jsonView } from "../typeLibrary.js";
 import { orderColumns, sectionColumns } from "../columns.js";
 import { toast, confirmDialog } from "./dialogs.js";
 import { openExportDialog } from "./exportUi.js";
@@ -28,6 +28,8 @@ import { toggleLocalGraph, localGraphOpen, openAppearance } from "./graphView.js
 import { renderRepoBody } from "./workspaceViews.js";
 import { repoHomeOf, setRepoHome } from "../repoNames.js";
 import { openRepoRename } from "./repoRename.js";
+import { openDbRename, openPrimaryKey } from "./dbRename.js";
+import { refsChanged } from "./termsUi.js";
 
 const COVERS = {
   sunset: "linear-gradient(120deg,#f6d365,#fda085)",
@@ -147,7 +149,8 @@ function crumbTrail(env, page, row) {
   return chain;
 }
 /** Regular Markdown of a page or row: page links as their titles, embeds as their text, chips as their values. */
-const markdownFor = async (env, pageId, title, blocks, props, { frontMatter: withFm = false } = {}) => {
+const markdownFor = async (env, pageId, title, blocks, props, { frontMatter: withFm = false } = {}, att = null) => {
+  await att?.load(blocks);
   const live = () => env.pages().filter((p) => p.type !== "sync" && !isHidden(env.pages(), p));
   const lookup = {
     ws: env.ws,
@@ -164,6 +167,7 @@ const markdownFor = async (env, pageId, title, blocks, props, { frontMatter: wit
     pageTitle: titleOf,
     pageLink: (id) => titleOf(id).replace(/[[\]]/g, ""), // no wiki links and no links to files that are not exported: the title
     syncBlocks: () => [],
+    ...(att ? { imageSrc: (b) => att.link(b) } : {}),
     // block references read as @alias (or the start of the block's text)
     inline: (n) => {
       if (n.kind !== "bref" && n.kind !== "xbref") return resolve(n);
@@ -186,7 +190,7 @@ const exportSource = (env, own = null) => ({
   pages: () => env.pages(),
   getPage: async (id) => (own && id === own.id ? own : await env.ws.getPage(id)),
   listRows: (dbId) => env.ws.listRows(dbId),
-  markdownOf: (page, o) => markdownFor(env, page.id, page.title, page.blocks || [], page.props, o.md)
+  markdownOf: (page, o, att) => markdownFor(env, page.id, page.title, page.blocks || [], page.props, o.md, att)
 });
 /** Open the Export window (PDF, Markdown, CSV; items, presets and file name saved) for a page, row or database. */
 const exportDialog = (env, target, { isRow, titleValue }) => {
@@ -198,7 +202,7 @@ const exportDialog = (env, target, { isRow, titleValue }) => {
     selfPageId: isRow ? target.dbId : target.id,
     rowId: isRow ? target.id : null,
     items: [{ pageId: isRow ? "@self" : target.id, viewId: null }],
-    markdown: (o) => markdownFor(env, isRow ? target.dbId : target.id, title, target.blocks || [], isRow ? null : target.props, o.md)
+    markdown: (o, att) => markdownFor(env, isRow ? target.dbId : target.id, title, target.blocks || [], isRow ? null : target.props, o.md, att)
   });
 };
 /** Workspace menu: Manage > Export\u2026, the same window with no items yet. */
@@ -284,7 +288,10 @@ export function renderHeader(env, target, opts = {}) {
     locked,
     pages: () => pickablePages(env),
     save: () => env.persistence.persist(target),
-    onChange: () => opts.onPropsChange?.(),
+    onChange: () => {
+      refsChanged();
+      opts.onPropsChange?.();
+    },
     openPage: (id) => env.open(id)
   }) : null;
   const menuOpts = { ...opts, locked, addProperty: panel && !locked ? () => panel.addProperty() : null };
@@ -575,6 +582,18 @@ function pageMenuItems(env, target, opts) {
         ] }
       );
     }
+    if (target.type === "database" && !target.sourceId) {
+      items.push(
+        { label: "Rename\u2026", icon: ico("pencil"), hint: "label and name", onSelect: async () => {
+          await env.persistence.flush();
+          openDbRename(env, target);
+        } },
+        { label: "Primary key\u2026", icon: ico("key-round"), hint: target.primaryKey ? "custom" : "first text column", onSelect: async () => {
+          await env.persistence.flush();
+          openPrimaryKey(env, target);
+        } }
+      );
+    }
     items.push(
       { label: target.fullWidth ? "Full width (on)" : "Full width", icon: ico("maximize-2"), onSelect: () => pick("fullWidth") },
       { label: target.smallText ? "Small text (on)" : "Small text", icon: ico("a-large-small"), onSelect: () => pick("smallText") },
@@ -744,7 +763,7 @@ export function renderRowPage(root, env, db, row) {
     if (col.type !== "json") return renderCell(col, row.values[col.id], (v) => save(col, v), { dbId: row.dbId });
     const later = debounce((v) => save(col, v == null ? null : JSON.parse(JSON.stringify(v))), 400);
     let ed = null;
-    ed = jsonEditor({ spec: specOf(col.typeText), value: row.values[col.id], label: colLabel(col), onChange: (v) => {
+    ed = jsonEditor({ view: jsonView(col), value: row.values[col.id], label: colLabel(col), onChange: (v) => {
       if (!ed?.rawError()) later(v);
     } });
     return h("div", { class: "row-json" }, ed.el);

@@ -7,17 +7,21 @@ import { isTrashed, isArchived, descendantIds } from "../app/js/workspace.js";
 import { markdownToBlocks } from "../app/js/blocks/markdown.js";
 import { newBlock, plainText, walk } from "../app/js/blocks/model.js";
 import { validate, defaultValue, isComputed, rollupText } from "../app/js/schema.js";
-import { applyRollups, rowTitle as relRowTitle } from "../app/js/relations.js";
+import { applyRollups, backlinkMap, rowTitle as relRowTitle } from "../app/js/relations.js";
 import { splitOptions } from "../app/js/dbviews.js";
 import { applyFormulas } from "../app/js/formula.js";
 import { toText } from "../app/js/dbviews.js";
 import { propsSearchText } from "../app/js/pageProps.js";
 import { ToolError, fail, isObj, json, str, id, int, bool, oneOf, idList } from "./util.mjs";
-import { NO_ACCESS, toMarkdown, repoFor, referenceOf, linksOf, evalOnDatabase, formulaEnv } from "./render.mjs";
+import { NO_ACCESS, toMarkdown, repoFor, referenceOf, linksOf, evalOnDatabase, formulaEnv, formulaDatabases } from "./render.mjs";
+import { withDbNames, findDbByRef } from "../app/js/dbNames.js";
+import { formulaDbRefs, formulaReadsRows } from "../app/js/formula.js";
+import { formulaReferencedDbIds } from "../app/js/formulaRefresh.js";
 import { collect, buildFiles, inlinePage, writeFiles, INLINE_DEFAULT, INLINE_MAX } from "./export.mjs";
 import { findRepo, constantResolver } from "../app/js/constants.js";
 import { setConstantsProvider, evalExpression, formatResult, formulaShown } from "../app/js/formula.js";
 import { rollupShown } from "../app/js/schema.js";
+import { jsonView, setTypesProvider, cleanTypes } from "../app/js/typeLibrary.js";
 import { formatNumber } from "../app/js/numberFormat.js";
 import { cleanProps, propText } from "../app/js/pageProps.js";
 import { withRepoNames, findRepoByRef, repoLabel, newRepoName, repoNameProblem } from "../app/js/repoNames.js";
@@ -37,7 +41,8 @@ async function snapshot(store) {
   // saves the conversion. Writes of existing pages start from the record as stored (rawPage), so this server never
   // saves half a conversion.
   // Repositories without a name get one the same way (repoNames.js); the app saves it.
-  const pages = withRepoNames(withColumnNames(rawPages));
+  // Databases without a name get one too (dbNames.js, for #column.<db>.<col>); the app saves it.
+  const pages = withDbNames(withRepoNames(withColumnNames(rawPages)));
   const rawMap = new Map(rawPages.map((p) => [p.id, p]));
   const rawPage = (x) => rawMap.get(x) ?? null;
   const pageMap = new Map(pages.map((p) => [p.id, p]));
@@ -77,7 +82,7 @@ async function snapshot(store) {
   const related = (columns) => {
     const out = new Map();
     for (const c of columns) {
-      if (c.type !== "relation" || out.has(c.config?.target)) continue;
+      if ((c.type !== "relation" && c.type !== "backlink") || out.has(c.config?.target)) continue;
       const db = targetDb(c);
       const list = db ? rowsOf(db.id) : [];
       out.set(c.config?.target, { db, rows: list, byId: new Map(list.map((r) => [r.id, r])) });
@@ -86,24 +91,53 @@ async function snapshot(store) {
   };
   // Does a relation cell of `row` reach a live row the assistant cannot read? Rollups over it, and the row's formulas
   // (which can read [Relation] as titles), were computed from that row, so they are withheld.
-  const hidesRow = (col, row) => relatedRows(col, row?.values?.[col.id], false).some((r) => !allowed(r.id, "read"));
+  // a backlink's ids are computed from the source database's rows (never stored); cached per column
+  const backCache = new Map();
+  const idsOf = (col, row) => {
+    if (col.type !== "backlink") return row?.values?.[col.id];
+    const src = targetDb(col);
+    const key = `${col.config?.target}:${col.config?.relation}`;
+    if (!backCache.has(key)) backCache.set(key, src?.columns?.some((c) => c.id === col.config?.relation && c.type === "relation") ? backlinkMap(rowsOf(src.id), col.config.relation) : new Map());
+    return backCache.get(key).get(row?.id) ?? [];
+  };
+  const isRel = (c) => c.type === "relation" || c.type === "backlink";
+  // Does a formula read rows the assistant cannot see (#column / #row of an unreadable database, or of a database with unreadable rows)?
+  const databasePages = pages.filter((p) => p.type === "database" && !p.sourceId && livePage(p));
+  const hiddenCache = new Map();
+  const hiddenRows = (dbId) => {
+    if (!hiddenCache.has(dbId)) hiddenCache.set(dbId, rowsOf(dbId).some((r) => !allowed(r.id, "read")));
+    return hiddenCache.get(dbId);
+  };
+  const readsHidden = (db, col) => {
+    const expr = col.config?.expr;
+    if (typeof expr !== "string" || !expr || !formulaReadsRows(expr)) return false;
+    if (hiddenRows(db.id)) return true;
+    for (const ref of formulaDbRefs(expr)) {
+      const hit = findDbByRef(databasePages, ref.v, { bracket: ref.br }).db;
+      if (hit && hit.id !== db.id && (!allowed(hit.id, "read") || hiddenRows(hit.id))) return true;
+    }
+    return false;
+  };
+  const hidesRow = (col, row) => relatedRows(col, idsOf(col, row), false).some((r) => !allowed(r.id, "read"));
   /** A cell as the tools show it: relation -> [{ id, title }] of readable rows; computed values built from unreadable rows are withheld. */
   const cellOut = (db, col, row) => {
     const v = row?.values?.[col.id];
-    if (col.type === "relation") return relatedRows(col, v, true).map((r) => ({ id: r.id, title: relRowTitle(targetDb(col), r) }));
+    if (isRel(col)) return relatedRows(col, idsOf(col, row), true).map((r) => ({ id: r.id, title: relRowTitle(targetDb(col), r) }));
     if (col.type === "rollup") {
-      const rel = db.columns.find((c) => c.id === col.config?.relation && c.type === "relation");
+      const rel = db.columns.find((c) => c.id === col.config?.relation && isRel(c));
       if (rel && hidesRow(rel, row)) return NO_ACCESS;
       // a rollup formula can also read the row's other relation columns as titles
-      if (col.config?.expr && db.columns.some((c) => c.type === "relation" && hidesRow(c, row))) return NO_ACCESS;
+      if (col.config?.expr && db.columns.some((c) => isRel(c) && hidesRow(c, row))) return NO_ACCESS;
+      if (readsHidden(db, col)) return NO_ACCESS;
     }
-    if (col.type === "formula" && db.columns.some((c) => c.type === "relation" && hidesRow(c, row))) return NO_ACCESS;
+    if (col.type === "formula" && (readsHidden(db, col) || db.columns.some((c) => isRel(c) && hidesRow(c, row)))) return NO_ACCESS;
+    if (col.type === "json" && v != null) return jsonView(col).toNames(v); // names, never the internal ids
     return v ?? null;
   };
   const cellText = (db, col, row) => {
     const out = cellOut(db, col, row);
     if (out === NO_ACCESS) return "";
-    if (col.type === "relation") return out.map((x) => x.title).join(", ");
+    if (isRel(col)) return out.map((x) => x.title).join(", ");
     if (col.type === "rollup") return rollupText(col, out);
     return toText(col, out);
   };
@@ -112,7 +146,8 @@ async function snapshot(store) {
   const safeRow = (db, r) => {
     const values = { ...(r.values ?? {}) };
     for (const c of db?.columns ?? []) {
-      if (c.type === "relation" && Array.isArray(values[c.id])) values[c.id] = values[c.id].filter((x) => !rowMap.has(x) || allowed(x, "read"));
+      if (c.type === "backlink") values[c.id] = cellOut(db, c, r).map((x) => x.id);
+      else if (c.type === "relation" && Array.isArray(values[c.id])) values[c.id] = values[c.id].filter((x) => !rowMap.has(x) || allowed(x, "read"));
       else if (isComputed(c) && cellOut(db, c, r) === NO_ACCESS) values[c.id] = null;
     }
     return { ...r, values };
@@ -131,17 +166,27 @@ async function snapshot(store) {
     const repo = findRepo(pages, dbId);
     return repo ? constantResolver(repo) : null;
   });
+  // Custom (JSON) columns read their repository's type library through this (types are looked up by id)
+  const typeList = pages.filter((p) => p.type === "repo" && Array.isArray(p.types)).flatMap((r) => cleanTypes(r.types).types);
+  setTypesProvider(() => typeList);
   return { pages, rows, pageMap, rawPage, rowMap, perms, can, allowed, readable, isLive, livePage, label, need, titleOf, rowTitle, rowsOf, archived, targetDb, relatedRows, relTitles, related, cellOut, cellText, readablePages, safeRow, safeRows };
 }
 
 /** Markdown -> blocks; `![..](embedded:<blockId>)` lines get the image of that block in `old` back. */
 const blocksFrom = (text, old = []) => {
   const images = new Map();
+  const fileOf = new Map(); // preview src -> its "file:<id>" reference (ticket 029), so a Markdown round trip keeps the original
   walk(old, (b) => {
-    if (b.type === "image" && String(b.src ?? "").startsWith("data:")) images.set(b.id, b.src);
+    if (b.type === "image" && String(b.src ?? "").startsWith("data:")) {
+      images.set(b.id, b.src);
+      if (typeof b.file === "string" && b.file.startsWith("file:")) fileOf.set(b.src, b.file);
+    }
   });
   const src = String(text ?? "").replace(/\(embedded:([A-Za-z0-9-]{1,100})\)/g, (m, ref) => (images.has(ref) ? `(${images.get(ref)})` : "(embedded-image)"));
   const blocks = src.trim() ? markdownToBlocks(src) : [];
+  walk(blocks, (b) => {
+    if (b.type === "image" && !b.file && fileOf.has(b.src)) b.file = fileOf.get(b.src);
+  });
   return blocks.length ? blocks : [newBlock("p")];
 };
 
@@ -167,6 +212,11 @@ function columnKeyMap(columns) {
   for (const c of columns) counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
   return new Map(columns.map((c) => [c.id, counts.get(c.name) > 1 ? `${c.name} (${c.id})` : c.name]));
 }
+/** typeText (and the linked type's name) of a json column, as names: never the tree or its ids. */
+const jsonTypeInfo = (c) => {
+  const v = jsonView(c);
+  return { ...(v.text.trim() ? { typeText: v.text } : {}), ...(v.linked ? { typeName: v.linked.name } : {}) };
+};
 const describeColumn = (c, details = false) => {
   const cfg = isObj(c.config) ? c.config : {};
   return {
@@ -174,10 +224,11 @@ const describeColumn = (c, details = false) => {
     ...(typeof c.description === "string" && c.description.trim() ? { description: c.description.trim() } : {}),
     ...(c.type === "select" || c.type === "multiSelect" ? { options: cfg.options ?? [] } : {}),
     ...(c.type === "relation" ? { target: cfg.target ?? null, limit: cfg.limit === 1 ? 1 : null } : {}),
+    ...(c.type === "backlink" ? { target: cfg.target ?? null, relation: cfg.relation ?? null } : {}),
     ...(c.type === "rollup" ? { relation: cfg.relation ?? null, target: cfg.target ?? null, fn: cfg.fn ?? null, ...(cfg.expr ? { expr: cfg.expr } : {}) } : {}),
     ...(c.type === "formula" ? { expr: cfg.expr ?? "" } : {}),
     ...(c.type === "number" && (cfg.format || cfg.min != null || cfg.max != null) ? { number: { ...(cfg.min != null ? { min: cfg.min } : {}), ...(cfg.max != null ? { max: cfg.max } : {}), ...(cfg.rangeMode ? { rangeMode: cfg.rangeMode } : {}), ...(cfg.format ? { format: cfg.format } : {}) } } : {}),
-    ...(c.type === "json" && c.typeText ? { typeText: c.typeText } : {}),
+    ...(c.type === "json" ? jsonTypeInfo(c) : {}),
     // details: the whole stored column config (option styles, structured layout, number visuals, display mode, icon)
     ...(details ? { config: cfg, ...(c.display ? { display: c.display } : {}), ...(c.icon ? { icon: c.icon } : {}) } : {})
   };
@@ -187,7 +238,7 @@ const shownText = (s, db, col, row) => {
   const v = s.cellOut(db, col, row);
   if (v === NO_ACCESS) return NO_ACCESS;
   if (v == null) return "";
-  if (col.type === "relation") return v.map((x) => x.title).join(", ");
+  if (col.type === "relation" || col.type === "backlink") return v.map((x) => x.title).join(", ");
   if (col.type === "formula") return formulaShown(col.config?.expr, v);
   if (col.type === "rollup") return rollupShown(col, v);
   if (col.type === "number" && typeof v === "number" && col.config?.format) return formatNumber(v, col.config.format);
@@ -240,7 +291,7 @@ function relationInput(s, col, value) {
  * Turn { "<column id, name or label>": value } into clean values for `db`. A key is matched to a column id first, then
  * a name (exact, then ignoring case), then a label (ignoring case): names are unique, labels need not be.
  */
-function cleanValues(db, input, s = null) {
+function cleanValues(db, input, s = null, prevValues = null) {
   if (input == null) return {};
   if (!isObj(input)) fail('"values" must be an object of { "column name, label or id": value }.');
   const out = {};
@@ -255,7 +306,7 @@ function cleanValues(db, input, s = null) {
     if (isComputed(col)) fail(`Column "${col.name}" is a ${col.type}; its value is computed.`);
     const r = validate(col, col.type === "relation" && s ? relationInput(s, col, value) : value);
     if (!r.ok) fail(`Column "${col.name}": ${r.error}`);
-    out[col.id] = r.value;
+    out[col.id] = col.type === "json" && r.value != null ? jsonView(col).toIds(r.value, prevValues?.[col.id]) : r.value; // names in, ids stored
   }
   return out;
 }
@@ -269,7 +320,11 @@ const withFormulas = (db, allRows, row, s = null) => {
     if (related.has(db.id)) related.set(db.id, { db, rows: list, byId: new Map(list.map((r) => [r.id, r])) });
     applyRollups(db.columns, [row], related, { titles: s.relTitles, allRows: list });
   }
-  applyFormulas(db.columns, list, s ? { relationTitles: s.relTitles } : {});
+  applyFormulas(db.columns, list, s ? {
+    relationTitles: s.relTitles,
+    db,
+    databases: [...formulaReferencedDbIds(s.pages, db)].map((id) => s.pageMap.get(id)).filter(Boolean).map((p) => ({ db: p, rows: s.rowsOf(p.id), title: (r) => relRowTitle(p, r) }))
+  } : {});
   return row;
 };
 
@@ -308,6 +363,12 @@ export const TOOLS = [
     inputSchema: obj({ query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 }, includeArchived: { type: "boolean" } }, ["query"]),
     annotations: { readOnlyHint: true },
     write: false
+  },
+  {
+    name: "list_files",
+    description: "List the files stored with the workspace (images and attachments in each repository's files/ folder): id, name, type, size, checksum, alt text, caption, the repository they are in. The content of a file is never returned. Only files of repositories the assistant may read are listed.",
+    inputSchema: obj({}),
+    annotations: { readOnlyHint: true },
   },
   {
     name: "get_reference",
@@ -430,6 +491,17 @@ const handlers = {
     };
     walk(null, 0);
     return json({ pages: out, canCreateRepository: s.allowed(null, "create") });
+  },
+
+  async list_files(store) {
+    const s = await snapshot(store);
+    const all = await store.listFiles();
+    const out = [];
+    for (const f of all) {
+      if (f.repoId ? !s.readable(f.repoId) : !s.allowed(null, "read")) continue;
+      out.push({ id: f.id, name: f.name, type: f.type, size: f.size, sha256: f.sha256, ...(f.width ? { width: f.width, height: f.height } : {}), ...(f.alt ? { alt: f.alt } : {}), ...(f.caption ? { caption: f.caption } : {}), repositoryId: f.repoId, repository: f.repoId ? s.pageMap.get(f.repoId)?.title || "Untitled" : null });
+    }
+    return json({ files: out });
   },
 
   async read_page(store, args) {
@@ -585,7 +657,7 @@ const handlers = {
       s.need(pageId, "read");
       repo = repoFor(s, pageId);
     }
-    const r = evalExpression(expr, formulaEnv(s, repo));
+    const r = evalExpression(expr, { ...formulaEnv(s, repo), ...formulaDatabases(s, expr) });
     return json(r.ok ? { ok: true, value: r.value ?? null, shown: formatResult(r.value) } : { ok: false, error: r.error, detail: r.detail });
   },
 
@@ -750,7 +822,7 @@ const handlers = {
     if (!row || !s.isLive(target)) fail(`Denotation: no row with id ${target}.`);
     s.need(target, "edit");
     const db = s.pageMap.get(row.dbId);
-    row.values = { ...row.values, ...cleanValues(db, args.values, s) };
+    row.values = { ...row.values, ...cleanValues(db, args.values, s, row.values) };
     if (body !== undefined) row.blocks = blocksFrom(body, row.blocks);
     row.updatedAt = Date.now();
     withFormulas(db, s.rowsOf(db.id), row, s);

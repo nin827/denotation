@@ -4,6 +4,7 @@ const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const path = require("path");
 const fs = require("fs");
+const { seedIdb } = require("./seed-idb.cjs");
 
 const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8095;
@@ -166,6 +167,7 @@ async function patchOwned(context) {
   await openTerms(page);
   await page.locator('.tm-row[data-term="Branch"] .tm-more').click();
   await page.locator(".menu-item", { hasText: "Delete" }).click();
+  await page.waitForSelector(".modal-actions button:has-text(\"Keep branches\")");
   check(/Keep branches/.test(await page.locator(".modal").last().innerText()), "delete asks about branches");
   await shot(page, "delete-branches");
   await page.locator(".modal-actions button", { hasText: "Keep branches" }).click();
@@ -176,6 +178,8 @@ async function patchOwned(context) {
   // delete a used term: count shown, chips show Not found
   await page.locator('.tm-row[data-term="Solo"] .tm-more').click();
   await page.locator(".menu-item", { hasText: "Delete" }).click();
+  await page.waitForSelector(".modal-actions button.danger, .modal-actions button:has-text(\"Delete\")");
+  await page.waitForFunction(() => /chip/.test(document.querySelector(".modal:last-of-type")?.innerText ?? ""));
   check(/1 chip/.test(await page.locator(".modal").last().innerText()), "delete shows usage count: " + (await page.locator(".modal").last().innerText()));
   await page.locator(".modal-actions button", { hasText: "Delete" }).last().click();
   await page.waitForTimeout(300);
@@ -185,7 +189,12 @@ async function patchOwned(context) {
 
   // ----- reload: data persists -----
   await page.waitForTimeout(800);
-  check(await page.evaluate(() => Object.values(localStorage).some((v) => v.includes("{{term:"))), "chip tokens were saved");
+  check(await page.evaluate(async () => {
+    const db = await new Promise((res, rej) => { const r = indexedDB.open("denotation-data"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const all = await new Promise((res) => { const q = db.transaction("records").objectStore("records").getAll(); q.onsuccess = () => res(q.result); });
+    db.close();
+    return all.some((v) => String(v).includes("{{term:"));
+  }), "chip tokens were saved");
   await page.reload();
   await page.waitForSelector(".side-item");
   await page.locator(".side-item:not(.repo)").first().click();
@@ -198,6 +207,17 @@ async function patchOwned(context) {
   const mp = await phone.newPage();
   mp.on("pageerror", (e) => !KNOWN.test(e.message) && errs.push(`phone pageerror: ${e.message}`));
   await mp.goto(URL);
+  await mp.waitForSelector(".side-item", { state: "attached" });
+  await mp.waitForSelector(".page-title"); // first-run seeding is done; then copy the desktop pages in (storageState carries no IndexedDB)
+  await seedIdb(mp, { pages: await page.evaluate(async () => {
+    const db = await new Promise((res, rej) => { const r = indexedDB.open("denotation-data"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const keys = await new Promise((res) => { const q = db.transaction("records").objectStore("records").getAllKeys(); q.onsuccess = () => res(q.result); });
+    const out = [];
+    for (const k of keys) if (String(k).startsWith("pages:")) out.push(JSON.parse(await new Promise((res) => { const q = db.transaction("records").objectStore("records").get(k); q.onsuccess = () => res(q.result); })));
+    db.close();
+    return out;
+  }) });
+  await mp.reload();
   await mp.waitForSelector(".side-item", { state: "attached" });
   const open = mp.locator("#side-open, .side-toggle, [aria-label='Open sidebar'], [aria-label='Menu']").first();
   await mp.evaluate(() => { const r = [...document.querySelectorAll(".side-item")].find((x) => !x.classList.contains("repo")); r?.click(); });

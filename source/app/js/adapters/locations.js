@@ -293,7 +293,11 @@ const notFound = (e) => e?.name === "NotFoundError" || e?.name === "TypeMismatch
 
 /** Wrap a FileSystemDirectoryHandle in the provider interface. */
 export function folderProvider(dir) {
-  const sub = async (name, create) => dir.getDirectoryHandle(name, { create });
+  const sub = async (path, create) => {
+    let d = dir;
+    for (const part of path.split("/")) d = await d.getDirectoryHandle(part, { create }); // nested folders: "<repo>/pages"
+    return d;
+  };
   const split = (path) => {
     const i = path.lastIndexOf("/");
     return i < 0 ? [null, path] : [path.slice(0, i), path.slice(i + 1)];
@@ -332,6 +336,46 @@ export function folderProvider(dir) {
         await w.close();
       }
     },
+    /** A file's bytes (Uint8Array), or null when it is missing. */
+    async readBytes(path) {
+      try {
+        const [d, f] = await parent(path, false);
+        return new Uint8Array(await (await (await d.getFileHandle(f)).getFile()).arrayBuffer());
+      } catch (e) {
+        if (notFound(e)) return null;
+        throw e;
+      }
+    },
+    /** Write bytes (the provider's write replaces the file atomically on close). */
+    async writeBytes(path, bytes) {
+      const [d, f] = await parent(path, true);
+      const fh = await d.getFileHandle(f, { create: true });
+      const w = await fh.createWritable();
+      try {
+        await w.write(bytes);
+      } finally {
+        await w.close();
+      }
+    },
+    /** A file's size in bytes, or null when it is missing. */
+    async size(path) {
+      try {
+        const [d, f] = await parent(path, false);
+        return (await (await d.getFileHandle(f)).getFile()).size;
+      } catch (e) {
+        if (notFound(e)) return null;
+        throw e;
+      }
+    },
+    /** Remove an EMPTY folder (a folder with anything in it is left alone). */
+    async removeDir(path) {
+      try {
+        const [d, f] = await parent(path, false);
+        await d.removeEntry(f);
+      } catch (e) {
+        if (!notFound(e) && e?.name !== "InvalidModificationError") throw e;
+      }
+    },
     async remove(path) {
       try {
         const [d, f] = await parent(path, false);
@@ -343,7 +387,7 @@ export function folderProvider(dir) {
     async list(path) {
       let d;
       try {
-        d = await sub(path, false);
+        d = path ? await sub(path, false) : dir;
       } catch (e) {
         if (notFound(e)) return [];
         throw e;

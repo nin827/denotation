@@ -1,5 +1,7 @@
 import { check, outerCall, formulaShown } from "./formula.js";
-import { parseType, specOf, summary as jsonSummary } from "./typespec.js";
+import { parseType } from "./typespec.js";
+import { jsonView, jsonTypeLabel } from "./typeLibrary.js";
+import { sanitizeTree } from "./typeTree.js";
 import { relationTitles } from "./relationIndex.js";
 import { cleanIcon } from "./terms.js";
 import { normBg } from "./blocks/model.js";
@@ -10,18 +12,18 @@ import { columnNameProblem, labelProblem } from "./columnNames.js";
 import { validateStructured, configProblem as structuredProblem, summaryStructured } from "./structured.js";
 
 export const SCALAR_TYPES = ["text", "number", "checkbox", "date"];
-export const COLUMN_TYPES = [...SCALAR_TYPES, "select", "multiSelect", "relation", "rollup", "dictionary", "array", "json", "structured", "formula"];
+export const COLUMN_TYPES = [...SCALAR_TYPES, "select", "multiSelect", "relation", "rollup", "backlink", "dictionary", "array", "json", "structured", "formula"];
 /** Display names of column types (sentence case), for pickers and descriptions. */
 export const COLUMN_TYPE_LABELS = {
   text: "Text", number: "Number", checkbox: "Checkbox", date: "Date", select: "Select", multiSelect: "Choice",
-  relation: "Relation", rollup: "Rollup", dictionary: "Dictionary", array: "Array", json: "Custom (JSON)",
+  relation: "Relation", rollup: "Rollup", backlink: "Back-reference", dictionary: "Dictionary", array: "Array", json: "Custom (JSON)",
   structured: "Structured", formula: "Formula"
 };
 const columnTypeName = (type) => COLUMN_TYPE_LABELS[type] ?? String(type ?? "");
 /** Columns whose value is structured (edited in a dialog, shown as a summary). */
 export const isComposite = (col) => col?.type === "array" || col?.type === "dictionary" || col?.type === "json";
-/** Columns whose value is computed (formula, rollup): cached in row.values, never typed in. */
-export const isComputed = (col) => col?.type === "formula" || col?.type === "rollup";
+/** Columns whose value is computed (formula, rollup, backlink): never typed in. Formulas and rollups are cached in row.values; backlinks are only filled in memory (relations.js). */
+export const isComputed = (col) => col?.type === "formula" || col?.type === "rollup" || col?.type === "backlink";
 /** Rollup functions: what a rollup column computes over the related rows' values of its target column. */
 export const ROLLUP_FNS = [
   { id: "show", label: "Show values" },
@@ -266,6 +268,9 @@ function normalize(col, value) {
     case "formula":
     case "rollup":
       return value === void 0 ? null : value;
+    // a backlink is computed from the source database's rows and never stored: whatever is given is dropped (undefined)
+    case "backlink":
+      return void 0;
     // Custom (JSON): any JSON value is stored as written; mismatches with the type text are flagged, never dropped
     case "json":
       return value === void 0 ? null : value;
@@ -302,6 +307,8 @@ export function defaultValue(col) {
     case "multiSelect":
     case "relation":
       return [];
+    case "backlink": // computed in memory, never stored: no default (callers skip undefined)
+      return void 0;
     case "structured":
       return [];
     case "dictionary":
@@ -378,6 +385,11 @@ export function validateColumn(col, ctx = null) {
       if (!t || t.type !== "database" || t.sourceId) return "The related database was not found";
     }
   }
+  if (col.type === "backlink") {
+    // shape only: a removed source never blocks saving (the cell shows "Source removed")
+    if (typeof cfg.target !== "string" || !ID_LIKE.test(cfg.target)) return "The back-reference needs its source database";
+    if (typeof cfg.relation !== "string" || !cfg.relation) return "The back-reference needs its source relation column";
+  }
   if (col.type === "rollup") {
     if (typeof cfg.relation !== "string" || !cfg.relation) return "Choose a relation column";
     if (typeof cfg.target !== "string" || !cfg.target) return "Choose the column to roll up";
@@ -393,11 +405,12 @@ export function validateColumn(col, ctx = null) {
     }
     if (ctx?.columns) {
       const rel = ctx.columns.find((c) => c.id === cfg.relation);
-      if (!rel || rel.type !== "relation") return "The relation column was not found";
+      if (!rel || (rel.type !== "relation" && rel.type !== "backlink")) return "The relation column was not found";
       if (ctx.getDb) {
         const t = ctx.getDb(rel.config?.target);
         const tc = t?.columns?.find((c) => c.id === cfg.target);
         if (!tc) return "The rolled-up column was not found";
+        if (tc.type === "backlink") return "A back-reference column of another database cannot be rolled up";
         if (tc.id === col.id) return "A rollup cannot roll up itself";
       }
     }
@@ -430,8 +443,12 @@ export function validateColumn(col, ctx = null) {
   }
   if (col.type === "json") {
     if (col.typeText != null && typeof col.typeText !== "string") return "Type must be text";
-    const r = parseType(col.typeText ?? "");
-    if (!r.ok) return `Type: ${r.error}`;
+    if (col.typeRef != null && (typeof col.typeRef !== "string" || !col.typeRef)) return "Linked type must be an id";
+    if (col.schema != null && !sanitizeTree(col.schema)) return "Type tree is not valid";
+    if (col.typeRef == null && col.schema == null) {
+      const r = parseType(col.typeText ?? "");
+      if (!r.ok) return `Type: ${r.error}`;
+    }
   }
   if (col.type === "formula") {
     const r = check(cfg.expr ?? "", { allowRow: true });
@@ -460,10 +477,10 @@ const truncate = (s, n) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 export function summarize(col, value) {
   if (value == null) return "";
   if (col.type === "multiSelect") return Array.isArray(value) ? truncate(choiceLabels(col.config, value).join(", "), 44) : String(value);
-  if (col.type === "relation") return truncate(relationTitles(col, value).join(", "), 44);
+  if (col.type === "relation" || col.type === "backlink") return truncate(relationTitles(col, value).join(", "), 44);
   if (col.type === "structured") return summaryStructured(value, col.config, 44);
   if (col.type === "rollup") return truncate(rollupText(col, value), 44);
-  if (col.type === "json") return jsonSummary(specOf(col.typeText), value, 44);
+  if (col.type === "json") return jsonView(col).summary(value, 44);
   if (col.type === "dictionary") {
     if (typeof value !== "object" || Array.isArray(value)) return truncate(String(value), 44);
     const entries = Object.entries(value);
@@ -485,6 +502,7 @@ export function typeLabel(col) {
   if (col.type === "multiSelect") return "choice";
   if (col.type === "structured") return "structured";
   if (col.type === "relation") return cfg.limit === 1 ? "relation (1)" : "relation";
+  if (col.type === "backlink") return "back-reference";
   if (col.type === "rollup") return `rollup: ${[cfg.fn, cfg.expr ? "formula" : ""].filter(Boolean).join(" + ") || "?"}`;
   return col.type;
 }
@@ -497,11 +515,12 @@ export function describe(col) {
     return cfg.size == null ? `Array of ${cfg.itemType || "text"}, any length` : `Array of ${cfg.itemType || "text"}, exactly ${cfg.size} items`;
   }
   if (col.type === "formula") return `Formula: ${cfg.expr || ""}`;
-  if (col.type === "json") return `Custom (JSON): ${col.typeText || "any"}`;
+  if (col.type === "json") return `Custom (JSON): ${jsonTypeLabel(col)}`;
   if (col.type === "select") return `Select: ${(cfg.options || []).join(", ") || "(no options)"}`;
   if (col.type === "multiSelect") return `Choice${choiceMax(cfg) ? ` (up to ${choiceMax(cfg)})` : ""}${cfg.pairMode === "restrict" ? ", some pairs restricted" : cfg.pairMode === "allow" ? ", only listed pairs" : ""}: ${(cfg.options || []).join(", ") || "(no options)"}`;
   if (col.type === "structured") return `Structured: ${(cfg.lines || []).map((l) => l.header).filter(Boolean).join(", ") || "(no lines)"}`;
   if (col.type === "relation") return `Relation${cfg.limit === 1 ? " (one row)" : ""}: rows of another database`;
+  if (col.type === "backlink") return "Back-reference: the rows of another database that relate to this row (read-only)";
   if (col.type === "rollup") return cfg.expr ? `Rollup: ${cfg.fn ? `${rollupFnLabel(cfg.fn)}, then ` : ""}formula ${cfg.expr} over a related column` : `Rollup: ${rollupFnLabel(cfg.fn)} of a related column`;
   return columnTypeName(col.type);
 }
