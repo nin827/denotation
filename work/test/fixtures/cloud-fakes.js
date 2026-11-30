@@ -248,6 +248,7 @@ export function fakeGraph({ tokens = ["mtoken"] } = {}) {
   };
   // like OneDrive: a folder's eTag changes when its children change (an item added, replaced or removed below it)
   const touchParents = (p) => {
+    if (api.staticFolderTags) return; // like OneDrive for Business may: a folder's eTag doesn't follow its children
     const parts = p.split("/");
     for (let i = 1; i < parts.length; i++) {
       const d = items.get(parts.slice(0, i).join("/"));

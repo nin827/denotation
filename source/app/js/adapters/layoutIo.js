@@ -17,7 +17,11 @@
 //   - the app records the folder names it manages in the manifest (`folders: { <repoId>: name | [names] }`, written before
 //     a repo.json goes into a new folder). A folder whose repo.json claims a recorded repository under a name that isn't
 //     recorded (the user's copy of "Notes" as "Notes backup") is the user's: only its tombstones and files are read, and
-//     nothing in it is ever written, moved or removed (see liveClaims).
+//     nothing in it is ever written, moved or removed (see liveClaims);
+//   - each repository folder the app (or the MCP server) creates or moves into also holds a marker, MARKER_FILE, naming
+//     the folder itself; written before its repo.json. A copy made by hand carries the original's marker, which names
+//     another folder that claims the same repository: it is the user's whatever the record or the timestamps say. No
+//     marker (an earlier build), or one naming a folder that is gone (renamed by hand): the record decides.
 import { validPage, validRow } from "../vault.js";
 import { stableJson, stamp, keyOf } from "../sync.js";
 import { WORKSPACE_DIR, TEMP_DIR, REPO_FILE, FILES_DIR, SUBDIRS, LEGACY_DIRS, recordPath, tombstonePath, filePath, assignFolders, placer } from "../layout.js";
@@ -88,8 +92,33 @@ const isOurName = (n) => FILE_RE.test(n) || n === REPO_FILE || !!parseFileName(n
 /** Is `path` inside one of the user's folders (ctx.keep: copies of a repository folder the app doesn't manage)? Never touched. */
 export const isKept = (ctx, path) => !!ctx?.keep?.size && ctx.keep.has(String(path).split("/")[0]);
 
-// ---------- the folders the app manages (manifest `folders`) ----------
+// ---------- the folders the app manages (manifest `folders`, and a marker in each folder) ----------
 export const FOLDERS_KEY = "folders";
+/** The marker in a repository folder: { app: "denotation", folder: "<that folder's own name>" } (plain JSON, never encrypted). */
+export const MARKER_FILE = ".denotation-folder";
+export const markerText = (folder) => JSON.stringify({ app: "denotation", folder });
+/** The folder name a marker holds, or null when it can't be read as one. */
+export function parseMarker(text) {
+  try {
+    const m = JSON.parse(text);
+    return m && typeof m === "object" && typeof m.folder === "string" && m.folder.length > 0 && m.folder.length <= 255 ? m.folder : null;
+  } catch {
+    return null;
+  }
+}
+/** "self" when the marker names `folder`, "other" when it names another folder, undefined when there is none (or it can't be read). readLocation counts "other" only when the folder it names claims the same repository. */
+export const markOf = (name, folder) => (name == null ? undefined : samePath(name, folder) ? "self" : "other");
+/**
+ * Write the marker of `folder` unless it already names the folder (ctx.markers: Map(norm(folder) -> name) from
+ * readLocation, kept up to date here). Goes before a repo.json is written there.
+ */
+export async function ensureMarker(ctx, folder) {
+  if (!folder || folder === WORKSPACE_DIR) return;
+  const have = ctx.markers?.get(norm(folder));
+  if (have != null && samePath(have, folder)) return;
+  await ctx.writeText(`${folder}/${MARKER_FILE}`, markerText(folder));
+  ctx.markers?.set(norm(folder), folder);
+}
 const ID_RE = /^[A-Za-z0-9-]{1,100}$/;
 const okName = (n) => typeof n === "string" && n.length > 0 && n.length <= 255 && !n.includes("/") && n !== "." && n !== "..";
 /**
@@ -115,21 +144,27 @@ export function recordedFolders(manifest) {
 }
 /**
  * Which of the folders that claim one repository (their repo.json has its id) hold its live data.
- *   claims: [{ folder, rec }] (rec = that folder's repo.json); names: the recorded folder names (undefined = not recorded);
- *   deletedAt: the repository's tombstone, if any.
- * Not recorded -> all (an earlier build or another writer made them; they are recorded at the next write, duplicates too,
+ *   claims: [{ folder, rec, mark }] (rec = that folder's repo.json; mark = markOf its marker); names: the recorded folder
+ *   names (undefined = not recorded); deletedAt: the repository's tombstone, if any.
+ * A marker decides first: one naming its own folder is live, one naming another folder is the user's copy ("moved": it
+ * names a folder that is gone, renamed or moved by hand; the record decides, as below, but never by timestamps). For the
+ * claims without a marker: not recorded -> all (an earlier build or another writer made them; they are recorded at the next write, duplicates too,
  * since nobody can tell which is the copy). Recorded -> the claims under a recorded name, plus a claim whose repo.json is
  * newer than all of those (a writer that doesn't record folders moved the repository). None of the recorded names left
  * (the folder was renamed by hand) -> all, adopted. Recorded as deleted (empty list) -> only a claim newer than the delete.
  */
 export function liveClaims(claims, names, deletedAt) {
-  if (names === undefined) return claims;
-  const listed = claims.filter((c) => names.some((n) => samePath(n, c.folder)));
+  const self = claims.filter((c) => c.mark === "self");
+  const rest = claims.filter((c) => c.mark !== "self" && c.mark !== "other"); // no marker, or "moved" (it names a folder that is gone)
+  const pick = (keep) => claims.filter((c) => c.mark === "self" || keep.includes(c)); // in the order given
+  if (names === undefined) return pick(rest);
+  const listed = [...self, ...rest.filter((c) => names.some((n) => samePath(n, c.folder)))];
   let top;
   if (!names.length) top = Number(deletedAt) > 0 ? Number(deletedAt) : Infinity;
-  else if (!listed.length) return claims;
+  else if (!listed.length) return pick(rest);
   else top = Math.max(...listed.map((c) => stamp(c.rec)));
-  return claims.filter((c) => listed.includes(c) || stamp(c.rec) > top);
+  // the newer-repo.json rule is for writers that don't mark folders; a folder with a marker (one naming a folder that is gone) never needs it
+  return pick(rest.filter((c) => listed.includes(c) || (c.mark === undefined && stamp(c.rec) > top)));
 }
 const recordJson = (m) => stableJson(Object.fromEntries([...(m ?? new Map())].sort(([a], [b]) => cmpStr(a, b))));
 /**
@@ -198,7 +233,7 @@ const readManifestJson = async (ctx) => {
  * they are also in `foreign` (their names are never given to a repository).
  */
 export async function readLocation(ctx, { withFiles = true } = {}) {
-  const snap = { recs: { pages: new Map(), rows: new Map() }, tombs: new Map(), repos: new Map(), folderRepo: new Map(), claimed: new Set(), unclaimed: new Set(), foreign: new Set(), userCopies: new Set(), shells: new Set(), repoCopies: new Map(), files: new Map(), skipped: [], strays: 0, recorded: null };
+  const snap = { recs: { pages: new Map(), rows: new Map() }, tombs: new Map(), repos: new Map(), folderRepo: new Map(), claimed: new Set(), unclaimed: new Set(), foreign: new Set(), userCopies: new Set(), shells: new Set(), repoCopies: new Map(), files: new Map(), skipped: [], strays: 0, recorded: null, markers: new Map() };
   const addRec = (col, rec, path, folder, text) => {
     const copy = { path, folder, rec, text };
     const cur = snap.recs[col].get(rec.id);
@@ -298,11 +333,12 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
       continue;
     }
     if (!has(REPO_FILE, "file")) {
-      // an empty shell (what a stopped rename leaves) is nobody's: it may be tidied away and its name used again
-      let shell = entries.every((e) => e.kind === "directory" && SUBDIRS.includes(e.name));
+      // an empty shell (what a stopped rename leaves; its marker doesn't count) is nobody's: it may be tidied away and its name used again
+      const inside = entries.filter((e) => !(e.name === MARKER_FILE && e.kind === "file"));
+      let shell = inside.every((e) => e.kind === "directory" && SUBDIRS.includes(e.name));
       let ours = shell;
       if (shell) {
-        for (const e of entries) {
+        for (const e of inside) {
           const inner = await ctx.list(`${folder}/${e.name}`);
           if (inner.length) shell = false;
           if (inner.some((x) => x.kind !== "file" || !isOurName(x.name))) ours = false;
@@ -329,7 +365,12 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
     if (!rec || !validPage(rec) || rec.type !== "repo") {
       throw Object.assign(new Error(`${path} can't be read (the file is damaged, or the location didn't return it). Nothing was changed; fix or remove that file and sync again.`), { code: "unreadable" });
     }
-    dirs.push({ folder, has, live: false, claim: { path, folder, rec, text } });
+    let marker = null;
+    if (has(MARKER_FILE, "file")) {
+      marker = parseMarker((await ctx.readText(`${folder}/${MARKER_FILE}`)) ?? ""); // unreadable: as if there were none (the record decides)
+      if (marker != null) snap.markers.set(norm(folder), marker);
+    }
+    dirs.push({ folder, has, live: false, claim: { path, folder, rec, text, marker } });
   }
   const rootNames = new Set(root.map((e) => e.name));
   // 2. tombstones, from every folder (the user's copies too: a delete is a delete wherever its mark is) and the flat strays
@@ -339,6 +380,9 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
   const byRepo = new Map(); // repoId -> [claim]
   for (const d of dirs) if (d.claim) (byRepo.get(d.claim.rec.id) ?? byRepo.set(d.claim.rec.id, []).get(d.claim.rec.id)).push(d.claim);
   for (const [id, claims] of byRepo) {
+    // a marker naming another folder that claims this repository: a copy of it. Naming a folder that is gone: the folder was
+    // moved or renamed by hand, so the record decides (as without a marker)
+    for (const c of claims) c.mark = c.marker != null && !samePath(c.marker, c.folder) && !claims.some((d) => samePath(d.folder, c.marker)) ? "moved" : markOf(c.marker, c.folder);
     const live = new Set(liveClaims(claims, snap.recorded?.get(id), snap.tombs.get(keyOf("pages", id))?.deletedAt));
     for (const c of claims) {
       const d = dirs.find((x) => x.claim === c);
@@ -388,6 +432,7 @@ export async function settleRecord(ctx, col, rec, folder, copies = [], claimed =
     throw new Error(`The folder "${folder}" has no repo.json yet; not writing into it.`);
   }
   const path = recordPath(folder, col, rec);
+  if (col === "pages" && rec.type === "repo") await ensureMarker(ctx, folder); // the folder names itself before it is claimed
   await ctx.writeText(path, await ctx.encode(col, rec.id, rec));
   // never "stale" when the path is the same one spelled differently (a case-only rename on a case-insensitive storage)
   const stale = copies.filter((c) => !samePath(c.path, path));
@@ -412,7 +457,7 @@ export async function dropOldRepoFiles(ctx, loc, folders) {
     for (const c of [...copies]) {
       if (samePath(c.folder, want)) continue;
       await pruneEmpty(ctx, [c.folder]);
-      const left = (await ctx.list(c.folder)).filter((e) => e.name !== REPO_FILE);
+      const left = (await ctx.list(c.folder)).filter((e) => e.name !== REPO_FILE && e.name !== MARKER_FILE);
       if (left.length) continue; // still holds something: stays claimed, tried again next sync
       const rec = loc.recs.pages.get(id)?.rec;
       if (!rec) continue;
@@ -421,6 +466,8 @@ export async function dropOldRepoFiles(ctx, loc, folders) {
       const old = text == null ? null : await ctx.decode(text, "pages", null);
       if (text != null && !(old && old.id === id && stamp(old) <= stamp(rec))) continue;
       if (text != null) await ctx.remove(c.path);
+      await ctx.remove(`${c.folder}/${MARKER_FILE}`); // after the repo.json: a marker alone claims nothing
+      ctx.markers?.delete(norm(c.folder));
       loc.repoCopies.set(id, copies.filter((x) => x.path !== c.path));
       loc.claimed.delete(c.folder);
       if (ctx.removeDir) await ctx.removeDir(c.folder).catch(() => {});
@@ -469,7 +516,12 @@ export async function pruneEmpty(ctx, folders) {
         const p = `${folder}/${sub.name}`;
         if (!(await ctx.list(p)).length) await ctx.removeDir(p);
       }
-      if (!(await ctx.list(folder)).length) await ctx.removeDir(folder);
+      const rest = await ctx.list(folder);
+      if (rest.length === 1 && rest[0].name === MARKER_FILE && rest[0].kind === "file") {
+        await ctx.remove(`${folder}/${MARKER_FILE}`); // a marker alone (no repo.json) claims nothing
+        ctx.markers?.delete(norm(folder));
+      } else if (rest.length) continue;
+      await ctx.removeDir(folder);
     } catch (e) {
       if (isPermission(e) || e?.code === "locked") throw e;
       // a folder we can't tidy stays as it is

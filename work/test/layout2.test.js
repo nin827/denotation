@@ -1004,3 +1004,72 @@ test("folders: an encrypted location (folders named by id) leaves a user's copy 
   assert.equal((await b.cache.get("pages", "d1")).title, "Page v2");
   assert.deepEqual(manifest(dir).folders, { r1: "r1" });
 });
+
+test("folders: each repository folder names itself in a marker; a copy carries the original's marker and stays out even with a newer repo.json", async () => {
+  const dir = fakeFs("Vault");
+  const a = device();
+  await a.cache.set("pages", "r1", repo("r1", "Notes"));
+  await a.cache.set("pages", "d1", doc("d1", "Intro", "r1"));
+  await a.adapter.connect(dir);
+  assert.equal(readJson(dir, "Notes/.denotation-folder").folder, "Notes");
+  copyFolder(dir, "Notes", "Notes backup");
+  // the copy's repo.json looks newer (a clock that is ahead, an edit by hand): the marker still says it's a copy
+  dir.put("Notes backup/repo.json", json(repo("r1", "Notes", { updatedAt: T0 + 9_000_000 })));
+  dir.put("Notes backup/pages/extra.json", json(doc("extra", "Copy only", "r1")));
+  const copy = snapshotOf(dir, "Notes backup/");
+  await a.adapter.syncNow();
+  const b = device();
+  await b.adapter.connect(dir);
+  assert.equal(await b.cache.get("pages", "extra"), null);
+  assert.equal((await b.cache.get("pages", "r1")).updatedAt, T0 + 1);
+  assert.deepEqual(snapshotOf(dir, "Notes backup/"), copy);
+  // a rename moves the marker with the repository; the old folder goes completely
+  await a.adapter.set("pages", "r1", { ...(await a.cache.get("pages", "r1")), title: "Journal", updatedAt: T0 + 100 });
+  await a.adapter.syncNow();
+  assert.equal(readJson(dir, "Journal/.denotation-folder").folder, "Journal");
+  assert.equal(dir.dirs().includes("Notes"), false);
+  assert.deepEqual(snapshotOf(dir, "Notes backup/"), copy, "the copy's marker names a folder that is gone: the record keeps it out");
+  const c = device();
+  await c.adapter.connect(dir);
+  assert.equal(await c.cache.get("pages", "extra"), null);
+  assert.equal((await c.cache.get("pages", "r1")).title, "Journal");
+});
+
+test("folders: a move whose record a concurrent writer dropped is still live by its marker (encryption on, unchanged repo.json)", async () => {
+  const enc = await encSetup();
+  const dir = fakeFs("Vault");
+  const a = encDevice(enc);
+  await a.cache.set("pages", "r1", repo("r1", "Secret"));
+  for (const id of ["d1", "d2", "d3"]) await a.cache.set("pages", id, doc(id, `Page ${id}`, "r1"));
+  await a.adapter.connect(dir);
+  assert.ok(dir.exists("Secret/.denotation-folder"));
+  // another writer's manifest write lands over ours and loses the new name; the move stops halfway
+  let dropped = false;
+  let moved = 0;
+  dir.hooks.beforeWrite = (p, data) => {
+    if (p === "denotation.json" && !dropped) {
+      const m = JSON.parse(new TextDecoder().decode(data));
+      if (JSON.stringify(m.folders ?? {}).includes('"r1"')) {
+        dropped = true;
+        return new TextEncoder().encode(JSON.stringify({ ...m, folders: { r1: "Secret" } }));
+      }
+    }
+    if (p.startsWith("r1/pages/") && ++moved === 2) throw new Error("crash");
+  };
+  await a.adapter.setEncryption(true).catch(() => null);
+  dir.hooks.beforeWrite = null;
+  assert.ok(dropped, "the record lost the new folder");
+  assert.equal(readJson(dir, "r1/.denotation-folder").folder, "r1");
+  assert.ok(dir.files().some((f) => f.startsWith("r1/pages/")), "some pages were moved before the stop");
+  const b = encDevice(enc);
+  await b.adapter.connect(dir);
+  for (const id of ["r1", "d1", "d2", "d3"]) assert.ok(await b.cache.get("pages", id), `${id} found`);
+  // the next sync finishes the move and records the folder again
+  await a.adapter.syncNow();
+  await a.adapter.syncNow();
+  assert.deepEqual(manifest(dir).folders, { r1: "r1" });
+  assert.equal(dir.dirs().includes("Secret"), false);
+  const c = encDevice(enc);
+  await c.adapter.connect(dir);
+  for (const id of ["r1", "d1", "d2", "d3"]) assert.ok(await c.cache.get("pages", id));
+});

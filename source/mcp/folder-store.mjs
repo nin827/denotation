@@ -21,7 +21,7 @@ import { bumpManifest, stableJson, stamp } from "../app/js/sync.js";
 import { manifestEncrypted, isEnvelope } from "../app/js/crypto.js";
 import { LAYOUT_VERSION, WORKSPACE_DIR, TEMP_DIR, REPO_FILE, LEGACY_DIRS, manifestLayout, sanitizeFolderName, repoIdOfPage } from "../app/js/layout.js";
 import { cleanSidecar, parseFileName } from "../app/js/fileMeta.js";
-import { recordedFolders, liveClaims, FOLDERS_KEY } from "../app/js/adapters/layoutIo.js";
+import { recordedFolders, liveClaims, unionFolderRecords, markOf, markerText, FOLDERS_KEY, MARKER_FILE } from "../app/js/adapters/layoutIo.js";
 
 export const ENCRYPTED_MESSAGE = "Denotation: this folder is encrypted; the AI server can't read it. " +
   "To use AI access, turn encryption off in the app (Settings \u2192 Security).";
@@ -52,6 +52,7 @@ export class FolderStore {
     this.exportRoot = exportRoot ? path.resolve(String(exportRoot)) : null; // export outDir must be inside it when set
     this.root = null;
     this.writer = `mcp-${crypto.randomBytes(5).toString("hex")}`; // this server process's writer id for the stamp
+    this.recorded = null; // folders recorded during the current write (bumpStamp puts them back if they were dropped)
   }
 
   async init() {
@@ -129,9 +130,10 @@ export class FolderStore {
       if (rec && valid(rec) && rec.id === m[1]) add(col, rec, path.join(dir, ent.name), folder);
     }
   }
-  /** deletedAt of the newest tombstone for pages/<id> in any of `folders` (and the flat tombstones/), or undefined. */
-  async #repoTombstone(id, folders) {
+  /** deletedAt of the newest tombstone for pages/<id> in any folder of the root (the app reads them all) or the flat tombstones/, or undefined. */
+  async #repoTombstone(id) {
     let at;
+    const folders = (await fs.readdir(this.root, { withFileTypes: true })).filter((e) => e.isDirectory() && e.name !== TEMP_DIR && !LEGACY_DIRS.includes(e.name)).map((e) => e.name);
     for (const f of [...folders, null]) {
       const dir = f === null ? path.join(this.root, TOMBS_DIR) : path.join(this.root, f, TOMBS_DIR);
       if (!(await this.#isRealDir(dir))) continue;
@@ -179,11 +181,17 @@ export class FolderStore {
       const rec = await this.readJson(repoFile);
       if (isEnvelope(rec)) throw new Error(ENCRYPTED_MESSAGE);
       if (!rec || !validPage(rec) || rec.type !== "repo") continue;
-      (claims.get(rec.id) ?? claims.set(rec.id, []).get(rec.id)).push({ folder: ent.name, rec, path: repoFile });
+      const mst = await fs.lstat(path.join(folder, MARKER_FILE)).catch(() => null);
+      const m = mst && mst.isFile() && !mst.isSymbolicLink() ? await this.readJson(path.join(folder, MARKER_FILE)) : null;
+      const marker = typeof m?.folder === "string" && m.folder.length > 0 && m.folder.length <= 255 ? m.folder : null;
+      (claims.get(rec.id) ?? claims.set(rec.id, []).get(rec.id)).push({ folder: ent.name, rec, path: repoFile, marker });
     }
     for (const [id, list] of claims) {
+      // the app's marker rule (layoutIo readLocation): "other" only when the folder it names claims the same repository
+      const same = (a, b) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
+      for (const c of list) c.mark = c.marker != null && !same(c.marker, c.folder) && !list.some((d) => same(d.folder, c.marker)) ? "moved" : markOf(c.marker, c.folder);
       const names0 = recorded?.get(id);
-      const deletedAt = names0 && !names0.length ? await this.#repoTombstone(id, list.map((c) => c.folder)) : undefined;
+      const deletedAt = names0 && !names0.length ? await this.#repoTombstone(id) : undefined;
       for (const c of liveClaims(list, names0, deletedAt)) {
         add("pages", c.rec, c.path, c.folder);
         live.push(c.folder);
@@ -289,7 +297,7 @@ export class FolderStore {
     return dir;
   }
   async #fileIn(parts, name, { forWrite = false } = {}) {
-    if (!FILE_RE.test(name) && name !== REPO_FILE) throw new Error("Denotation: refused unsafe file name.");
+    if (!FILE_RE.test(name) && name !== REPO_FILE && name !== MARKER_FILE) throw new Error("Denotation: refused unsafe file name.");
     const dir = await this.safeDir(parts, { forWrite });
     if (!dir) return null;
     const file = path.join(dir, name);
@@ -333,7 +341,11 @@ export class FolderStore {
     let folder = WORKSPACE_DIR;
     if (rid) folder = repoFolders.get(rid) ?? (col === "pages" && rec.type === "repo" && rec.id === rid ? this.#newFolderName(rec.title, names) : WORKSPACE_DIR);
     const isRepo = col === "pages" && rec.type === "repo";
-    if (isRepo && rid && !repoFolders.has(rid)) await this.recordFolder(rid, folder); // the manifest names a new folder before it exists
+    if (isRepo && rid && !repoFolders.has(rid)) {
+      await this.recordFolder(rid, folder); // the manifest names a new folder before it exists
+      const marker = await this.#fileIn([folder], MARKER_FILE, { forWrite: true }); // then the folder names itself, then repo.json
+      await this.writeAtomic(marker, markerText(folder));
+    }
     const file = await this.#fileIn(isRepo ? [folder] : [folder, col], isRepo ? REPO_FILE : `${rec.id}.json`, { forWrite: true });
     await this.writeAtomic(file, text);
     // other copies (the record used to be in another folder, or flat): removed only after the new one is in place
@@ -358,6 +370,7 @@ export class FolderStore {
     if (manifestEncrypted(prev)) throw new Error(ENCRYPTED_MESSAGE);
     const raw = prev[FOLDERS_KEY] && typeof prev[FOLDERS_KEY] === "object" && !Array.isArray(prev[FOLDERS_KEY]) ? prev[FOLDERS_KEY] : {};
     const had = recordedFolders({ [FOLDERS_KEY]: raw })?.get(repoId) ?? [];
+    this.recorded = unionFolderRecords(this.recorded, { [repoId]: name }); // put back by bumpStamp if another writer drops it meanwhile
     if (had.some((n) => n.toLowerCase() === name.toLowerCase())) return;
     const list = [...had, name];
     await this.writeAtomic(file, JSON.stringify({ ...prev, [FOLDERS_KEY]: { ...raw, [repoId]: list.length === 1 ? list[0] : list } }, null, 2));
@@ -375,7 +388,11 @@ export class FolderStore {
     if (st && (st.isSymbolicLink() || !st.isFile())) throw new Error("Denotation: denotation.json is not a plain file; refusing to use it.");
     const prev = st ? await this.readJson(file) : null;
     if (manifestEncrypted(prev)) throw new Error(ENCRYPTED_MESSAGE);
-    await this.writeAtomic(file, JSON.stringify(bumpManifest(prev, this.writer, Date.now()), null, 2));
+    const next = bumpManifest(prev, this.writer, Date.now());
+    // the folders this server recorded during the call, in case a concurrent writer dropped them
+    const folders = this.recorded ? unionFolderRecords(next[FOLDERS_KEY], this.recorded) : undefined;
+    this.recorded = null;
+    await this.writeAtomic(file, JSON.stringify(folders ? { ...next, [FOLDERS_KEY]: folders } : next, null, 2));
   }
 
   /**

@@ -59,7 +59,7 @@ import { planSync, applyPlan, summarize, conflictCount, keyOf, stamp, isNoop, TO
 import { createLocationRegistry, asProvider, sameCloudFolder, loadSyncSettings, saveSyncSettings, clampPushMinutes, loadWriterId } from "./locations.js";
 import { KEYS_FILE, isEnvelope, encryptText, decryptText, sanitizeKeyFile, encFields, manifestEncrypted, sealBytes, openBytes, isSealedBytes } from "../crypto.js";
 import { LAYOUT_VERSION, WORKSPACE_DIR, LEGACY_DIRS, manifestLayout, recordPath, placer, repoIdOf, ownerOf, filePath, assignFolders } from "../layout.js";
-import { readLocation, planFolders, settleRecord, settleTombstone, settleFile, relocateFile, readFileBytes, pruneEmpty, migrateFlat, removeCopy, dropOldRepoFiles, moveTombstones, samePath, isKept, nextFolderRecord, recordedFolders, FOLDERS_KEY } from "./layoutIo.js";
+import { readLocation, planFolders, settleRecord, settleTombstone, settleFile, relocateFile, readFileBytes, pruneEmpty, migrateFlat, removeCopy, dropOldRepoFiles, moveTombstones, samePath, isKept, nextFolderRecord, recordedFolders, unionFolderRecords, ensureMarker, FOLDERS_KEY, MARKER_FILE } from "./layoutIo.js";
 import { registerFlushHook } from "./indexeddb.js";
 import { MAX_CLOUD_ORIGINAL_BYTES, cloudWarning } from "./oauth.js";
 import { collectFileRefs, sha256Hex, bytesName, parseFileName } from "../fileMeta.js";
@@ -292,9 +292,14 @@ export function createFolderAdapter(cache, {
    * Main: after changing the folder, bump the manifest stamp. `before` is the manifest read when this sync
    * started; if another writer changed it meanwhile, `seen` stays at `before` so the next check pulls.
    */
+  /** The folder record this device last wrote to `l`, put back into any manifest it writes (another writer may have dropped a name meanwhile). */
+  const withOwnFolders = (l, m) => {
+    const folders = l.ownFolders ? unionFolderRecords(m[FOLDERS_KEY], l.ownFolders) : undefined;
+    return folders ? { ...m, [FOLDERS_KEY]: folders } : m;
+  };
   const stampManifest = async (l, before) => {
     const cur = await readManifestFile(l.provider);
-    const next = { ...bumpManifest(cur, writer, Date.now()), ...encFields(cur) };
+    const next = withOwnFolders(l, { ...bumpManifest(cur, writer, Date.now()), ...encFields(cur) });
     await writeFile(l, MANIFEST, JSON.stringify(next, null, 2));
     l.seen = sameStamp(manifestStamp(cur), manifestStamp(before)) ? manifestStamp(next) : manifestStamp(before);
     l.manifestOk = true;
@@ -305,7 +310,7 @@ export function createFolderAdapter(cache, {
   const markManifest = async (l, patch) => {
     const cur = await readManifestFile(l.provider);
     const base = cur && Object.keys(cur).length ? cur : JSON.parse(manifestText());
-    const next = { ...bumpManifest(base, writer, Date.now()), ...encFields(cur) };
+    const next = withOwnFolders(l, { ...bumpManifest(base, writer, Date.now()), ...encFields(cur) });
     if (typeof base.exportedAt === "string") next.exportedAt = base.exportedAt.slice(0, 40);
     for (const [k, v] of Object.entries(patch)) {
       if (v === undefined) delete next[k];
@@ -370,7 +375,8 @@ export function createFolderAdapter(cache, {
       if (ent.kind !== "directory" || ent.name === "_temporary" || LEGACY_DIRS.includes(ent.name)) continue;
       const entries = await l.provider.list(ent.name);
       const has = (n, kind) => entries.some((e) => e.name === n && e.kind === kind);
-      const oursOnly = entries.length > 0 && entries.every((e) => e.kind === "directory" && ["pages", "rows", "tombstones", "files"].includes(e.name)); // what a deleted repository leaves
+      const inside = entries.filter((e) => !(e.name === MARKER_FILE && e.kind === "file")); // the folder marker is never encrypted
+      const oursOnly = inside.length > 0 && inside.every((e) => e.kind === "directory" && ["pages", "rows", "tombstones", "files"].includes(e.name)); // what a deleted repository leaves
       if (ent.name !== WORKSPACE_DIR && !has("repo.json", "file") && !oursOnly) continue; // not a repository folder: not ours
       if (has("repo.json", "file")) out.push({ path: `${ent.name}/repo.json`, dir: "pages", id: null, kind: "json" });
       for (const dir of ENC_DIRS) {
@@ -619,8 +625,9 @@ export function createFolderAdapter(cache, {
    * stays as it is. A manifest that is missing or can't be read is never rewritten (nothing is recorded: every folder
    * that claims a repository stays live).
    */
-  async function recordFolders(l, loc, folders) {
-    if (loc.recorded && !nextFolderRecord({ [FOLDERS_KEY]: Object.fromEntries(loc.recorded) }, loc, folders)) return; // nothing to change: no read
+  async function recordFolders(l, loc, folders, { reread = false } = {}) {
+    // nothing to change: no read (reread: always read and re-assert, since a concurrent writer may have dropped a name)
+    if (!reread && loc.recorded && !nextFolderRecord({ [FOLDERS_KEY]: Object.fromEntries(loc.recorded) }, loc, folders)) return;
     const cur = await readManifestFile(l.provider);
     if (!cur || typeof cur !== "object" || !Object.keys(cur).length) return;
     const next = nextFolderRecord(cur, loc, folders);
@@ -630,6 +637,7 @@ export function createFolderAdapter(cache, {
     }
     await writeFile(l, MANIFEST, JSON.stringify({ ...cur, [FOLDERS_KEY]: next }, null, 2));
     loc.recorded = recordedFolders({ [FOLDERS_KEY]: next });
+    l.ownFolders = next;
   }
   const noteRepo = (loc, id, path, folder) => {
     const prev = loc.repoCopies.get(id) ?? [];
@@ -683,6 +691,7 @@ export function createFolderAdapter(cache, {
       if (!e || !want) continue;
       if (samePath(e.path, recordPath(want, "pages", e.rec)) && e.copies.length === 1) {
         claimed.add(want);
+        await ensureMarker(ctx, want); // a folder from an earlier build gets its marker
         continue;
       }
       const path = await settleRecord(ctx, "pages", e.rec, want, e.copies, claimed, []);
@@ -856,6 +865,8 @@ export function createFolderAdapter(cache, {
     const place = placer(placePages, folders);
     ctx.own = new Set([...folders.values(), WORKSPACE_DIR]); // places the app manages: anywhere else only an identical copy is removed
     ctx.keep = loc.userCopies; // the user's copies of a repository folder: never written, moved or removed
+    ctx.markers = loc.markers;
+    l.ownFolders = null; // set again by this sync's record
     const claimed = loc.claimed;
     const io = remoteIo(l, ctx, loc, place, claimed);
     const writes = direction !== "pull";
@@ -897,7 +908,7 @@ export function createFolderAdapter(cache, {
       // last: an old repo.json (and its folder) goes only once its records, tombstones and files have all moved
       await pruneEmpty(ctx, [...moved.touched, ...snapOldFolders(loc, folders), ...loc.shells]);
       await dropOldRepoFiles(ctx, loc, folders);
-      await recordFolders(l, loc, folders); // the old names whose repo.json is gone leave the record
+      await recordFolders(l, loc, folders, { reread: true }); // the old names whose repo.json is gone leave the record
     }
     l.v2 = { loc, folders };
     l.fileProblems = fileCounts.errors ?? [];
@@ -1109,6 +1120,7 @@ export function createFolderAdapter(cache, {
     const ctx = ctxFor(l);
     ctx.own = new Set([...loc.repos.values(), WORKSPACE_DIR]);
     ctx.keep = loc.userCopies;
+    ctx.markers = loc.markers;
     // a repo.json goes into a folder only once the manifest records that folder for it
     const recordFolder = async (rid, folder) => {
       if (loc.recorded?.get(rid)?.some((n) => samePath(n, folder))) return;

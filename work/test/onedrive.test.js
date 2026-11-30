@@ -150,6 +150,20 @@ test("removeDir: only an empty folder goes, with If-Match; a file another device
   assert.equal(graph.stats.del, dels);
   // missing folder: nothing happens
   await p.removeDir("Nope");
+  // a service whose folder eTag doesn't change with its children: the re-read metadata (child count) still catches a write
+  graph.staticFolderTags = true;
+  graph.put(F, "Old/files/.keep", "x");
+  await p.remove("Old/files/.keep");
+  let metas = 0;
+  graph.before = (u, method) => {
+    if (method === "GET" && /Old\/files:\?/.test(u) && ++metas === 2) graph.put(F, "Old/files/f.png.json", "{}"); // after the second listing
+  };
+  const dels2 = graph.stats.del;
+  await p.removeDir("Old/files");
+  graph.before = null;
+  assert.equal(graph.read(F, "Old/files/f.png.json"), "{}");
+  assert.equal(metas, 2);
+  assert.equal(graph.stats.del, dels2, "no DELETE was sent");
 });
 
 test("a manifest conflict keeps the folders both writers recorded (layout 2)", async () => {

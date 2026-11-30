@@ -76,3 +76,8 @@ Then paste both IDs in chat (they are public) and they go into `source/app/js/co
 ## Change folder + update button (2026-11-29)
 - To do: backups re-upload unchanged records on every run (2 extra Drive updates per run with no edits); skip unchanged files.
 - To do: a `work/test/e2e/cloud.cjs` scenario for Change folder (cancel, then pick). UI not run against real Google yet.
+
+## OneDrive empty-folder delete (2026-11-30)
+- `onedrive.js` `removeDir` deletes only an empty folder: list, read the metadata (eTag, cTag, lastModifiedDateTime, childCount), list again, read it again (must be unchanged), then DELETE with `If-Match: <eTag>`; a 412 leaves the folder for a later sync.
+- To check against the real service: does a folder's eTag (and lastModifiedDateTime / childCount) change when a child is added, on personal OneDrive and on OneDrive for Business / SharePoint? Graph doesn't document it. If not, a write in the moment between the last read and the DELETE can still be lost.
+- Google Drive `removeDir` has no conditional delete (Drive v3 has no If-Match on delete); the same small race remains there (to trash in the drive / full spaces, permanent in appdata).

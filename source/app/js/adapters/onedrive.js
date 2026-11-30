@@ -210,22 +210,31 @@ export function onedriveProvider(handle, deps = {}) {
     },
     /**
      * Delete an EMPTY folder (one with anything in it is left alone). Graph deletes a folder with everything in it, so a file
-     * another device writes between our check and the DELETE must not go with it: the folder's eTag (OneDrive changes it
-     * when its children change) is read, the folder is listed again, and the DELETE carries If-Match with that eTag. On 412
-     * (it changed) or without an eTag the folder stays; a later sync tidies it. Original files (readBytes / writeBytes) are
-     * not copied to OneDrive yet.
+     * another device writes between our check and the DELETE must not go with it. Graph does not document whether a
+     * folder's eTag changes when a child is added (it does on personal OneDrive; on OneDrive for Business / SharePoint it
+     * may not), so: the folder's metadata (eTag, cTag, lastModifiedDateTime, childCount, whichever are returned) is read,
+     * the folder is listed again and must still be empty, the metadata is read again and must be unchanged, and the DELETE
+     * carries If-Match with the eTag. On any difference, a 412, or without an eTag the folder stays; a later sync tidies it.
+     * What remains is the moment between the last read and the DELETE. Original files are not copied to OneDrive yet.
      */
     async removeDir(path) {
       if (!path) return; // never the workspace folder itself
       if ((await this.list(path)).length) return;
-      const res0 = await http(`${item(path)}?$select=id,eTag,folder`);
-      if (res0.status === 404) return;
-      if (!res0.ok) throw fail(`read ${path}`, res0);
-      const meta = await res0.json().catch(() => null);
-      if (!meta?.folder || typeof meta.eTag !== "string" || !meta.eTag) return;
-      if (meta.folder.childCount != null && Number(meta.folder.childCount) !== 0) return;
-      if ((await this.list(path)).length) return; // re-listed after the eTag was read: still empty
-      const res = await http(item(path), { method: "DELETE", headers: { "If-Match": meta.eTag } });
+      const meta = async () => {
+        const res = await http(`${item(path)}?$select=id,eTag,cTag,lastModifiedDateTime,folder`);
+        if (res.status === 404) return null;
+        if (!res.ok) throw fail(`read ${path}`, res);
+        const m = await res.json().catch(() => null);
+        if (!m?.folder || typeof m.eTag !== "string" || !m.eTag) return null;
+        if (m.folder.childCount != null && Number(m.folder.childCount) !== 0) return null;
+        return { eTag: m.eTag, cTag: m.cTag ?? null, at: m.lastModifiedDateTime ?? null, n: m.folder.childCount ?? null };
+      };
+      const before = await meta();
+      if (!before) return;
+      if ((await this.list(path)).length) return; // listed again after the metadata was read: still empty
+      const after = await meta();
+      if (!after || JSON.stringify(after) !== JSON.stringify(before)) return; // something changed in between
+      const res = await http(item(path), { method: "DELETE", headers: { "If-Match": before.eTag } });
       if (res.status === 412 || res.status === 409) return; // changed since: left for a later sync
       if (!res.ok && res.status !== 404) throw fail(`delete ${path}`, res);
     },

@@ -549,4 +549,33 @@ test("layout 2: writes land in the folder the manifest records; a user's copy is
   assert.ok(m.rev >= 2);
   assert.equal(m.layout, 2);
   assert.ok((await s.call("list_pages", {})).data.pages.some((p) => p.id === rid), "the new repository is read back");
+  assert.equal(read(`${folder}/.denotation-folder`).folder, "Work", "the new folder names itself");
+});
+
+test("layout 2: folder markers and deleted repositories follow the app's rule", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "denotation-l2d-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const put = (p, v) => {
+    fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
+    fs.writeFileSync(path.join(dir, p), JSON.stringify(v));
+  };
+  const NOW = Date.now();
+  const page = (id, type, title, parentId, extra = {}) => ({ id, type, title, parentId, createdAt: NOW, updatedAt: NOW, blocks: [], ...extra });
+  put("denotation.json", { app: "denotation", format: "json", version: 1, layout: 2, rev: 1, updatedAt: NOW, folders: { r1: "Notes", r2: [], r3: [] } });
+  put("Notes/.denotation-folder", { app: "denotation", folder: "Notes" });
+  put("Notes/repo.json", page("r1", "repo", "Notes", null));
+  // the user's copy: the original's marker, a newer repo.json
+  put("Copy/.denotation-folder", { app: "denotation", folder: "Notes" });
+  put("Copy/repo.json", page("r1", "repo", "Notes", null, { updatedAt: NOW + 1000 }));
+  put("Copy/pages/c1.json", page("c1", "doc", "Copy only", "r1"));
+  // r2 deleted (tombstone in _workspace) before its repo.json was edited again: it is back; r3 deleted after: it stays out
+  put("_workspace/tombstones/r2.json", { id: "r2", collection: "pages", deletedAt: NOW - 1000 });
+  put("Back/repo.json", page("r2", "repo", "Back", null));
+  put("_workspace/tombstones/r3.json", { id: "r3", collection: "pages", deletedAt: NOW + 1000 });
+  put("Gone/repo.json", page("r3", "repo", "Gone", null));
+  put("permissions.json", { v: 1, updatedAt: NOW, broad: { read: "yes", create: "yes", edit: "yes", delete: "yes" }, pages: {} });
+  const s = startServer(dir);
+  t.after(() => s.stop());
+  const ids = (await s.call("list_pages", {})).data.pages.map((p) => p.id).sort();
+  assert.deepEqual(ids, ["r1", "r2"]);
 });
