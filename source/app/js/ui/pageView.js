@@ -175,23 +175,26 @@ const markdownFor = async (env, pageId, title, blocks, props, { frontMatter: wit
 ${blocksToMarkdown(blocks, ctx)}
 `;
 };
-/** Open the Export dialog (PDF, Markdown, CSV; presets and file name saved) for a page, row or database. */
+/** The workspace access the Export window needs (item list, rows, Markdown); `own` is the open page or row, kept live. */
+const exportSource = (env, own = null) => ({
+  pages: () => env.pages(),
+  getPage: async (id) => (own && id === own.id ? own : await env.ws.getPage(id)),
+  listRows: (dbId) => env.ws.listRows(dbId),
+  markdownOf: (page, o) => markdownFor(env, page.id, page.title, page.blocks || [], page.props, o.md)
+});
+/** Open the Export window (PDF, Markdown, CSV; items, presets and file name saved) for a page, row or database. */
 const exportDialog = (env, target, { isRow, titleValue }) => {
   const title = titleValue || target.title || "Untitled";
-  const data = async () => {
-    const all = env.pages();
-    const db = target.sourceId ? all.find((p) => p.id === target.sourceId) ?? target : target;
-    return { columns: db.columns ?? [], rows: await env.ws.listRows(db.id) };
-  };
   openExportDialog({
+    ...exportSource(env, isRow ? null : target),
     title,
-    isDatabase: target.type === "database" && !isRow,
-    hasStructured: (target.sourceId ? env.pages().find((p) => p.id === target.sourceId)?.columns ?? [] : target.columns ?? []).some((c) => c.type === "structured"),
-    blocks: target.blocks,
-    data,
+    pageId: isRow ? null : target.id,
+    items: [{ pageId: isRow ? "@self" : target.id, viewId: null }],
     markdown: (o) => markdownFor(env, isRow ? target.dbId : target.id, title, target.blocks || [], isRow ? null : target.props, o.md)
   });
 };
+/** Workspace menu: Manage > Export\u2026, the same window with no items yet. */
+export const openExportWindow = (env) => openExportDialog({ ...exportSource(env), title: "", pageId: null, items: [], markdown: async () => "" });
 /** Live pages for pickers in the properties panel (no sync pages, nothing trashed or archived). */
 const pickablePages = (env) => {
   const all = env.pages();

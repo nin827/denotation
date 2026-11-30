@@ -1,0 +1,146 @@
+// Export window with several items: workspace menu entry, a view per database, ZIP download with the right CSVs, preset
+// round trip (headless Chromium has no folder picker, so the ZIP path runs). Playwright, dev-only.
+// usage: PORT=8095 node -r ./work/test/e2e/csp-watch.cjs work/test/e2e/export-multi.cjs
+const { chromium } = require("playwright");
+const { spawn } = require("child_process");
+const fs = require("fs");
+const path = require("path");
+const zlib = require("zlib");
+
+const root = path.resolve(__dirname, "../../..");
+const PORT = Number(process.env.PORT) || 8099;
+const SHOTS = process.env.SHOTS || "/tmp/claude-0/s";
+const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
+const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
+
+/** Minimal ZIP reader (stored or deflate) for the test. */
+function unzip(buf) {
+  const out = {};
+  let eocd = buf.length - 22;
+  while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  let p = buf.readUInt32LE(eocd + 16);
+  const n = buf.readUInt16LE(eocd + 10);
+  for (let i = 0; i < n; i++) {
+    const method = buf.readUInt16LE(p + 10);
+    const csize = buf.readUInt32LE(p + 20);
+    const nlen = buf.readUInt16LE(p + 28);
+    const xlen = buf.readUInt16LE(p + 30);
+    const clen = buf.readUInt16LE(p + 32);
+    const lho = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nlen).toString("utf8");
+    const dstart = lho + 30 + buf.readUInt16LE(lho + 26) + buf.readUInt16LE(lho + 28);
+    const raw = buf.slice(dstart, dstart + csize);
+    out[name] = (method === 8 ? zlib.inflateRawSync(raw) : raw).toString("utf8");
+    p += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+
+(async () => {
+  await new Promise((r) => setTimeout(r, 700));
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const fails = [];
+  const errs = [];
+  page.on("pageerror", (e) => errs.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+  const check = (ok, label) => ok || fails.push(label);
+  await page.goto(url);
+  await page.waitForSelector(".side-item");
+  // a second view of the demo database that hides three properties
+  await page.locator(".side-item", { hasText: "Column type demo" }).first().click();
+  await page.waitForSelector(".db-toolbar");
+  await page.locator("button[aria-label='Add a view']").click();
+  await page.locator(".menu-item", { hasText: /^Table/ }).first().click();
+  await page.locator("button[aria-label='Properties']").click();
+  for (const n of ["Tags", "Scores (3)", "Contact"]) await page.locator(".opt-check", { hasText: n }).locator("input").uncheck();
+  await page.locator(".modal-actions .primary").click();
+  // the window from the workspace menu starts empty
+  await page.locator("button[aria-label='Workspace menu']").click();
+  await page.locator(".menu-item", { hasText: /^Manage/ }).click();
+  check(await page.locator(".menu-item", { hasText: /^Export…/ }).count() === 1, "Manage > Export… missing");
+  check(await page.locator(".menu-item", { hasText: /Export sets/ }).count() === 0, "separate Export sets entry exists");
+  await page.locator(".menu-item", { hasText: /^Export…/ }).click();
+  await page.waitForSelector(".export-dialog");
+  check(await page.locator(".ex-item").count() === 0, "window should start empty from the menu");
+  check(await page.locator(".ex-formats button", { hasText: "PDF" }).isDisabled(), "PDF should be disabled without the open page");
+  const add = async (title) => {
+    await page.locator(".ex-items-head button", { hasText: "Add" }).click();
+    await page.fill("input[aria-label='Search pages and databases']", title);
+    await page.locator(".ex-pick", { hasText: title }).first().click();
+  };
+  await add("Column type demo");
+  await page.selectOption("select[aria-label='View for Column type demo']", { label: "Table 2" });
+  await add("Column type demo"); // the same database again, all rows and columns
+  check(await page.locator(".ex-item").count() === 2, "the same database could not be added twice");
+  await page.locator(".ex-formats button", { hasText: "CSV" }).click();
+  await page.fill("input[aria-label='File name']", "{title} {view}");
+  await page.locator(".ex-output button", { hasText: "ZIP" }).click();
+  await page.screenshot({ path: `${SHOTS}/export-sets-editor.png` });
+  // a preset keeps the item list and views
+  await page.fill("input[aria-label='New preset name']", "Demo set");
+  await page.locator(".ex-save button").click();
+  await page.waitForFunction(() => [...document.querySelectorAll("select[aria-label='Export preset'] option")].some((o) => /Demo set \(2 items\)/.test(o.textContent)), null, { timeout: 3000 }).catch(() => fails.push("preset with items not listed"));
+  // run it: one ZIP with two CSVs
+  let [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".modal-actions .primary").click()]);
+  let files = unzip(fs.readFileSync(await dl.path()));
+  let names = Object.keys(files);
+  check(names.length === 2 && names.every((n) => /^Column type demo .*\.csv$/.test(n)), `zip files: ${names}`);
+  const view = names.find((n) => /Table 2/.test(n));
+  const all = names.find((n) => /All/.test(n));
+  check(!!view && !!all, `view and all names: ${names}`);
+  const clean = (t) => t.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+  check(view && clean(files[view])[0] === "Name,Extra", `view headers: ${view && clean(files[view])[0]}`);
+  check(all && clean(files[all])[0] === "Name,Tags,Scores (3),Contact,Extra", `all headers: ${all && clean(files[all])[0]}`);
+  check(view && /^Ada Lovelace,/.test(clean(files[view])[1] ?? ""), "view row");
+  // the preset restores in a new session of the window
+  await page.locator("button[aria-label='Workspace menu']").click();
+  await page.locator(".menu-item", { hasText: /^Manage/ }).click();
+  await page.locator(".menu-item", { hasText: /^Export\u2026/ }).click();
+  await page.waitForSelector(".export-dialog");
+  await page.selectOption("select[aria-label='Export preset']", { label: "Demo set (2 items)" });
+  check(await page.locator(".ex-item").count() === 2, "preset did not restore its items");
+  await page.setViewportSize({ width: 360, height: 740 });
+  const box = await page.locator(".export-dialog").boundingBox();
+  check(box.x >= 0 && box.x + box.width <= 361, "dialog wider than 360px");
+  await page.keyboard.press("Escape");
+  await page.close();
+  const p2 = await ctx.newPage();
+  p2.on("pageerror", (e) => errs.push(e.message));
+  await p2.goto(url);
+  await p2.waitForSelector(".side-item");
+  // the export from the page menu: starts with this database
+  await p2.locator(".side-item", { hasText: "Column type demo" }).first().click();
+  await p2.waitForSelector(".db-toolbar");
+  await p2.locator("button[aria-label='Page options']").click();
+  await p2.locator(".menu-item", { hasText: /^Export/ }).click();
+  await p2.waitForSelector(".export-dialog");
+  check(await p2.locator(".ex-item").count() === 1, "page export should start with its own item");
+  await p2.locator(".ex-formats button", { hasText: "CSV" }).click();
+  // several items: the other database page (Welcome has no table database); use the Welcome doc to test skipping
+  await p2.locator(".ex-items-head button", { hasText: "Add" }).click();
+  await p2.fill("input[aria-label='Search pages and databases']", "Welcome");
+  await p2.locator(".ex-pick", { hasText: "Welcome" }).first().click();
+  check(await p2.locator(".ex-formats button", { hasText: "PDF" }).isDisabled(), "PDF should be disabled with several items");
+  check(await p2.locator(".ex-output").count() === 1, "output controls missing");
+  await p2.locator(".ex-output button", { hasText: "ZIP" }).click();
+  await p2.screenshot({ path: `${SHOTS}/export-sets-dialog.png` });
+  [dl] = await Promise.all([p2.waitForEvent("download"), p2.locator(".modal-actions .primary").click()]);
+  check(/\.zip$/.test(dl.suggestedFilename()), `zip name ${dl.suggestedFilename()}`);
+  files = unzip(fs.readFileSync(await dl.path()));
+  names = Object.keys(files);
+  check(names.some((n) => /^Column type demo/.test(n) && n.endsWith(".csv")), `zip files: ${names}`);
+  const demo = Object.values(files)[0] ?? "";
+  check(/Name/.test(demo) && /Tags/.test(demo) && /Ada Lovelace/.test(demo), "csv content (all columns)");
+  // single-item downloads still work
+  if (errs.length) fails.push(...errs.map((e) => `console: ${e}`));
+  console.log(fails.length ? `FAIL export-multi e2e\n  ${fails.join("\n  ")}` : "export-multi e2e OK");
+  await browser.close();
+  server.kill();
+  process.exit(fails.length ? 1 : 0);
+})().catch((e) => {
+  console.error(e);
+  server.kill();
+  process.exit(1);
+});

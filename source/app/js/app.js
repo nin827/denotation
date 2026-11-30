@@ -16,7 +16,7 @@ import { createFolderAdapter, folderSupported } from "./adapters/folder.js";
 import { handleRedirect, cloudConfigured, defaultTokenLock, finishDeferredRedirect } from "./adapters/oauth.js";
 import { renderDatabase } from "./ui/dbView.js";
 import { loadRelated, hasRelations, applyRollups } from "./relations.js";
-import { makePersistence, renderRowPage, renderHeader, renderDocPage, archiveWithConfirm } from "./ui/pageView.js";
+import { makePersistence, renderRowPage, renderHeader, renderDocPage, archiveWithConfirm, openExportWindow } from "./ui/pageView.js";
 import { renderTrash, renderArchive, renderRepoBody, openQuickFind } from "./ui/workspaceViews.js";
 import { openFeedback } from "./ui/feedback.js";
 import { openAiAccess, openPageAiAccess } from "./ui/aiAccess.js";
@@ -305,6 +305,7 @@ async function start(u) {
     flush: () => persistence.flush(),
     activeRepoId: () => activeRepo(pages, currentId)?.id ?? null,
     redraw: () => drawSidebar(),
+    openExport: () => openExportWindow(env),
     onRemote: async () => {
       ws?.links.invalidateRows(); // rows may have changed in the pull: the link index lists them again when needed
       await refresh();

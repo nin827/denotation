@@ -1315,3 +1315,14 @@ span.row-icon-cell { display: inline-flex; max-width: 100%; }
 .hidden-badge .icon-svg { width: var(--ico-sm); height: var(--ico-sm); }
 .hidden-badge button { border: 0; background: transparent; padding: 0 2px; margin-left: var(--sp-4); color: var(--accent-ink); text-decoration: underline; font-size: inherit; }
 .menu-check { width: 1.3em; flex: none; display: inline-grid; place-items: center; color: var(--text); }
+/* Export window: items list and output */
+.ex-items-box, .ex-output { display: grid; gap: var(--sp-6); }
+.ex-items-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-6); flex-wrap: wrap; }
+.ex-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); }
+.ex-item { display: flex; align-items: center; gap: var(--sp-6); flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-4) var(--sp-6); }
+.ex-item-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.ex-item select { flex: 1 1 140px; min-width: 0; }
+.ex-add-panel { display: grid; gap: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-6); }
+.ex-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
+.ex-pick { width: 100%; text-align: left; }
+.ex-output .ex-formats { flex: 0 1 auto; }

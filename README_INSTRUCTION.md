@@ -74,7 +74,17 @@ The sidebar is on the left. From top to bottom:
 
 On a wide screen the sidebar is pinned open by default. Click the **pin icon** at its top to hide it; it then slides in over the page whenever you move the pointer to the left edge of the window and slides away when you leave. Clicking the small button at the top left while it is hidden (or the pin icon while it is showing) pins it open again. On a phone or tablet the small button at the top left slides the sidebar in as an overlay; tap outside it or pick a page to close it. **Ctrl/Cmd + \\** also shows and hides the sidebar.
 
-### Export a page (PDF, Markdown, CSV)
+### Export (PDF, Markdown, CSV)
+
+There is one **Export** window. **⋯ Page options → Export…** opens it with the open page, row or database; **⋯ → Manage: → Export…** opens it empty.
+
+- **Items** (top): **+ Add** pages and databases (several allowed, the same database twice too); for each database pick a view (its filters, sort and visible columns) or *(All rows and columns)*; × removes an item. Items whose page was deleted are skipped with a note.
+- **PDF** works only when the open page is the only item. **Markdown** gives one `.md` per page or database. **CSV** gives one file per database (a page exports its first table, or is skipped), with column labels as headers.
+- File name tokens: `{title}`, `{view}`, `{date}`, `{time}`; names that repeat get (2), (3)….
+- **Output** (several items): a **Folder** you choose (Chrome / Edge; remembered per preset; files of the same name are replaced; your storage folder is refused) or a **ZIP download**.
+- **Presets** also save the items, views and output, so a saved preset is a one-click repeatable export. Presets are kept in this browser.
+
+The options per format:
 
 **⋯ Page options → Export…** opens a dialog for the open page, row or database:
 

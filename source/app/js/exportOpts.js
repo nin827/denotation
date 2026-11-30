@@ -1,6 +1,7 @@
 // Export options and presets for one page or database (PDF, Markdown, CSV). Pure: no DOM (the localStorage use is guarded
 // and injectable), so Node tests import it. The last-used options and the named presets are kept on this device in
 // localStorage["denotion:export"]: { last, presets: [{ id, name, options }] }.
+import { cleanItems, cleanOutput } from "./exportSets.js";
 export const FORMATS = ["pdf", "md", "csv"];
 export const FORMAT_LABEL = { pdf: "PDF", md: "Markdown", csv: "CSV" };
 /** Paper sizes in millimetres, portrait (width, height). */
@@ -44,11 +45,11 @@ export function sanitizeOptions(o) {
   };
 }
 const pad = (n) => String(n).padStart(2, "0");
-/** The file name for `title`: the saved name template ({title}, {date}, {time}) cleaned for any file system, plus the extension. */
-export function fileName(opts, title, now = new Date(), ext = opts.format) {
+/** The file name for `title`: the saved name template ({title}, {view}, {date}, {time}) cleaned for any file system, plus the extension. */
+export function fileName(opts, title, now = new Date(), ext = opts.format, view = "") {
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const time = `${pad(now.getHours())}${pad(now.getMinutes())}`;
-  let s = String(opts.name || "{title}").replace(/\{title\}/gi, title || "Untitled").replace(/\{date\}/gi, date).replace(/\{time\}/gi, time);
+  let s = String(opts.name || "{title}").replace(/\{title\}/gi, title || "Untitled").replace(/\{date\}/gi, date).replace(/\{time\}/gi, time).replace(/\{view\}/gi, view || "All");
   s = s.normalize("NFC").replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, " ").replace(/\s+/g, " ").replace(/^[.\s]+|[.\s]+$/g, "");
   s = [...s].slice(0, 100).join("").replace(/^[.\s]+|[.\s]+$/g, "");
   if (!s || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(s.split(".")[0])) s = `_${s || "Untitled"}`;
@@ -83,17 +84,20 @@ export function sanitizeStore(v) {
     if (!isObj(p) || typeof p.name !== "string" || !p.name.trim()) continue;
     const id = typeof p.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(p.id) && !seen.has(p.id) ? p.id : newPresetId();
     seen.add(id);
-    presets.push({ id, name: p.name.trim().slice(0, 40), options: sanitizeOptions(p.options) });
+    const items = cleanItems(p.items);
+    presets.push({ id, name: p.name.trim().slice(0, 40), options: sanitizeOptions(p.options), ...items.length ? { items, output: cleanOutput(p.output) } : {} });
     if (presets.length >= PRESET_MAX) break;
   }
   return { last: sanitizeOptions(r.last), presets };
 }
 /** Save `options` as a preset called `name` (replaces a preset with the same name, ignoring case). Returns a new store. */
-export function withPreset(store, name, options) {
+export function withPreset(store, name, options, extra = {}) {
   const n = String(name ?? "").trim().slice(0, 40);
   if (!n) return store;
   const same = (p) => p.name.toLowerCase() === n.toLowerCase();
   const entry = { id: store.presets.find(same)?.id ?? newPresetId(), name: n, options: sanitizeOptions(options) };
+  const items = cleanItems(extra.items);
+  if (items.length) Object.assign(entry, { items, output: cleanOutput(extra.output) });
   const rest = store.presets.filter((p) => !same(p));
   return { ...store, presets: [...rest, entry].slice(-PRESET_MAX) };
 }
