@@ -478,3 +478,36 @@ export function rawOf(value, cfg, { ids = false, termText = null } = {}) {
     return { line, items: e.items.map((it) => val(def?.item, it)) };
   }));
 }
+
+// ---------- renaming choices ----------
+/** The "One of a list" item rules of a config: [{ key: "line:<id>" | "field:<id>", label, options }]. */
+export function choiceSlots(cfg) {
+  const c = cleanConfig(cfg);
+  return [
+    ...c.lines.filter((l) => l.item.type === "choice").map((l) => ({ key: `line:${l.id}`, label: l.header, options: l.item.options })),
+    ...c.fields.filter((f) => f.item.type === "choice").map((f) => ({ key: `field:${f.id}`, label: f.name, options: f.item.options }))
+  ];
+}
+/**
+ * A stored value with choice renames applied: `edits` = { "line:<id>" | "field:<id>": { map: Map(old -> new) } } (see choiceSlots).
+ * Items of a line follow its line edit (also a block line's extra items); block fields follow their field edit. Strings (text that
+ * never matched the lines) and unknown lines are left as they are.
+ */
+export function remapStructuredChoices(value, edits) {
+  if (!Array.isArray(value) || !edits) return value;
+  const one = (edit, v) => (typeof v === "string" && edit?.map?.has(v) ? edit.map.get(v) : v);
+  let changed = false;
+  const out = value.map((e) => {
+    if (!isObj(e) || typeof e.line !== "string") return e;
+    const le = Object.hasOwn(edits, `line:${e.line}`) ? edits[`line:${e.line}`] : null;
+    const next = { ...e };
+    if (Array.isArray(e.items) && le) next.items = e.items.map((v) => one(le, v));
+    if (Array.isArray(e.extra) && le) next.extra = e.extra.map((v) => one(le, v));
+    if (isObj(e.fields)) {
+      next.fields = Object.fromEntries(Object.entries(e.fields).map(([fid, v]) => [fid, one(Object.hasOwn(edits, `field:${fid}`) ? edits[`field:${fid}`] : null, v)]));
+    }
+    if (JSON.stringify(next) !== JSON.stringify(e)) changed = true;
+    return next;
+  });
+  return changed ? out : value;
+}

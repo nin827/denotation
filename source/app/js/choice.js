@@ -72,3 +72,106 @@ export function choiceConfigProblem(cfg) {
   if (cfg?.refShow != null && (typeof cfg.refShow !== "string" || cfg.refShow.length > 40)) return "The property to show must be a name of at most 40 characters";
   return null;
 }
+
+// ---------- renaming and removing options (Select / Choice columns, Structured choices, page properties) ----------
+// Options are stored as their text, so a rename must rewrite every value, style, pair and filter that names the old text.
+const optList = (l) => (Array.isArray(l) ? l.filter((o) => typeof o === "string") : []);
+/**
+ * Compare an options list before and after an edit. With the same number of lines, a line changed in place is a rename
+ * (`renames`). Other options that left the list are paired with the nearest new option still free (`ask`: the UI asks
+ * "Was <old> renamed to <new>?"); the rest are `removed`. Reordering alone gives nothing.
+ */
+export function diffOptions(before, after) {
+  const a = optList(before);
+  const b = optList(after);
+  const added = b.filter((o) => !a.includes(o));
+  const gone = a.filter((o) => !b.includes(o));
+  const renames = [];
+  const used = new Set();
+  if (a.length === b.length) {
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i] && gone.includes(a[i]) && added.includes(b[i]) && !used.has(b[i])) {
+        renames.push([a[i], b[i]]);
+        used.add(b[i]);
+      }
+    }
+  }
+  const renamed = new Set(renames.map((r) => r[0]));
+  const ask = [];
+  const removed = [];
+  for (const o of gone) {
+    if (renamed.has(o)) continue;
+    const free = added.filter((x) => !used.has(x));
+    if (!free.length) {
+      removed.push(o);
+      continue;
+    }
+    const at = a.indexOf(o);
+    const pick = free.reduce((best, x) => (Math.abs(b.indexOf(x) - at) < Math.abs(b.indexOf(best) - at) ? x : best));
+    used.add(pick);
+    ask.push([o, pick]);
+  }
+  return { renames, ask, removed };
+}
+/** An edit `{ map: Map(old -> new), clear: Set(items) }` from plain parts (pairs or a Map; items or a Set). */
+export const optionEdit = (renames = [], clear = []) => ({ map: new Map(renames), clear: new Set(clear) });
+const hasEdit = (e) => !!e && ((e.map?.size ?? 0) > 0 || (e.clear?.size ?? 0) > 0);
+export const isOptionEdit = hasEdit;
+/** A Select string or Choice array with renames applied and cleared items removed (arrays stay unique). Other values unchanged. */
+export function remapOptionValue(value, edit) {
+  if (!hasEdit(edit)) return value;
+  const one = (v) => (edit.clear?.has(v) ? undefined : typeof v === "string" && edit.map?.has(v) ? edit.map.get(v) : v);
+  if (Array.isArray(value)) {
+    const out = [];
+    for (const v of value) {
+      const n = one(v);
+      if (n !== undefined && !out.includes(n)) out.push(n);
+    }
+    return out;
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    const n = one(value);
+    return n === undefined ? null : n;
+  }
+  return value;
+}
+/** A Select / Choice config with renames applied to its option styles and pair rules (pairs that no longer name two options are dropped). */
+export function remapOptionConfig(cfg, edit) {
+  if (!cfg || typeof cfg !== "object") return cfg;
+  const out = { ...cfg };
+  const map = edit?.map ?? new Map();
+  const options = optList(out.options);
+  if (out.styles && typeof out.styles === "object" && !Array.isArray(out.styles)) {
+    const styles = {};
+    for (const [k, v] of Object.entries(out.styles)) {
+      if (!Object.hasOwn(out.styles, k)) continue;
+      const nk = map.has(k) ? map.get(k) : k;
+      // a renamed option takes its old style (over a leftover style already stored under the new text)
+      if (!Object.hasOwn(styles, nk) || map.has(k)) styles[nk] = v;
+    }
+    out.styles = styles;
+  }
+  if (Array.isArray(out.pairs)) {
+    const seen = new Set();
+    out.pairs = out.pairs.filter((p) => Array.isArray(p) && p.length === 2).map((p) => p.map((x) => (map.has(x) ? map.get(x) : x))).filter((p) => {
+      const key = [...p].sort().join("\u0000");
+      if (p[0] === p[1] || !options.includes(p[0]) || !options.includes(p[1]) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  return out;
+}
+// Hand-over from the column editor to workspace.updateColumns: the confirmed edit of a column object, read once.
+const pendingEdits = new WeakMap();
+/** Attach a confirmed edit to the column object that will be passed to updateColumns. */
+export const setColumnEdit = (col, edit) => {
+  if (col && typeof col === "object") pendingEdits.set(col, edit);
+};
+/** The edit attached to a column object (removed on read), or undefined. */
+export const takeColumnEdit = (col) => {
+  if (!col || typeof col !== "object" || !pendingEdits.has(col)) return undefined;
+  const e = pendingEdits.get(col);
+  pendingEdits.delete(col);
+  return e;
+};

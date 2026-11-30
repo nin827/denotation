@@ -1,12 +1,14 @@
 import { validate, defaultValue, reconcile } from "./schema.js";
 import { newId } from "./ids.js";
-import { newView } from "./dbviews.js";
+import { newView, remapFilterValues } from "./dbviews.js";
 import { newBlock, walk, plainText } from "./blocks/model.js";
 import { markdownToBlocks } from "./blocks/markdown.js";
 import { tableFromCsv, parseCsv, rowsFromCsv } from "./csv.js";
 import { tableData } from "./sources.js";
 import { cloneBlock } from "./blocks/model.js";
-import { cleanProps, propsFromRow, valuesFromProps, propsSearchText } from "./pageProps.js";
+import { cleanProps, propsFromRow, valuesFromProps, propsSearchText, remapPropOptions } from "./pageProps.js";
+import { diffOptions, optionEdit, isOptionEdit, remapOptionValue, takeColumnEdit } from "./choice.js";
+import { choiceSlots, remapStructuredChoices } from "./structured.js";
 import { cleanRules } from "./autoCallouts.js";
 import { summarize, isComposite } from "./schema.js";
 import { formatResult } from "./formula.js";
@@ -48,6 +50,39 @@ export const valueText = (col, v) => {
   if (col.type === "formula") return formatResult(v);
   if (isComposite(col)) return summarize(col, v);
   return toText(col, v);
+};
+const OPTION_TYPES = ["select", "multiSelect"];
+/**
+ * What a column update renames or clears in stored values: the edit the column editor confirmed (choice.js setColumnEdit), else
+ * the renames that are certain (an option changed in place, the list the same length), e.g. after editing columns as JSON.
+ * Select / Choice: { map, clear }; Structured: { slots: { "line:<id>" | "field:<id>": { map } } }; null for nothing.
+ */
+export function columnEditFor(prev, next) {
+  const given = takeColumnEdit(next);
+  if (given !== undefined) return given;
+  if (!prev || !next) return null;
+  if (OPTION_TYPES.includes(prev.type) && OPTION_TYPES.includes(next.type)) {
+    const d = diffOptions(prev.config?.options, next.config?.options);
+    return d.renames.length ? optionEdit(d.renames) : null;
+  }
+  if (prev.type === "structured" && next.type === "structured") {
+    const before = new Map(choiceSlots(prev.config).map((x) => [x.key, x]));
+    const slots = {};
+    for (const x of choiceSlots(next.config)) {
+      const b = before.get(x.key);
+      const d = b ? diffOptions(b.options, x.options) : null;
+      if (d?.renames.length) slots[x.key] = optionEdit(d.renames);
+    }
+    return Object.keys(slots).length ? { slots } : null;
+  }
+  return null;
+}
+/** A cell value with a column edit applied (see columnEditFor). */
+const applyColumnEdit = (col, value, edit) => {
+  if (!edit) return value;
+  if (OPTION_TYPES.includes(col.type) && isOptionEdit(edit)) return remapOptionValue(value, edit);
+  if (col.type === "structured" && edit.slots) return remapStructuredChoices(value, edit.slots);
+  return value;
 };
 const freshBlocks = (blocks) => (Array.isArray(blocks) ? blocks.map((b) => cloneBlock(b)) : []);
 export const ancestors = (pages, id) => {
@@ -240,15 +275,27 @@ export function createWorkspace(store) {
     return putMany("rows", list);
   };
   const deleteRow = (id) => del("rows", id);
+  /**
+   * New columns for a database: every row is reconciled to them. Option renames (and clears the column editor confirmed) are
+   * applied first, to row values, this database's view filters, linked views of it and its row templates, so nothing is lost.
+   */
   const updateColumns = async (db, columns) => {
     const rows = await listRows(db.id);
+    const before = new Map((Array.isArray(db.columns) ? db.columns : []).map((c) => [c.id, c]));
+    const edits = new Map();
+    for (const c of columns) {
+      const e = columnEditFor(before.get(c.id), c);
+      if (e) edits.set(c.id, e);
+    }
     db.columns = columns;
+    for (const [id, e] of edits) remapFilterValues(db.views, id, e);
     await savePage(db);
+    if ([...edits.values()].some((e) => e.map?.size || e.clear?.size)) await followOptionEdits(db, columns, before, edits);
     const changed = [];
     for (const row of rows) {
       const next = Object.fromEntries(columns.map((c) => [
         c.id,
-        c.id in row.values ? reconcile(c, row.values[c.id]) : defaultValue(c)
+        c.id in row.values ? reconcile(c, applyColumnEdit(c, row.values[c.id], edits.get(c.id))) : defaultValue(c)
       ]));
       if (JSON.stringify(next) !== JSON.stringify(row.values)) {
         row.values = next;
@@ -256,6 +303,26 @@ export function createWorkspace(store) {
       }
     }
     await saveRows(changed);
+  };
+  /** Linked views (their filters) and row templates (their Select / Choice properties) of a database follow option edits. */
+  const followOptionEdits = async (db, columns, before, edits) => {
+    for (const p of await listPages()) {
+      if (p.id === db.id) continue;
+      let dirty = false;
+      if (p.sourceId === db.id && Array.isArray(p.views)) {
+        for (const [id, e] of edits) if (remapFilterValues(p.views, id, e)) dirty = true;
+      }
+      if (p.templateFor === db.id && Array.isArray(p.props)) {
+        p.props = p.props.map((prop) => {
+          const name = String(prop?.name ?? "").toLowerCase();
+          const col = columns.find((c) => edits.has(c.id) && OPTION_TYPES.includes(c.type) && [c.name, before.get(c.id)?.name].some((n) => String(n ?? "").toLowerCase() === name));
+          const next = col ? remapPropOptions(prop, edits.get(col.id)) : prop;
+          if (next !== prop && JSON.stringify(next) !== JSON.stringify(prop)) dirty = true;
+          return next;
+        });
+      }
+      if (dirty) await savePage(p);
+    }
   };
   const deletePage = async (id) => {
     const pages = await listPages();

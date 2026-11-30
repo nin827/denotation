@@ -6,6 +6,8 @@
 - Folders on this computer get **Change folder…** in Storage, like Google Drive locations.
 - Fixed: **Reset local cache** in one tab could be undone by another open tab (locked or not) writing its old data back; other tabs now stop saving and reload.
 - Fixed: a stray word "null" in Settings → Security (no PIN set) and in a page's AI access dialog (folder connected).
+- **Number columns**: range (minimum / maximum, out-of-range values flagged or refused; existing ones never changed), display format (decimals, prefix, suffix, thousands separator) and visuals (ring, bar, icons, 2- or 3-step colour; linear or logarithmic scale with a chosen base; each end fixed, column min / max or the range).
+- Fixed: renaming a select or choice option no longer loses data. Rows, option colours and icons, pair rules, view filters (linked views too) and row templates follow the rename; unclear changes ask "Was X renamed to Y?"; removed options still in use offer Keep as custom value or Clear; stricter choice settings warn before clearing values. Structured "One of a list" choices and page-property options follow renames too.
 - Column type names are consistent (sentence case) in the column dialog: Text, Number, Checkbox, Date, Select, Choice, Relation, Rollup, Dictionary, Array, Custom (JSON), Structured, Formula.
 - Page properties: **Multi-select** is renamed **Choice**, matching database columns (stored data unchanged).
 - Left-over Google Drive / OneDrive sign-ins from closed tabs or abandoned sign-ins are cleaned up at start.

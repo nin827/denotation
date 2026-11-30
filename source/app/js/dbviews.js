@@ -55,6 +55,24 @@ export function ensureViews(db) {
   }
   return db.views;
 }
+/**
+ * Filter values that name an option of column `colId` follow a rename (`edit.map`: old -> new text). Returns true when a
+ * view changed. Cleared options are left in the rule (it then matches nothing, which the filter panel shows).
+ */
+export function remapFilterValues(views, colId, edit) {
+  if (!Array.isArray(views) || !edit?.map?.size) return false;
+  let changed = false;
+  for (const v of views) {
+    for (const r of v?.filter?.rules ?? []) {
+      if (r?.col !== colId || r.path) continue;
+      if (typeof r.value === "string" && edit.map.has(r.value)) {
+        r.value = edit.map.get(r.value);
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
 const OPS = {
   text: ["contains", "not_contains", "is", "is_not", "starts", "empty", "not_empty"],
   number: ["eq", "neq", "gt", "gte", "lt", "lte", "empty", "not_empty"],

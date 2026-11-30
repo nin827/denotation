@@ -1,14 +1,15 @@
+import { numberSettings } from "./numberSettings.js";
 import { previewFormula, formatResult, FUNCTIONS } from "../formula.js";
-import { choicePairs, COLUMN_TYPES, COLUMN_TYPE_LABELS, SCALAR_TYPES, ROLLUP_FNS, validateColumn } from "../schema.js";
+import { choicePairs, COLUMN_TYPES, COLUMN_TYPE_LABELS, SCALAR_TYPES, ROLLUP_FNS, validateColumn, reconcile } from "../schema.js";
 import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
 import { pickEmoji } from "./emoji.js";
-import { CUSTOM_MODES, CUSTOM_LABEL } from "../choice.js";
+import { CUSTOM_MODES, CUSTOM_LABEL, diffOptions, optionEdit, remapOptionValue, remapOptionConfig, setColumnEdit } from "../choice.js";
 import { cleanStyles } from "../optionStyle.js";
 import { HUES } from "../blocks/model.js";
 import { structuredConfigUi } from "./structuredEditor.js";
-import { cleanConfig } from "../structured.js";
+import { cleanConfig, choiceSlots } from "../structured.js";
 import { ico, iconNode } from "../icons/index.js";
 import { colIcon as colIconNode, DESC_MAX } from "./colDesc.js";
 import { openModal } from "./modal.js";
@@ -48,6 +49,43 @@ const JSON_EXAMPLES = [
   ["List", "Array[String]"],
   ["Text or fields", "String | Dictionary{label: String, weight: float(0..1)}"]
 ];
+/**
+ * A question with several answers, in the app's own modal. `choices` = [{ label, value, class? }] (buttons, in order).
+ * Resolves with the chosen value, or null when the dialog is closed without an answer.
+ */
+export function askChoice({ title, message, choices }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    openModal({
+      title,
+      content: Array.isArray(message) ? h("div", {}, message.filter(Boolean).map((m) => h("p", {}, m))) : h("p", {}, message),
+      actions: choices.map((c) => ({ label: c.label, class: c.class || "", run: () => {
+        answered = true;
+        resolve(c.value ?? null);
+      } })),
+      onClose: () => {
+        if (!answered) resolve(null);
+      }
+    });
+  });
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** Ask "Was <old> renamed to <new>?" for each uncertain pair; returns the full rename list and the options removed, or null (cancelled). */
+export async function confirmRenames(diff, where = "") {
+  const renames = [...diff.renames];
+  const removed = [...diff.removed];
+  for (const [o, n] of diff.ask) {
+    const ans = await askChoice({
+      title: "Rename an option?",
+      message: `${where}Was "${o}" renamed to "${n}"? Renaming updates every row that uses "${o}".`,
+      choices: [{ label: "Cancel", value: null }, { label: `No, "${n}" is new`, value: "no" }, { label: "Yes, renamed", value: "yes", class: "primary" }]
+    });
+    if (!ans) return null;
+    if (ans === "yes") renames.push([o, n]);
+    else removed.push(o);
+  }
+  return { renames, removed };
+}
 export function openColumnEditor({ column, columns = [], rows = [], ws = null, dbId = null, onSave, onDelete }) {
   const draft = column ? structuredClone(column) : { id: newId(), name: "", type: "text", config: {} };
   const configBox = h("div", {});
@@ -244,6 +282,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
         if (suits) parts.push(h("p", { class: "hint" }, `Suits ${(COLUMN_TYPE_LABELS[tcol.type] ?? tcol.type).toLowerCase()} columns: ${suits}.`));
       }
     }
+    if (draft.type === "number") parts.push(numberSettings(draft, { onChange: () => {} }));
     if (draft.type === "select" || draft.type === "multiSelect") {
       parts.push(h(
         "label",
@@ -472,6 +511,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       draft.name = draft.name.trim();
       draft.description = (draft.description ?? "").trim();
       if (draft.type === "structured") draft.config = cleanConfig(draft.config);
+      if (column && !(await confirmOptionEdits())) return false;
       if (draft.type === "select") {
         draft.config.styles = cleanStyles(draft.config.styles, draft.config.options);
         if (!Object.keys(draft.config.styles).length) delete draft.config.styles;
@@ -493,6 +533,78 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       await onSave(draft);
     }
   });
+  /** The rows to check before saving: fresh from the workspace when it can, else the ones passed in. */
+  const currentRows = async () => {
+    if (ws?.listRows && dbId) {
+      try {
+        const list = await ws.listRows(dbId);
+        if (Array.isArray(list)) return list;
+      } catch {
+      }
+    }
+    return rows;
+  };
+  /**
+   * Options are stored as text, so renamed options must be carried into rows, styles, pairs and filters, and options removed while
+   * rows still use them need a decision (never dropped silently). Confirms with the person and attaches the edit to the draft for
+   * workspace.updateColumns. False when cancelled.
+   */
+  async function confirmOptionEdits() {
+    const isOpt = (t) => t === "select" || t === "multiSelect";
+    if (isOpt(column.type) && isOpt(draft.type)) {
+      const r = await confirmRenames(diffOptions(column.config?.options, draft.config.options));
+      if (!r) return false;
+      const rename = optionEdit(r.renames);
+      draft.config = remapOptionConfig(draft.config, rename);
+      const inUse = new Map(); // removed option -> rows using it that can keep it as a custom value
+      const lost = new Map(); // value text -> rows that would lose it (the column can no longer hold it)
+      for (const row of await currentRows()) {
+        const v = remapOptionValue(row.values?.[draft.id], rename);
+        const items = Array.isArray(v) ? v : v == null || v === "" ? [] : [v];
+        if (!items.length) continue;
+        const kept = reconcile(draft, v);
+        const keptItems = Array.isArray(kept) ? kept : kept == null || kept === "" ? [] : [kept];
+        for (const it of new Set(items)) {
+          const stays = keptItems.some((k) => k === it || String(k) === String(it));
+          const key = typeof it === "string" ? it : JSON.stringify(it);
+          if (!stays) lost.set(key, (lost.get(key) ?? 0) + 1);
+          else if (r.removed.includes(it)) inUse.set(it, (inUse.get(it) ?? 0) + 1);
+        }
+      }
+      const clear = [];
+      if (inUse.size || lost.size) {
+        const list = (m) => [...m].map(([o, n]) => `"${o}" (${plural(n, "row")})`).join(", ");
+        const ans = await askChoice({
+          title: "Options still in use",
+          message: [
+            inUse.size ? `No longer in the options, but still used: ${list(inUse)}. Keep them in those rows as custom values, or clear them?` : null,
+            lost.size ? `This column can no longer hold these values, so saving clears them: ${list(lost)}.` : null
+          ],
+          choices: [
+            { label: "Cancel", value: null },
+            { label: inUse.size ? "Clear from rows" : "Clear and save", value: "clear", class: "danger" },
+            inUse.size ? { label: "Keep as custom values", value: "keep", class: "primary" } : null
+          ].filter(Boolean)
+        });
+        if (!ans) return false;
+        if (ans === "clear") clear.push(...inUse.keys());
+      }
+      setColumnEdit(draft, optionEdit(r.renames, clear));
+    } else if (column.type === "structured" && draft.type === "structured") {
+      const before = new Map(choiceSlots(column.config).map((x) => [x.key, x]));
+      const slots = {};
+      for (const x of choiceSlots(draft.config)) {
+        const b = before.get(x.key);
+        if (!b) continue;
+        const r = await confirmRenames(diffOptions(b.options, x.options), `${x.key.startsWith("field:") ? "Field" : "Line"} "${x.label}": `);
+        if (!r) return false;
+        if (r.renames.length) slots[x.key] = optionEdit(r.renames);
+      }
+      // choices removed from a list stay in the rows as written (flagged in the editor), so they need no question
+      setColumnEdit(draft, Object.keys(slots).length ? { slots } : null);
+    }
+    return true;
+  }
   /** Select: show options formatted (colour, icon) or plain, and a colour and icon for each option. `c` is edited in place. */
   function optionStylesUi(c, redraw) {
     c.styles ??= {};

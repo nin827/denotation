@@ -1,6 +1,7 @@
 // Page properties: `page.props = [{ id, name, type, value, options? }]` on any page that is not a database row.
 // Pure (no DOM): cleaning, text for search / front matter / rules, and row values -> properties (archived row bodies).
 import { newId } from "./ids.js";
+import { remapOptionValue, isOptionEdit } from "./choice.js";
 
 export const PROP_TYPES = [
   { id: "text", label: "Text", icon: "text-initial" },
@@ -121,6 +122,19 @@ export function cleanProps(list) {
 }
 export const newProp = (name, type = "text", options = []) => cleanProp({ id: newId(), name, type, options, value: defaultFor(type) });
 
+/**
+ * A Select / Choice property with an option edit applied (`{ map: old -> new, clear }`, see choice.js): renamed options are
+ * renamed in its options list and value, cleared ones leave the value. Other properties are returned unchanged.
+ */
+export function remapPropOptions(p, edit) {
+  if (!p || !hasOptions(p.type) || !isOptionEdit(edit)) return p;
+  const options = [];
+  for (const o of Array.isArray(p.options) ? p.options : []) {
+    const n = typeof o === "string" && edit.map?.has(o) ? edit.map.get(o) : o;
+    if (!options.includes(n)) options.push(n);
+  }
+  return { ...p, options, value: remapOptionValue(p.value, edit) };
+}
 /** Converts a property to another type, keeping what still fits (text <-> select options etc.). */
 export function convertProp(p, type) {
   const prev = propText(p);

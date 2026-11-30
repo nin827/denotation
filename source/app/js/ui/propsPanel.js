@@ -6,7 +6,9 @@ import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
 import { bindContextMenu } from "./contextMenu.js";
 import { editorCell } from "./cellEditors.js";
-import { PROP_TYPES, typeLabel, hasOptions, newProp, convertProp, cleanProp, cleanValue, safeUrl, PROPS_MAX } from "../pageProps.js";
+import { PROP_TYPES, typeLabel, hasOptions, newProp, convertProp, cleanProp, cleanValue, safeUrl, PROPS_MAX, remapPropOptions } from "../pageProps.js";
+import { diffOptions, optionEdit } from "../choice.js";
+import { askChoice, confirmRenames } from "./columnEditor.js";
 
 const typeIcon = (type) => PROP_TYPES.find((t) => t.id === type)?.icon ?? "text-initial";
 
@@ -28,15 +30,35 @@ export function openPropDialog(prop, onSave, { taken = [] } = {}) {
   openModal({
     title: prop ? "Edit property" : "Add a property",
     content: h("div", { class: "prop-dialog" }, h("label", {}, "Name", name), h("label", {}, "Type", type), optWrap),
-    actions: [{ label: "Cancel" }, { label: prop ? "Save" : "Add", class: "primary prop-save", run: () => {
+    actions: [{ label: "Cancel" }, { label: prop ? "Save" : "Add", class: "primary prop-save", run: async () => {
       const n = name.value.trim();
       if (!n) throw new Error("Give the property a name.");
       if (taken.some((t) => t.toLowerCase() === n.toLowerCase() && t.toLowerCase() !== (prop?.name ?? "").toLowerCase())) throw new Error(`There is already a property called "${n}".`);
       const opts = options.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      // options are stored as text: a renamed option carries the value with it, a removed one in use is kept or cleared on request
+      let edit = null;
+      if (prop && hasOptions(prop.type) && hasOptions(type.value)) {
+        const r = await confirmRenames(diffOptions(prop.options, opts));
+        if (!r) return false;
+        const vals = Array.isArray(prop.value) ? prop.value : prop.value == null || prop.value === "" ? [] : [prop.value];
+        const used = r.removed.filter((o) => vals.includes(o));
+        let clear = [];
+        if (used.length) {
+          const ans = await askChoice({
+            title: "Option in use",
+            message: `This page uses ${used.map((o) => `"${o}"`).join(", ")}, which is no longer in the options. Keep it (it stays an option) or clear it from this page?`,
+            choices: [{ label: "Cancel", value: null }, { label: "Clear", value: "clear", class: "danger" }, { label: "Keep", value: "keep", class: "primary" }]
+          });
+          if (!ans) return false;
+          if (ans === "clear") clear = used;
+        }
+        edit = optionEdit(r.renames, clear);
+      }
       let next;
       if (!prop) next = newProp(n, type.value, opts);
       else {
         next = prop.type === type.value ? { ...prop } : convertProp(prop, type.value);
+        if (edit) next = remapPropOptions(next, edit);
         next.name = n;
         if (hasOptions(type.value)) next.options = [...new Set([...opts])];
         next = cleanProp(next);

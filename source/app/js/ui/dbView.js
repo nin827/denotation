@@ -106,6 +106,12 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
   const current = () => db.views.find((v) => v.id === (embed?.viewId ?? activeView.get(db.id))) ?? db.views[0];
   const saveViews = () => embed?.save ? embed.save(link) : readOnly ? Promise.resolve() : ws.savePage(link);
   const noWrite = () => ({ ok: false, error: "This table is a read-only data source. Edit the table block itself." });
+  /** A linked view keeps its own views: after a column change rewrote their filters on disk, read them back. */
+  const refreshLink = async () => {
+    if (link === data || embed?.save) return;
+    const fresh = await ws.getPage(link.id);
+    if (Array.isArray(fresh?.views)) link.views = fresh.views;
+  };
   const reload = async () => {
     rows = await ws.listRows(data.id);
     await loadRel();
@@ -184,6 +190,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       }
       db.columnGroups = cleanGroups(columns, db.columnGroups);
       await ws.updateColumns(data, columns);
+      await refreshLink();
       ensureViews(db);
       await reload();
     },
@@ -191,6 +198,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       const left = db.columns.filter((c) => c.id !== col.id);
       db.columnGroups = cleanGroups(left, db.columnGroups);
       await ws.updateColumns(data, left);
+      await refreshLink();
       ensureViews(db);
       await saveViews();
       await reload();
@@ -379,6 +387,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         }
         db.columnGroups = columnGroups;
         await ws.updateColumns(data, next);
+        await refreshLink();
         ensureViews(db);
         await saveViews();
         await reload();
