@@ -51,16 +51,20 @@ const NUMERIC_FNS = new Set(["count", "countValues", "countUnique", "empty", "no
 /** How a rollup's value behaves: "number", "date" (earliest / latest), "list" (show) or "any" (min / max: numbers or dates). */
 export function rollupKind(col) {
   const fn = col?.config?.fn;
+  if (col?.config?.expr) return "any"; // a formula can give anything
   if (NUMERIC_FNS.has(fn)) return "number";
   if (fn === "earliest" || fn === "latest") return "date";
   if (fn === "show") return "list";
   return "any";
 }
+/** Tooltip of a rollup cell, and of one that shows an error. */
+export const rollupTitle = (col) => (col?.config?.expr ? `Rollup formula: ${col.config.expr}` : `Rollup: ${rollupFnLabel(col?.config?.fn)}`);
+export const rollupErrorTitle = (col, v) => (col?.config?.expr && v !== "#REF!" ? `${v}: error in the rollup formula` : `${v}: the relation or rolled-up column was deleted`);
 /** Text of a rollup value as cells show it: lists joined, percentChecked with "%". */
 export function rollupText(col, v) {
   if (v == null) return "";
   if (Array.isArray(v)) return v.map((x) => (x == null ? "" : typeof x === "boolean" ? (x ? "true" : "false") : String(x))).join(", ");
-  if (col?.config?.fn === "percentChecked" && typeof v === "number") return `${v}%`;
+  if (col?.config?.fn === "percentChecked" && !col.config.expr && typeof v === "number") return `${v}%`;
   return String(v);
 }
 const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -370,7 +374,16 @@ export function validateColumn(col, ctx = null) {
   if (col.type === "rollup") {
     if (typeof cfg.relation !== "string" || !cfg.relation) return "Choose a relation column";
     if (typeof cfg.target !== "string" || !cfg.target) return "Choose the column to roll up";
-    if (!ROLLUP_FNS.some((f) => f.id === cfg.fn)) return "Choose what to calculate";
+    const hasFn = cfg.fn != null && cfg.fn !== "";
+    if (cfg.expr != null && typeof cfg.expr !== "string") return "The rollup formula must be text";
+    const hasExpr = typeof cfg.expr === "string" && cfg.expr.trim() !== "";
+    if (hasExpr && cfg.expr.length > 2000) return "The rollup formula is too long (2000 characters at most)";
+    if (!hasFn && !hasExpr) return "Choose a function or write a formula";
+    if (hasFn && !ROLLUP_FNS.some((f) => f.id === cfg.fn)) return "Choose what to calculate";
+    if (hasExpr) {
+      const r = check(cfg.expr, { allowSelf: true });
+      if (!r.ok) return `Formula: ${r.error}`;
+    }
     if (ctx?.columns) {
       const rel = ctx.columns.find((c) => c.id === cfg.relation);
       if (!rel || rel.type !== "relation") return "The relation column was not found";
@@ -465,7 +478,7 @@ export function typeLabel(col) {
   if (col.type === "multiSelect") return "choice";
   if (col.type === "structured") return "structured";
   if (col.type === "relation") return cfg.limit === 1 ? "relation (1)" : "relation";
-  if (col.type === "rollup") return `rollup: ${cfg.fn || "?"}`;
+  if (col.type === "rollup") return `rollup: ${[cfg.fn, cfg.expr ? "formula" : ""].filter(Boolean).join(" + ") || "?"}`;
   return col.type;
 }
 export function describe(col) {
@@ -482,6 +495,6 @@ export function describe(col) {
   if (col.type === "multiSelect") return `Choice${choiceMax(cfg) ? ` (up to ${choiceMax(cfg)})` : ""}${cfg.pairMode === "restrict" ? ", some pairs restricted" : cfg.pairMode === "allow" ? ", only listed pairs" : ""}: ${(cfg.options || []).join(", ") || "(no options)"}`;
   if (col.type === "structured") return `Structured: ${(cfg.lines || []).map((l) => l.header).filter(Boolean).join(", ") || "(no lines)"}`;
   if (col.type === "relation") return `Relation${cfg.limit === 1 ? " (one row)" : ""}: rows of another database`;
-  if (col.type === "rollup") return `Rollup: ${rollupFnLabel(cfg.fn)} of a related column`;
+  if (col.type === "rollup") return cfg.expr ? `Rollup: ${cfg.fn ? `${rollupFnLabel(cfg.fn)}, then ` : ""}formula ${cfg.expr} over a related column` : `Rollup: ${rollupFnLabel(cfg.fn)} of a related column`;
   return columnTypeName(col.type);
 }

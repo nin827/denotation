@@ -113,6 +113,8 @@ async function snapshot(store) {
     if (col.type === "rollup") {
       const rel = db.columns.find((c) => c.id === col.config?.relation && c.type === "relation");
       if (rel && hidesRow(rel, row)) return NO_ACCESS;
+      // a rollup formula can also read the row's other relation columns as titles
+      if (col.config?.expr && db.columns.some((c) => c.type === "relation" && hidesRow(c, row))) return NO_ACCESS;
     }
     if (col.type === "formula" && db.columns.some((c) => c.type === "relation" && hidesRow(c, row))) return NO_ACCESS;
     return v ?? null;
@@ -158,7 +160,7 @@ const describeColumn = (c) => ({
   id: c.id, name: c.name, type: c.type,
   ...(c.type === "select" || c.type === "multiSelect" ? { options: c.config?.options ?? [] } : {}),
   ...(c.type === "relation" ? { target: c.config?.target ?? null, limit: c.config?.limit === 1 ? 1 : null } : {}),
-  ...(c.type === "rollup" ? { relation: c.config?.relation ?? null, target: c.config?.target ?? null, fn: c.config?.fn ?? null } : {})
+  ...(c.type === "rollup" ? { relation: c.config?.relation ?? null, target: c.config?.target ?? null, fn: c.config?.fn ?? null, ...(c.config?.expr ? { expr: c.config.expr } : {}) } : {})
 });
 
 /**
@@ -211,7 +213,7 @@ const withFormulas = (db, allRows, row, s = null) => {
   if (s) {
     const related = s.related(db.columns);
     if (related.has(db.id)) related.set(db.id, { db, rows: list, byId: new Map(list.map((r) => [r.id, r])) });
-    applyRollups(db.columns, [row], related, { titles: s.relTitles });
+    applyRollups(db.columns, [row], related, { titles: s.relTitles, allRows: list });
   }
   applyFormulas(db.columns, list, s ? { relationTitles: s.relTitles } : {});
   return row;

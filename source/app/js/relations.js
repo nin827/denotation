@@ -8,6 +8,7 @@ import { choiceLabel } from "./choice.js";
 import { ROLLUP_FNS, isComposite, summarize, isRowId } from "./schema.js";
 export { rollupKind, rollupText } from "./schema.js";
 import { toText, isEmpty } from "./dbviews.js";
+import { check, evalRollupExpr } from "./formula.js";
 import { setTitles, titleEntry, indexedDbs, forgetTitles, relationTitles } from "./relationIndex.js";
 
 export const SHOW_MAX = 1000;
@@ -194,6 +195,7 @@ export function applyRollups(columns, rows, related, opts = {}) {
   const rcols = (columns ?? []).filter((c) => c?.type === "rollup");
   if (!rcols.length || !rows?.length) return [];
   const titles = opts.titles ?? relationTitles;
+  const ctxRows = opts.allRows ?? rows; // the rows a rollup formula's [Col] / ALL() read (default: the rows being computed)
   const changed = new Set();
   for (const c of rcols) {
     const cfg = c.config ?? {};
@@ -201,12 +203,18 @@ export function applyRollups(columns, rows, related, opts = {}) {
     const target = rel ? related?.get(rel.config?.target) : null;
     const tc = target?.db?.columns?.find((x) => x.id === cfg.target);
     // the related database itself missing or trashed: no related rows (not an error); a deleted column: #REF!
-    const broken = !rel || !isRollupFn(cfg.fn) || (target?.db && !tc) || tc?.id === c.id;
-    for (const row of rows) {
+    const fn = typeof cfg.fn === "string" && cfg.fn ? cfg.fn : null;
+    const exprSrc = typeof cfg.expr === "string" && cfg.expr.trim() ? cfg.expr : null;
+    const parsed = exprSrc ? check(exprSrc, { allowSelf: true }) : null;
+    const shared = { cache: new Map(), memo: new Map() };
+    const broken = !rel || (fn ? !isRollupFn(fn) : !exprSrc) || (target?.db && !tc) || tc?.id === c.id;
+    // with no function the formula's #self is the list of related values (what "show" gives)
+    const calc = fn ?? "show";
+    for (const [ri, row] of rows.entries()) {
       if (!row.values || typeof row.values !== "object") row.values = {};
       let v;
       if (broken) v = "#REF!";
-      else if (!target?.db || !tc) v = computeRollup(cfg.fn, { id: "", type: "text" }, [], titles);
+      else if (!target?.db || !tc) v = computeRollup(calc, { id: "", type: "text" }, [], titles);
       else {
         const ids = Array.isArray(row.values[rel.id]) ? row.values[rel.id] : [];
         const live = [];
@@ -218,7 +226,15 @@ export function applyRollups(columns, rows, related, opts = {}) {
             live.push(r);
           }
         }
-        v = computeRollup(cfg.fn, tc, live, titles);
+        v = computeRollup(calc, tc, live, titles);
+      }
+      if (!broken && parsed) {
+        try {
+          v = evalRollupExpr(parsed, columns, ctxRows, ctxRows === rows ? ri : ctxRows.indexOf(row), v, shared, { relationTitles: titles });
+        } catch {
+          v = "#ERROR!";
+        }
+        shared.cache.delete(c.id);
       }
       const old = row.values[c.id];
       if (!sameValue(old, v) && !(old === undefined && v === null)) {

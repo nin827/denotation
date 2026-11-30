@@ -3,7 +3,7 @@ import { styleOf, hueAttr } from "../optionStyle.js";
 import { openStructuredEditor, structuredCellText, structuredNodes } from "./structuredEditor.js";
 import { validateStructured } from "../structured.js";
 import { isErrorValue, formatResult } from "../formula.js";
-import { defaultValue, validate, summarize, isComposite, isComputed, rollupText, rollupFnLabel } from "../schema.js";
+import { defaultValue, validate, summarize, isComposite, isComputed, rollupText, rollupErrorTitle, rollupTitle } from "../schema.js";
 import { relationTitles, relationItems, titleEntry } from "../relationIndex.js";
 import { toText } from "../dbviews.js";
 import { specOf, validate as validateJson, issueText, summary } from "../typespec.js";
@@ -27,7 +27,7 @@ export function rollupCell(col, value, rowId) {
     class: `formula-val rollup-val${err ? " f-err" : ""}${typeof value === "number" ? " num" : ""}`,
     "data-frow": rowId,
     "data-fcol": col.id,
-    title: err ? `${value}: the relation or rolled-up column was deleted` : `Rollup: ${rollupFnLabel(col.config?.fn)}`
+    title: err ? rollupErrorTitle(col, value) : rollupTitle(col)
   }, rollupText(col, value));
 }
 /** The read-only cell of a computed column (formula or rollup). */

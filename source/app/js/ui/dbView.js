@@ -1,5 +1,5 @@
 import { applyFormulas, formatResult, isErrorValue, renameColumnRefs } from "../formula.js";
-import { validate, describe, typeLabel, rollupText, rollupFnLabel } from "../schema.js";
+import { validate, describe, typeLabel, rollupText, rollupErrorTitle, rollupTitle } from "../schema.js";
 import { applyRollups, loadRelated, hasRelations } from "../relations.js";
 import { refreshRelated } from "../formulaRefresh.js";
 import {
@@ -171,7 +171,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       const col = colById.get(el.dataset.fcol);
       el.textContent = col?.type === "rollup" ? rollupText(col, v) : formatResult(v);
       // keep the rollup's error explanation in step with its value (cellEditors.rollupCell sets the first one)
-      if (col?.type === "rollup") el.title = isErrorValue(v) ? `${v}: the relation or rolled-up column was deleted` : `Rollup: ${rollupFnLabel(col.config?.fn)}`;
+      if (col?.type === "rollup") el.title = isErrorValue(v) ? rollupErrorTitle(col, v) : rollupTitle(col);
       el.classList.toggle("f-err", isErrorValue(v));
       el.classList.toggle("num", typeof v === "number");
     }
@@ -186,7 +186,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     onSave: async (next) => {
       let columns = col ? db.columns.map((c) => c.id === col.id ? next : c) : [...db.columns, next];
       if (col && col.name !== next.name) {
-        columns = columns.map((c) => c.type === "formula" && c.id !== next.id ? { ...c, config: { ...c.config, expr: renameColumnRefs(c.config?.expr, col.name, next.name) } } : c);
+        columns = columns.map((c) => (c.type === "formula" || c.type === "rollup" && c.config?.expr) && c.id !== next.id ? { ...c, config: { ...c.config, expr: renameColumnRefs(c.config?.expr, col.name, next.name) } } : c);
       }
       db.columnGroups = cleanGroups(columns, db.columnGroups);
       await ws.updateColumns(data, columns);
@@ -383,7 +383,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         let next = columns;
         for (const c of columns) {
           const old = before.get(c.id);
-          if (old && old.name !== c.name) next = next.map((x) => x.type === "formula" && x.id !== c.id ? { ...x, config: { ...x.config, expr: renameColumnRefs(x.config?.expr, old.name, c.name) } } : x);
+          if (old && old.name !== c.name) next = next.map((x) => (x.type === "formula" || x.type === "rollup" && x.config?.expr) && x.id !== c.id ? { ...x, config: { ...x.config, expr: renameColumnRefs(x.config?.expr, old.name, c.name) } } : x);
         }
         db.columnGroups = columnGroups;
         await ws.updateColumns(data, next);

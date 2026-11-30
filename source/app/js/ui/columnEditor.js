@@ -20,7 +20,7 @@ import { DISPLAY_MODES, DISPLAY_LABEL, DISPLAY_HINT } from "../columns.js";
 const FUNCTION_GROUPS = {
   Math: "SUM AVERAGE MIN MAX COUNT COUNTA COUNTBLANK PRODUCT MEDIAN LARGE SMALL ABS ROUND ROUNDUP ROUNDDOWN INT TRUNC CEILING FLOOR MOD POWER SQRT EXP LN LOG LOG10 SIGN PI FACT",
   Logic: "IF IFS AND OR NOT XOR IFERROR IFNA SWITCH ISBLANK ISNUMBER ISTEXT ISERROR",
-  Text: "CONCAT CONCATENATE TEXTJOIN LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM SUBSTITUTE REPLACE FIND SEARCH REPT EXACT VALUE TEXT",
+  Text: "CONCAT CONCATENATE TEXTJOIN LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM SUBSTITUTE REPLACE FIND SEARCH REPT EXACT VALUE TEXT FORMATNUMBER",
   Date: "TODAY NOW DATE YEAR MONTH DAY WEEKDAY DAYS DATEDIF EDATE EOMONTH",
   Rows: "ALL LOOKUP INDEX SUMIF COUNTIF AVERAGEIF ROW ROWS"
 };
@@ -272,12 +272,41 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           "Calculate",
           h(
             "select",
-            { value: c.fn || "show", onChange: (e) => {
-              c.fn = e.target.value;
+            { value: c.fn || "", onChange: (e) => {
+              c.fn = e.target.value || null;
+              refreshRollupExpr();
             } },
-            ROLLUP_FNS.map((f) => h("option", { value: f.id }, f.label))
+            h("option", { value: "" }, "(none)"),
+            ROLLUP_FNS.map((f) => h("option", { value: f.id, selected: c.fn === f.id }, f.label))
           )
         ));
+        const exprStatus = h("p", { class: "hint formula-status" });
+        const exprInput = h("textarea", {
+          class: "formula-input",
+          rows: 2,
+          spellcheck: false,
+          "aria-label": "Rollup formula",
+          placeholder: "e.g. ROUND(#self / 1000, 1)",
+          value: c.expr || "",
+          onInput: (e) => {
+            c.expr = e.target.value;
+            refreshRollupExpr();
+          }
+        });
+        const refreshRollupExpr = () => {
+          const src = (c.expr || "").trim();
+          if (!src) {
+            const none = !c.fn;
+            exprStatus.classList.toggle("bad", none);
+            exprStatus.textContent = none ? "Choose a function or write a formula." : "";
+            return;
+          }
+          const r = previewFormula(c.expr, columns, rows, 0, { self: [] });
+          exprStatus.classList.toggle("bad", !r.ok);
+          exprStatus.textContent = r.ok ? "Formula OK." : r.error;
+        };
+        parts.push(h("label", {}, "Formula (optional)", exprInput), h("p", { class: "hint" }, "Use #self for the rollup value (the list of values when no function is set)"), exprStatus);
+        refreshRollupExpr();
         const suits = tcol && ROLLUP_SUITS[tcol.type];
         if (suits) parts.push(h("p", { class: "hint" }, `Suits ${(COLUMN_TYPE_LABELS[tcol.type] ?? tcol.type).toLowerCase()} columns: ${suits}.`));
       }
@@ -523,6 +552,11 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
           delete draft.config.refs;
           delete draft.config.refShow;
         } else if (!draft.config.refShow) delete draft.config.refShow;
+      }
+      if (draft.type === "rollup") {
+        if (!draft.config.fn) delete draft.config.fn;
+        if (!(draft.config.expr || "").trim()) delete draft.config.expr;
+        else draft.config.expr = draft.config.expr.trim();
       }
       if (!draft.description) delete draft.description;
       if (draft.type === "dictionary" && draft.config.mode === "strict") {

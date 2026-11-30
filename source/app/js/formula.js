@@ -1,6 +1,7 @@
 import { textOf } from "./structured.js";
 import { choiceLabels } from "./choice.js";
 import { relationTitles, relatedValues } from "./relationIndex.js";
+import { formatNumber } from "./numberFormat.js";
 
 const FormulaError = class extends Error {
   constructor(code, detail) {
@@ -45,6 +46,14 @@ function tokenize(src) {
       if (j < 0) throw err("#ERROR!", "missing ]");
       out.push({ t: "ref", v: s.slice(i + 1, j).trim() });
       i = j + 1;
+      continue;
+    }
+    if (ch === "#") {
+      // #self: the rollup's intermediate value (only valid in a rollup formula; check() enforces that)
+      const m = /^#self(?![A-Za-z0-9_.])/i.exec(s.slice(i));
+      if (!m) throw err("#ERROR!", 'unexpected "#" (only #self is valid)');
+      out.push({ t: "self" });
+      i += m[0].length;
       continue;
     }
     const num = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i));
@@ -96,6 +105,7 @@ function parse(src) {
     if (!t) throw err("#ERROR!", "unexpected end");
     if (t.t === "num") return { k: "num", v: t.v };
     if (t.t === "str") return { k: "str", v: t.v };
+    if (t.t === "self") return { k: "self" };
     if (t.t === "ref") {
       let node = { k: "ref", name: t.v };
       while (isOp(".") && toks[p + 1]?.t === "id") {
@@ -167,9 +177,13 @@ function parse(src) {
   if (p < toks.length) throw err("#ERROR!", `unexpected "${toks[p].v}"`);
   return ast;
 }
-export function check(src) {
+const usesSelf = (n) => !!n && typeof n === "object" && (n.k === "self" || usesSelf(n.a) || usesSelf(n.b) || (n.args ?? []).some(usesSelf));
+/** Parse a formula. `#self` is only allowed with { allowSelf: true } (a rollup's formula). Returns { ok, ast } or { ok: false, error }. */
+export function check(src, { allowSelf = false } = {}) {
   try {
-    return { ok: true, ast: parse(src) };
+    const ast = parse(src);
+    if (!allowSelf && usesSelf(ast)) throw err("#ERROR!", "#self is only valid in a rollup formula");
+    return { ok: true, ast };
   } catch (e) {
     return { ok: false, error: e.message };
   }
@@ -444,6 +458,23 @@ export const FUNCTIONS = {
   EXACT: (a, b) => toStr(a) === toStr(b),
   VALUE: (s) => toNum(s),
   TEXT: (v, f) => formatText(v, f),
+  // FORMATNUMBER(number, [decimals], [prefix], [suffix], [thousands]): a number as a Number column shows it (text)
+  FORMATNUMBER: (x, d, prefix, suffix, thousands) => {
+    if (typeof x !== "number" || !Number.isFinite(x)) throw err("#VALUE!", "FORMATNUMBER needs a number");
+    const text = (v, what) => {
+      const t = isBlank(v) ? "" : typeof v === "string" ? v : (() => { throw err("#VALUE!", `${what} must be text`); })();
+      if ([...t].length > 8) throw err("#VALUE!", `${what} is at most 8 characters`);
+      return t;
+    };
+    let decimals = "auto";
+    if (!(isBlank(d) || (typeof d === "string" && d.trim().toLowerCase() === "auto"))) {
+      if (typeof d !== "number" || !Number.isInteger(d) || d < 0 || d > 10) throw err("#NUM!", "decimals must be a whole number from 0 to 10, or auto");
+      decimals = d;
+    }
+    const sep = text(thousands, "thousands");
+    if (sep !== "" && ![",", ".", " ", "'"].includes(sep)) throw err("#VALUE!", 'thousands must be "", ",", ".", " " or "\'"');
+    return formatNumber(x, { decimals, prefix: text(prefix, "prefix"), suffix: text(suffix, "suffix"), thousands: sep === "" ? "none" : sep });
+  },
   // dates
   TODAY: () => {
     const d = new Date();
@@ -521,6 +552,9 @@ function evalNode(n, ctx) {
       return n.v;
     case "blank":
       return null;
+    case "self":
+      if (!ctx.hasSelf) throw err("#ERROR!", "#self is only valid in a rollup formula");
+      return ctx.self;
     case "ref":
       return ctx.get(n.name);
     case "name": {
@@ -711,7 +745,7 @@ const constantsFor = (rows) => {
   }
 };
 // A relation cell reads as the related rows' titles (a list, like an array column); other cells as stored.
-function contextFor(columns, rows, index, cache = new Map(), memo = null, constant = constantsFor(rows), titles = relationTitles) {
+function contextFor(columns, rows, index, cache = new Map(), memo = null, constant = constantsFor(rows), titles = relationTitles, selfBox = null) {
   const row = rows[index];
   const col = (name) => {
     const c = findColumn(columns, name);
@@ -745,7 +779,8 @@ function contextFor(columns, rows, index, cache = new Map(), memo = null, consta
     row: index + 1,
     rows: rows.length,
     memo,
-    constant
+    constant,
+    ...(selfBox ? { hasSelf: true, self: selfBox.v } : {})
   };
 }
 export function applyFormulas(columns, rows, opts = {}) {
@@ -777,11 +812,20 @@ export function applyFormulas(columns, rows, opts = {}) {
   }
   return [...changed];
 }
-export function previewFormula(expr, columns, rows, index = 0) {
-  const p = check(expr);
+/**
+ * A rollup's formula for one row. `p` = check(expr, { allowSelf: true }); `self` = the rollup's intermediate value;
+ * `shared` = { cache, memo } reused across rows of one column. Returns the cell value (an error code string on error).
+ */
+export function evalRollupExpr(p, columns, rows, index, self, shared = {}, opts = {}) {
+  if (!p.ok) return "#ERROR!";
+  return evaluate(p.ast, contextFor(columns, rows, index, shared.cache ?? new Map(), shared.memo ?? null, opts.constants ?? constantsFor(rows), opts.relationTitles ?? relationTitles, { v: self }));
+}
+export function previewFormula(expr, columns, rows, index = 0, { self } = {}) {
+  const p = check(expr, { allowSelf: self !== void 0 });
   if (!p.ok) return { ok: false, error: p.error };
   if (!rows.length) return { ok: true, value: null, note: "No rows to preview with yet." };
-  return { ok: true, value: evaluate(p.ast, contextFor(columns, rows, index)) };
+  const v = evaluate(p.ast, contextFor(columns, rows, index, new Map(), null, constantsFor(rows), relationTitles, self !== void 0 ? { v: self } : null));
+  return { ok: true, value: v };
 }
 export const formatResult = (v) => v === null || v === void 0 ? "" : typeof v === "boolean" ? v ? "TRUE" : "FALSE" : String(v);
 export function renameColumnRefs(expr, oldName, newName) {
