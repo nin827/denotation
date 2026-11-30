@@ -36,7 +36,6 @@ const HUE_NAME = new Map(FLOW_HUES.map(([v, n]) => [v, n.toLowerCase()]));
 const NAME_HUE = new Map(FLOW_HUES.map(([v, n]) => [n.toLowerCase(), v]));
 
 const ID = "[\\p{L}\\p{N}_]{1,32}";
-const ID_RE = new RegExp(`^${ID}$`, "u");
 const cut = (s, n) => {
   const a = [...s];
   return a.length > n ? a.slice(0, n).join("") : s;

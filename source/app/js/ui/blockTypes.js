@@ -1,6 +1,6 @@
 import { tocEntries } from "../blocks/model.js";
 import { h } from "./dom.js";
-import { iconNode, ico, pageIcon, recIcon } from "../icons/index.js";
+import { ico, pageIcon, recIcon } from "../icons/index.js";
 import { toast } from "./dialogs.js";
 import { setBlockMenu } from "./blockExtras.js";
 import { pivotBody } from "./pivotBlock.js";

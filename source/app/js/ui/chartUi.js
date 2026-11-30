@@ -10,7 +10,7 @@ import * as chips from "./inlineChips.js";
 import { hydrateRelated, hasRelations } from "../relations.js";
 import {
   KINDS, AGGS, SIZES, HUES, LIMITS, cleanSpec, sourceOf, parseNumbers, formatNumbers, literalData, dataFromRows, dataFromFormula,
-  labelsFor, progressMax, progressValue, describe, fmtNum, stats, sparkGeometry, barGeometry, pieGeometry, progressGeometry, sliceHue
+  labelsFor, progressMax, progressValue, describe, fmtNum, sparkGeometry, barGeometry, pieGeometry, progressGeometry, sliceHue
 } from "../chart/chart.js";
 
 const NS = "http://www.w3.org/2000/svg";

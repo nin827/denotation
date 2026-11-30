@@ -35,7 +35,6 @@ function rowsOf(ctx, dbId) {
   cache.set(k, { t: Date.now(), ws: ctx.ws, p });
   return p;
 }
-export const clearInlineCache = () => cache.clear();
 // Preset edits (rename, column change, delete) tell every chip on the page to look itself up again.
 const PRESETS_EVENT = "denotion:chip-presets";
 const presetsChanged = () => {

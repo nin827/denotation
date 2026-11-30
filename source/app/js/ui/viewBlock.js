@@ -8,7 +8,6 @@ import { h } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { renderDatabase } from "./dbView.js";
 import { openModal } from "./modal.js";
-import { toast } from "./dialogs.js";
 import { setBlockMenu } from "./blockExtras.js";
 import { sourceList, sourceLabel, findTableSource, isTableSourceId } from "../sources.js";
 import { newView, ensureViews, typeInfo } from "../dbviews.js";

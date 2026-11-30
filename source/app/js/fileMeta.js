@@ -10,8 +10,6 @@
 
 export const FILE_ID_RE = /^[A-Za-z0-9-]{1,100}$/;
 export const FILE_REF_RE = /^file:([A-Za-z0-9-]{1,100})$/;
-/** Files bigger than this are not copied to Google Drive / OneDrive (they stay in this browser, with a warning). */
-export const MAX_SYNC_FILE_BYTES = 25 * 1024 * 1024;
 const EXT_RE = /^[a-z0-9]{1,10}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
 // <id>.<ext> is a file, <id>.<ext>.json its sidecar. Unambiguous: <ext> is never empty and has no dot.

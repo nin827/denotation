@@ -143,5 +143,3 @@ export function ownerOf(refs, id, at = null) {
   return ids[0] ?? null;
 }
 
-/** Is `name` (a top-level entry of a location) one of the app's own reserved names? */
-export const isReservedRoot = (name) => ROOT_RESERVED.has(String(name).toLowerCase());

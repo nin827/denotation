@@ -14,7 +14,6 @@ let watching = false;
 export function setRemoteImageMode(m) {
   mode = m === "click" ? "click" : "auto";
 }
-export const remoteImageMode = () => mode;
 
 /** True when `src` should show the placeholder now (click mode, another site, not clicked in this page view). */
 export function waitsForClick(src) {

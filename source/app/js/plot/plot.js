@@ -4,7 +4,7 @@
 // Spec (block): { fns: [{ expr, hue? }], xmin, xmax, ymin?, ymax?, points: [{ x, y, label? }], grid }
 // Expressions use the variable `x`, the constants pi / e / tau, repository constants (the `constant` hook) and the
 // formula functions (SIN, COS, SQRT, ...). Nothing is evaluated with eval / new Function: formula.js does the work.
-import { check, evalExpression, FUNCTIONS, lookupError } from "../formula.js";
+import { check, evalExpression } from "../formula.js";
 
 
 export const PLOT_HUES = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];

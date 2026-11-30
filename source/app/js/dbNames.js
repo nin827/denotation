@@ -22,8 +22,6 @@ const lower = (s) => String(s ?? "").trim().toLowerCase();
 const isDb = (p) => !!p && typeof p === "object" && p.type === "database" && !p.sourceId;
 /** Is `name` a well-formed database name (shape only)? */
 export const isDbName = (name) => typeof name === "string" && name.length <= NAME_MAX && NAME_RE.test(name);
-/** What a database is shown as: its title (the label). */
-export const dbLabel = (db) => String(db?.title ?? "").trim() || "Untitled";
 
 /** Title to a database name: accents stripped, other non-ASCII dropped, lower case, runs of other characters one "_", "d_" before a leading digit, at most 64 characters. Empty -> "database". */
 export function toDbName(title) {

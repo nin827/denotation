@@ -21,7 +21,6 @@ const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const norm = (s) => String(s ?? "").trim().toLowerCase();
 
-export const validName = (s) => NAME_RE.test(String(s ?? "").trim());
 export function validDate(s) {
   const m = ISO.exec(String(s));
   if (!m) return false;
@@ -86,7 +85,6 @@ export function cleanConstants(list) {
   return out;
 }
 export const nameTaken = (list, name, exceptId = null) => (list ?? []).some((c) => c.id !== exceptId && norm(c.name) === norm(name));
-export const newConstant = (name, type = "text", value = null) => cleanConstants([{ id: newId(), name, type, value }])[0] ?? null;
 export const constantsOf = (repo) => (Array.isArray(repo?.constants) ? repo.constants : []);
 export const constantById = (repo, id) => constantsOf(repo).find((c) => c.id === id) ?? null;
 export const constantByName = (repo, name) => constantsOf(repo).find((c) => norm(c.name) === norm(name)) ?? null;

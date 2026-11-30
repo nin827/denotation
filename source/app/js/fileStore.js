@@ -235,11 +235,6 @@ let shared = null;
 export function defaultFiles(opts = {}) {
   return (shared ??= createFileStore(opts));
 }
-/** Replace the shared store (tests). */
-export function setDefaultFiles(store) {
-  shared = store;
-  return store;
-}
 
 // ---------- adding files ----------
 /**

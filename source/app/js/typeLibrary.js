@@ -7,7 +7,7 @@
 // Every function returns new objects; nothing here mutates its input or touches storage (the caller persists).
 import { parseType, specOf, issueText, validate as validateSpec, summary as summarySpec } from "./typespec.js";
 import {
-  idGen, contentIdGen, textToTree, treeToSpec, treeToText, valueToNames, valueToIds, applyEdit, treeIds, treeRefs, inlineRef,
+  idGen, textToTree, treeToSpec, treeToText, valueToNames, valueToIds, applyEdit, treeIds, treeRefs, inlineRef,
   cloneTree, sanitizeTree, dropAll, treeDepth, STORE_DEPTH, deepFreeze
 } from "./typeTree.js";
 
@@ -18,9 +18,7 @@ const low = (s) => String(s ?? "").trim().toLowerCase();
 
 // ---------- library access ----------
 
-export const typesOf = (repo) => Array.isArray(repo?.types) ? repo.types : [];
 export const typeById = (types, id) => (Array.isArray(types) ? types.find((t) => t?.id === id) : null) ?? null;
-export const typeByName = (types, name) => (Array.isArray(types) ? types.find((t) => low(t?.name) === low(name)) : null) ?? null;
 
 const EMPTY = Object.freeze([]);
 let provider = () => EMPTY;
@@ -66,8 +64,6 @@ export function nameProblem(name, types, exceptId = null) {
   return "";
 }
 
-/** The types a type refers to, directly (ids). */
-export const typeRefsOf = (type) => [...treeRefs(type?.schema)];
 /**
  * "" when no type refers back to itself through other types, else a readable chain ("A → B → A"). Refs to missing types are
  * ignored here (they read as any).

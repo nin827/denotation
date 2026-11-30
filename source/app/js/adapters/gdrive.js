@@ -42,8 +42,6 @@ const FILE_FIELDS = "id,name,mimeType,modifiedTime,createdTime,trashed";
 const SEARCH_FIELDS = `${FILE_FIELDS},parents`;
 const ROOT_FILES = new Set(["denotation.json", "keys.json", "permissions.json"]); // always looked up fresh
 const NAME_RE = /^[^\\/:*?"<>|#%\u0000-\u001f]{1,60}$/;
-
-export const GDRIVE_SPACES = { drive: "drive.file", appdata: "drive.appdata", full: "drive" };
 /** "drive" | "appdata" | "full"; anything else is "drive". */
 export const gdriveSpace = (v) => (v === "appdata" || v === "full" ? v : "drive");
 export const cleanFolderName = (v) => {

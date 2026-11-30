@@ -17,7 +17,6 @@ const LAYOUTS = ["table", "card"];
 const ALIGNS = ["left", "right"];
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
-const clone = (v) => v == null ? v : JSON.parse(JSON.stringify(v));
 
 /** Normalise a key for matching: displayed text, trimmed, case-insensitive. */
 export const normKey = (s) => String(s ?? "").trim().toLowerCase();

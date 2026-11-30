@@ -97,8 +97,6 @@ export function parseRecovery(text) {
 }
 /** A new recovery key as text: "ABCD-EFGH-…" (8 groups of 4, 160 bits). */
 export const newRecoveryKey = () => encodeRecovery(rand(RECOVERY_BYTES));
-/** True when `text` looks like a recovery key rather than a PIN. */
-export const looksLikeRecovery = (text) => parseRecovery(text) !== null;
 
 // ---------- keys ----------
 /** A new random data key (extractable so it can be re-wrapped for a PIN change). */
@@ -253,15 +251,6 @@ export async function readSavedRecovery(file, dek) {
 // ---------- envelopes ----------
 export const aadFor = (col, id) => `${col}/${id}`;
 export const isEnvelope = (x) => !!x && typeof x === "object" && x[ENC_TAG] === 1 && typeof x.iv === "string" && typeof x.ct === "string";
-/** Quick check on raw text without parsing everything (both forms are JSON). */
-export const looksEncrypted = (text) => typeof text === "string" && text.includes(`"${ENC_TAG}"`) && isEnvelope(safeParse(text));
-function safeParse(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
 /** Encrypt JSON text for <col>/<id>. -> envelope object */
 export async function encryptText(dek, kid, col, id, text) {
   return { [ENC_TAG]: 1, kid, ...(await sealText(dek, text, aadFor(col, id))) };

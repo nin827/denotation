@@ -20,7 +20,6 @@ import { confirmDialog, toast } from "./dialogs.js";
 import { codeArea } from "./jsonCode.js";
 import { addType, renameType, setTypeText, removeType, typeUsage, typeText, nameProblem, MAX_TYPES, MAX_TYPE_NAME } from "../typeLibrary.js";
 
-let uid = 0;
 
 /**
  * Ask what happened to keys / words that disappeared from a type text: for each pending entry "removed" (its values are
