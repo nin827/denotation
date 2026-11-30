@@ -10,7 +10,7 @@ import { toCsv, csvSafeCell } from "../csv.js";
 import { toText } from "../dbviews.js";
 import {
   FORMATS, FORMAT_LABEL, PAPER, sanitizeOptions, fileName, printCss, loadStore, saveStore, withPreset, withoutPreset,
-  printSetupOf, cleanPrintSetup, samePrintSetup, repoForItems, applyPreset
+  MARGIN_UNITS, fromMm, marginMm, parseMargin, printSetupOf, cleanPrintSetup, samePrintSetup, repoForItems, applyPreset
 } from "../exportOpts.js";
 import { cleanItems, cleanOutput, SELF } from "../exportSets.js";
 import { folderSupported } from "../adapters/folder.js";
@@ -111,12 +111,24 @@ export function openExportDialog(src, { format = null } = {}) {
     store = { ...store, last: opts };
     saveStore(store);
   };
-  const num = (key, label) => h("label", { class: "ex-margin" }, label, h("input", {
-    type: "number", min: 0, max: 60, step: 0.5, value: String(opts.margin[key]), "aria-label": `${label} margin in millimetres`,
-    onInput: (e) => {
-      opts.margin[key] = Number(e.target.value);
-    }
-  }));
+  const num = (key, label) => {
+    const input = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", spellcheck: "false", value: String(opts.margin[key]), "aria-label": `${label} margin in ${opts.margin.unit}`, title: "A number, or with a unit such as 0.5in, 12px or 7mm",
+      onChange: () => {
+        const n = parseMargin(input.value, opts.margin.unit);
+        if (n !== null) opts.margin = sanitizeOptions({ margin: { ...opts.margin, [key]: n } }).margin;
+        input.value = String(opts.margin[key]);
+      } });
+    return h("label", { class: "ex-margin" }, label, input);
+  };
+  let anchor = null;
+  const marginUnit = () => h("select", { class: "ex-margin-unit", "aria-label": "Margin unit", onChange: (e) => {
+    // switching units and back must not drift: while the numbers are untouched, convert from the exact millimetres
+    const mm = anchor && anchor.shown === JSON.stringify(opts.margin) ? anchor.mm : marginMm(opts.margin);
+    const unit = e.target.value;
+    opts.margin = { top: fromMm(mm.top, unit), right: fromMm(mm.right, unit), bottom: fromMm(mm.bottom, unit), left: fromMm(mm.left, unit), unit };
+    anchor = { mm, shown: JSON.stringify(opts.margin) };
+    draw();
+  } }, MARGIN_UNITS.map((u) => h("option", { value: u, selected: opts.margin.unit === u }, u)));
   /** Mixed items (databases and pages): Custom replaces the three format buttons. */
   const customSection = (redraw) => h("fieldset", { class: "ex-custom" }, h("legend", {}, "Custom"),
     h("div", { class: "ex-custom-row", role: "radiogroup", "aria-label": "Pages as" }, h("span", {}, "Pages as:"),
@@ -135,11 +147,10 @@ export function openExportDialog(src, { format = null } = {}) {
         }
         opts.custom.dbs = FORMATS.filter((x) => set.has(x));
         redraw();
-      } }), ` ${FORMAT_LABEL[f]}`))),
-    h("p", { class: "hint" }, "Several ticked formats make one file per format for each database. A format chosen on an item overrides this."));
+      } }), ` ${FORMAT_LABEL[f]}`))),);
   const draw = () => {
     fixFormat();
-    const preview = h("p", { class: "hint ex-file" });
+    const preview = h("p", { class: "ex-file" }); // the resulting names, for screen readers; the item rows show them
     const refresh = () => {
       const { plan } = view();
       const names = plan.map((f) => f.name);
@@ -177,9 +188,7 @@ export function openExportDialog(src, { format = null } = {}) {
             state.unlink = e.target.checked;
             draw();
           } }), " Temporarily Unlink Print Setup") : null,
-          repoNow() ? h("p", { class: "hint ex-linked" }, state.unlink
-            ? "Unlinked: these paper settings apply to this export only and are not saved to the repository."
-            : `${spansRepos() ? `Print setup of ${repoNow().title || "Untitled"}. ` : ""}Shared by every export in ${repoNow().title || "this repository"}: changes are saved when this window closes.`) : null,
+          repoNow() && !state.unlink && spansRepos() ? h("p", { class: "hint ex-linked" }, `Print setup of ${repoNow().title || "Untitled"}.`) : null,
           h("div", { class: "ex-row" },
             h("label", {}, "Paper size", h("select", { onChange: (e) => {
               opts.paper = e.target.value;
@@ -190,8 +199,7 @@ export function openExportDialog(src, { format = null } = {}) {
             h("label", {}, "Paper colour", h("input", { type: "color", value: opts.paperColor, onInput: (e) => {
               opts.paperColor = e.target.value;
             } }))),
-          h("div", { class: "ex-margins" }, h("span", { class: "ex-margins-title" }, "Margins (mm)"), num("top", "Top"), num("right", "Right"), num("bottom", "Bottom"), num("left", "Left")),
-          h("p", { class: "hint" }, "Files are made by the app itself. Print\u2026 uses your browser instead.")) : null,
+          h("div", { class: "ex-margins" }, h("span", { class: "ex-margins-title" }, "Margins ", marginUnit()), num("top", "Top"), num("right", "Right"), num("bottom", "Bottom"), num("left", "Left")),) : null,
         anyPng ? group("Image", "ex-png",
           h("div", { class: "ex-row" },
             h("label", {}, "Image size", h("select", { "aria-label": "Image size", onChange: (e) => {
@@ -203,8 +211,7 @@ export function openExportDialog(src, { format = null } = {}) {
           h("label", { class: "set-check" }, h("input", { type: "checkbox", "aria-label": "Save as JPG", checked: opts.png.jpeg, onChange: (e) => {
             opts.png.jpeg = e.target.checked;
             draw();
-          } }), " Save as JPG"),
-          h("p", { class: "hint" }, "The image size follows the paper settings above. One image per page; several pages are numbered.")) : null,
+          } }), " Save as JPG"),) : null,
         anyMd ? group("MD", "ex-md", h("label", { class: "set-check" },
           h("input", { type: "checkbox", checked: opts.md.frontMatter, onChange: (e) => {
             opts.md.frontMatter = e.target.checked;
@@ -241,24 +248,22 @@ export function openExportDialog(src, { format = null } = {}) {
         } }, ico("trash"))),
       mixed ? customSection(draw) : h("div", { class: "ex-formats", role: "group", "aria-label": "Format" }, FORMATS.map((f) => h("button", {
         type: "button", class: opts.format === f ? "primary" : "", "aria-pressed": String(opts.format === f), disabled: f === "csv" && !csvOk(),
-        title: f === "csv" && !csvOk() ? "CSV needs a database." : "", onClick: () => {
+        title: f === "csv" && !csvOk() ? "CSV needs a database." : "", "aria-description": f === "csv" && !csvOk() ? "CSV needs a database." : null, onClick: () => {
           opts.format = f;
           draw();
         }
       }, FORMAT_LABEL[f]))),
-      !mixed && !csvOk() ? h("p", { class: "hint ex-csv-hint" }, "CSV needs a database.") : null,
       printOk() ? h("div", { class: "ex-row" }, h("button", { type: "button", class: "ex-print", title: "Uses your browser's print dialog for the open page (best fidelity). Choose \u201cSave as PDF\u201d there.", onClick: () => {
         opts = sanitizeOptions(opts);
         persist();
         printToPdf(opts, src.title);
         modal?.close();
-      } }, ico("printer"), " Print\u2026"), h("span", { class: "hint" }, "Browser print dialog for the open page.")) : null,
+      } }, ico("printer"), " Print\u2026")) : null,
       optionsPanel(),
-      h("label", {}, "File name", h("input", { type: "text", value: opts.name, maxlength: 120, spellcheck: "false", "aria-label": "File name", onInput: (e) => {
+      h("label", {}, "File name", h("input", { type: "text", value: opts.name, maxlength: 120, spellcheck: "false", "aria-label": "File name", placeholder: "{title} {date}", title: "Tokens: {title}, {view}, {date} and {time}. The extension is added for you; names that repeat get (2), (3)\u2026", onInput: (e) => {
         opts.name = e.target.value;
         refresh();
       } })),
-      h("p", { class: "hint" }, "Use {title}, {view}, {date} and {time}. The extension is added for you; names that repeat get (2), (3)\u2026"),
       preview,
       multi ? outputControls(state, draw) : null,
       h("div", { class: "ex-save" }, presetName, h("button", { type: "button", onClick: () => {

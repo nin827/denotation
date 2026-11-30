@@ -3,13 +3,14 @@
 import { h } from "./dom.js";
 import { ico, pageIcon } from "../icons/index.js";
 import { toast } from "./dialogs.js";
+import { watchMarquee } from "./cellEditors.js";
 import { createZip } from "../zip.js";
 import { saveBinaryFile } from "./files.js";
 import { databaseToCsv } from "../csv.js";
 import { resolveSource } from "../sources.js";
 import { isHidden } from "../workspace.js";
 import { rankPages } from "../links.js";
-import { planFiles, itemFileName, FORMAT_LABEL, FORMATS } from "../exportOpts.js";
+import { planFiles, itemFileName, marginMm, FORMAT_LABEL, FORMATS } from "../exportOpts.js";
 import { SELF, ITEMS_MAX, viewOf, selectView, formatsFor, isMixed } from "../exportSets.js";
 import { folderSupported } from "../adapters/folder.js";
 import { sharedHandles } from "../adapters/locations.js";
@@ -44,6 +45,68 @@ export function planOf(src, items, opts, now = new Date()) {
 }
 
 /**
+ * The file name of one item: shown as marquee text (the rename, or the pattern result muted) until clicked or focused, then
+ * a text field. Enter or leaving commits, Esc cancels. Empty after editing: the pattern result shows again.
+ */
+function fileNameField(item, placeholder, label, onPreview) {
+  const text = h("span", { class: "mq-text" });
+  const face = watchMarquee(h("button", { type: "button", class: "ex-item-file-face", title: "File name for this item (click to rename). Empty: the export-wide File name pattern.", "aria-label": `File name for ${label}` }, text));
+  const input = h("input", { type: "text", class: "ex-item-file", value: item.name || "", maxlength: 120, spellcheck: "false", placeholder, title: "File name for this item. Empty: the export-wide File name pattern.", "aria-label": `File name for ${label}` });
+  input.hidden = true;
+  const show = () => {
+    text.textContent = item.name || placeholder;
+    face.classList.toggle("is-default", !item.name);
+  };
+  show();
+  let before;
+  let editing = false;
+  let quiet = false;
+  const open = () => {
+    if (editing || quiet) return;
+    editing = true;
+    before = item.name;
+    face.hidden = true;
+    input.hidden = false;
+    input.value = item.name || "";
+    input.focus();
+    input.select();
+  };
+  const close = (cancel) => {
+    if (!editing) return;
+    editing = false;
+    if (cancel) {
+      if (before) item.name = before;
+      else delete item.name;
+      onPreview();
+    }
+    input.hidden = true;
+    face.hidden = false;
+    show();
+  };
+  const back = () => {
+    quiet = true;
+    face.focus({ preventScroll: true });
+    quiet = false;
+  };
+  face.addEventListener("focus", open);
+  face.addEventListener("click", open);
+  input.addEventListener("input", () => {
+    item.name = input.value;
+    if (!item.name.trim()) delete item.name;
+    onPreview();
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    close(e.key === "Escape");
+    back();
+  });
+  input.addEventListener("blur", () => close(false));
+  return h("span", { class: "ex-item-file-wrap" }, face, input);
+}
+
+/**
  * The items editor: one row per item (icon, title, view select for databases, remove) and a searchable "Add" panel.
  * `state.items` is edited in place; `onChange()` redraws the dialog.
  */
@@ -53,32 +116,29 @@ export function itemsEditor(src, state, onChange, opts, onPreview = () => {}) {
   const rows = state.items.map((item, i) => {
     const { d, kind } = entries[i];
     const view = d.host && Array.isArray(d.host.views) && d.host.views.length
-      ? h("select", { "aria-label": `View for ${d.label}`, onChange: (e) => {
+      ? h("select", { class: "ex-item-view", title: "View of this database to export", "aria-label": `View for ${d.label}`, onChange: (e) => {
         item.viewId = e.target.value || null;
         onChange();
       } },
-      h("option", { value: "" }, "(All rows and columns)"),
+      h("option", { value: "", title: "All rows and columns" }, "All"),
       d.host.views.map((v) => h("option", { value: v.id, selected: item.viewId === v.id }, v.name || "View")))
-      : d.host ? h("span", { class: "hint" }, "All rows and columns") : null;
+      : d.host ? h("span", { class: "hint ex-item-view", title: "All rows and columns" }, "All") : null;
     const fmts = kind === "missing" ? null : formatsFor(kind, { ...item, name: "" }, opts, mixed);
     const placeholder = fmts ? itemFileName({ ...item, name: "" }, opts, d.label, now, fmts[0], entries[i].viewName) : "";
-    const nameField = fmts ? h("input", { type: "text", class: "ex-item-file", value: item.name || "", maxlength: 120, spellcheck: "false", placeholder, title: "File name for this item. Empty: the export-wide File name pattern.", "aria-label": `File name for ${d.label}`, onInput: (e) => {
-      item.name = e.target.value;
-      if (!item.name.trim()) delete item.name;
-      onPreview();
-    } }) : null;
-    const fmtSel = fmts ? h("select", { class: "ex-item-fmt", "aria-label": `Format for ${d.label}`, onChange: (e) => {
+    const nameField = fmts ? fileNameField(item, placeholder, d.label, onPreview) : null;
+    const fmtSel = fmts ? h("select", { class: "ex-item-fmt", title: "Format of this item's file", "aria-label": `Format for ${d.label}`, onChange: (e) => {
       if (e.target.value) item.format = e.target.value;
       else delete item.format;
       onChange();
     } },
     h("option", { value: "" }, "Default"),
     FORMATS.map((f) => h("option", { value: f, selected: item.format === f, disabled: f === "csv" && kind !== "database" }, f === "csv" && kind !== "database" ? "CSV (needs a database)" : FORMAT_LABEL[f]))) : null;
+    const titleText = d.state === "missing" ? `${d.label} \u2013 missing, will be skipped` : d.label;
     return h("li", { class: "ex-item" },
-      h("span", { class: "ex-item-name" }, d.page ? pageIcon(d.page) : ico("file-text"), " ", d.label,
-        d.state === "missing" ? h("span", { class: "hint" }, " – missing, will be skipped") : null),
+      h("span", { class: "ex-item-name", title: titleText }, d.page ? pageIcon(d.page) : ico("file-text"),
+        watchMarquee(h("span", { class: "ex-item-title" }, h("span", { class: "mq-text" }, titleText)))),
       view, fmtSel, nameField,
-      h("button", { type: "button", class: "icon", title: `Remove ${d.label}`, "aria-label": `Remove ${d.label}`, onClick: () => {
+      h("button", { type: "button", class: "icon ex-item-x", title: `Remove ${d.label}`, "aria-label": `Remove ${d.label}`, onClick: () => {
         state.items.splice(i, 1);
         onChange();
       } }, ico("x")));
@@ -139,7 +199,7 @@ export async function buildFiles(src, items, opts, { databaseToMarkdown, firstTa
       } catch (e) {
         throw new PdfUnavailable(`The PDF writer could not be loaded (${e?.message ?? e}).`);
       }
-      const o = { paper: opts.paper, orientation: opts.orientation, margins: opts.margin, paperColor: opts.paperColor, fileTitle: title };
+      const o = { paper: opts.paper, orientation: opts.orientation, margins: marginMm(opts.margin), paperColor: opts.paperColor, fileTitle: title };
       if (img) Object.assign(o, { scale: opts.png.scale, jpeg: opts.png.jpeg, quality: opts.png.quality / 100 });
       const ws = src.ws ?? { getPage: src.getPage, listRows: src.listRows, getRow: src.getRow, listPages: async () => src.pages() };
       const fn = kind === "database" ? (img ? pdf.imagesForDatabase : pdf.pdfForDatabase) : (img ? pdf.imagesForPage : pdf.pdfForPage);

@@ -46,6 +46,12 @@ function unzip(buf) {
   page.on("pageerror", (e) => errs.push(e.message));
   page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
   const check = (ok, label) => ok || fails.push(label);
+  // the item's file name is marquee text until clicked; then a field (Enter commits)
+  const nameItem = async (pg, title, value) => {
+    await pg.locator(`button[aria-label^='File name for ${title}']`).click();
+    await pg.fill(`input[aria-label^='File name for ${title}']`, value);
+    await pg.keyboard.press("Enter");
+  };
   await page.goto(url);
   await page.waitForSelector(".side-item");
   // a second view of the demo database that hides three properties
@@ -135,9 +141,14 @@ function unzip(buf) {
   await p2.locator("input[aria-label='Databases as MD']").check();
   const preview = await p2.locator(".ex-file").textContent();
   check(/Column type demo\.csv/.test(preview) && /Column type demo\.md/.test(preview) && /Welcome.*\.md/.test(preview), `files preview: ${preview}`);
-  await p2.fill("input[aria-label^='File name for Welcome']", "Intro {date}");
+  await nameItem(p2, "Welcome", "Intro {date}");
+  check(await p2.locator("input[aria-label^='File name for Welcome']").isHidden(), "field turns back into text after Enter");
+  await p2.locator("button[aria-label^='File name for Welcome']").click();
+  await p2.keyboard.type("zzz");
+  await p2.keyboard.press("Escape");
+  check(/Intro \d{4}-\d{2}-\d{2}\.md/.test(await p2.locator(".ex-file").textContent()) && await p2.locator(".export-dialog").count() === 1, "Esc cancels the edit and keeps the window");
   check(/Intro \d{4}-\d{2}-\d{2}\.md/.test(await p2.locator(".ex-file").textContent()), "per-item name in preview");
-  check((await p2.locator("input[aria-label='File name for Column type demo']").getAttribute("placeholder")) === "Column type demo.md", "placeholder shows the pattern's name");
+  check((await p2.locator("button[aria-label='File name for Column type demo']").textContent()) === "Column type demo.md" && await p2.locator("button.is-default[aria-label='File name for Column type demo']").count() === 1, "face shows the pattern's name, muted");
   await p2.screenshot({ path: `${SHOTS}/export-custom.png` });
   check(await p2.locator(".ex-output").count() === 1, "output controls missing");
   await p2.locator(".ex-output button", { hasText: "ZIP" }).click();
@@ -165,7 +176,7 @@ function unzip(buf) {
   await openMixed();
   // per-item format overrides Custom: the database as MD only
   await p2.selectOption("select[aria-label='Format for Column type demo']", "md");
-  await p2.fill("input[aria-label='File name for Column type demo']", "Demo data");
+  await nameItem(p2, "Column type demo", "Demo data");
   await p2.screenshot({ path: `${SHOTS}/export-peritem.png` });
   [dl] = await Promise.all([p2.waitForEvent("download"), p2.locator(".modal-actions .primary").click()]);
   names = Object.keys(unzip(fs.readFileSync(await dl.path())));
@@ -212,7 +223,7 @@ function unzip(buf) {
   await p2.waitForSelector(".export-dialog");
   check(await p2.locator(".ex-custom").count() === 0 && await p2.locator(".ex-formats button").count() === 4, "pages only: PDF, MD, CSV, PNG buttons");
   check(await p2.locator(".ex-formats button", { hasText: "CSV" }).isDisabled(), "pages only: CSV should be disabled");
-  check(/CSV needs a database/.test(await p2.locator(".export-dialog").innerText()), "pages only: CSV hint");
+  check(/CSV needs a database/.test((await p2.locator(".export-dialog .ex-formats button", { hasText: "CSV" }).getAttribute("aria-description")) ?? ""), "pages only: CSV button explains itself");
   check(await p2.locator("select[aria-label^='Format for Welcome'] option[value=csv]").isDisabled(), "per-item CSV should be disabled on a page");
   check(await p2.locator(".ex-print").count() === 1, "Print button for the open page");
   // single-item downloads still work

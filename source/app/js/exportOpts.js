@@ -17,7 +17,7 @@ export const DEFAULTS = Object.freeze({
   paper: "A4",
   orientation: "portrait",
   paperColor: "#ffffff",
-  margin: Object.freeze({ top: 20, right: 20, bottom: 20, left: 20 }),
+  margin: Object.freeze({ top: 20, right: 20, bottom: 20, left: 20, unit: "mm" }),
   md: Object.freeze({ frontMatter: false }),
   custom: Object.freeze({ pages: "md", dbs: Object.freeze(["csv"]) }),
   png: Object.freeze({ scale: 2, jpeg: false, quality: 85 }),
@@ -26,14 +26,53 @@ export const DEFAULTS = Object.freeze({
 const DELIMS = [",", ";", "\t"];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const mm = (v, d) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(MARGIN_MAX, Math.max(0, Math.round(n * 10) / 10)) : d;
+/** Margin units: millimetres (default), CSS pixels (96 per inch) and inches. */
+export const MARGIN_UNITS = Object.freeze(["mm", "px", "in"]);
+const MM_PER = { mm: 1, in: 25.4, px: 25.4 / 96 };
+const DECIMALS = { mm: 1, in: 2, px: 0 };
+const roundTo = (n, unit) => {
+  const k = 10 ** DECIMALS[unit];
+  return Math.round(n * k) / k;
 };
+/** `value` in `unit` converted to millimetres (not rounded). */
+export const toMm = (value, unit) => value * MM_PER[unit];
+/** Millimetres converted to `unit`, rounded sensibly (mm 1 decimal, in 2, px whole). */
+export const fromMm = (value, unit) => roundTo(value / MM_PER[unit], unit);
+/** A margin value typed by the person: "12", "0.5in", "12px", "7 mm"; read in `unit` when it has no suffix. Returns a number in `unit`, or null. */
+export function parseMargin(text, unit = "mm") {
+  const m = /^\s*(-?\d+(?:[.,]\d+)?|-?[.,]\d+)\s*(mm|px|in|")?\s*$/i.exec(String(text));
+  if (!m) return null;
+  const n = Number(m[1].replace(",", "."));
+  const u = m[2] ? (m[2] === '"' ? "in" : m[2].toLowerCase()) : unit;
+  return u === unit ? n : fromMm(toMm(n, u), unit);
+}
+/** The margins in millimetres (what the PDF and image writers take): { top, right, bottom, left }. */
+export function marginMm(margin) {
+  const o = sanitizeMargin(margin);
+  return { top: toMm(o.top, o.unit), right: toMm(o.right, o.unit), bottom: toMm(o.bottom, o.unit), left: toMm(o.left, o.unit) };
+}
+/** The same margins shown in another unit (converted and rounded). */
+export function convertMargin(margin, unit) {
+  const o = sanitizeMargin(margin);
+  const to = MARGIN_UNITS.includes(unit) ? unit : "mm";
+  const c = (k) => fromMm(toMm(o[k], o.unit), to);
+  return { top: c("top"), right: c("right"), bottom: c("bottom"), left: c("left"), unit: to };
+}
+/** A clean { top, right, bottom, left, unit }: numbers clamped to 0 to 60 mm, no unit means millimetres, junk the default 20 mm. */
+export function sanitizeMargin(m) {
+  const r = isObj(m) ? m : {};
+  const unit = MARGIN_UNITS.includes(r.unit) ? r.unit : "mm";
+  const max = roundTo(MARGIN_MAX / MM_PER[unit], unit);
+  const def = roundTo(20 / MM_PER[unit], unit);
+  const one = (v) => {
+    const n = typeof v === "string" ? parseMargin(v, unit) : Number(v);
+    return Number.isFinite(n) && v !== null && v !== "" && typeof v !== "boolean" ? Math.min(max, Math.max(0, roundTo(n, unit))) : def;
+  };
+  return { top: one(r.top), right: one(r.right), bottom: one(r.bottom), left: one(r.left), unit };
+}
 /** Clean any value into a complete, valid options object (unknown keys dropped, bad values replaced by the defaults). */
 export function sanitizeOptions(o) {
   const r = isObj(o) ? o : {};
-  const m = isObj(r.margin) ? r.margin : {};
   const md = isObj(r.md) ? r.md : {};
   const csv = isObj(r.csv) ? r.csv : {};
   const cu = isObj(r.custom) ? r.custom : {};
@@ -46,7 +85,7 @@ export function sanitizeOptions(o) {
     paper: Object.hasOwn(PAPER, r.paper) ? r.paper : DEFAULTS.paper,
     orientation: r.orientation === "landscape" ? "landscape" : "portrait",
     paperColor: typeof r.paperColor === "string" && HEX.test(r.paperColor) ? r.paperColor.toLowerCase() : DEFAULTS.paperColor,
-    margin: { top: mm(m.top, 20), right: mm(m.right, 20), bottom: mm(m.bottom, 20), left: mm(m.left, 20) },
+    margin: sanitizeMargin(r.margin),
     md: { frontMatter: md.frontMatter === true },
     png: { scale: [1, 2, 3].includes(Number(png.scale)) ? Number(png.scale) : 2, jpeg: png.jpeg === true, quality: Number.isFinite(q) ? Math.min(100, Math.max(50, Math.round(q))) : 85 },
     custom: { pages: cu.pages === "pdf" || cu.pages === "png" ? cu.pages : "md", dbs: dbs.length ? dbs : ["csv"] },
@@ -93,8 +132,8 @@ export function inkFor(hex) {
 export function printCss(opts) {
   const o = sanitizeOptions(opts);
   const ink = inkFor(o.paperColor);
-  const { top, right, bottom, left } = o.margin;
-  return `@page { size: ${o.paper} ${o.orientation}; margin: ${top}mm ${right}mm ${bottom}mm ${left}mm; }
+  const { top, right, bottom, left, unit } = o.margin;
+  return `@page { size: ${o.paper} ${o.orientation}; margin: ${top}${unit} ${right}${unit} ${bottom}${unit} ${left}${unit}; }
 @media print {
   :root { --bg: ${o.paperColor}; --bg-soft: color-mix(in srgb, ${o.paperColor} 94%, ${ink}); --bg-hover: color-mix(in srgb, ${o.paperColor} 88%, ${ink}); --text: ${ink}; --muted: color-mix(in srgb, ${ink} 65%, ${o.paperColor}); --border: color-mix(in srgb, ${ink} 22%, ${o.paperColor}); color-scheme: ${ink === "#1f2530" ? "light" : "dark"}; }
   html, body, #app, #main { background: ${o.paperColor} !important; color: ${ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

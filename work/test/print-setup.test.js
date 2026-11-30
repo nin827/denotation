@@ -13,8 +13,8 @@ test("cleanPrintSetup: junk gives the defaults, bad values are replaced, numbers
   assert.deepEqual(cleanPrintSetup("x"), d);
   assert.deepEqual(cleanPrintSetup({ paper: "Nope", orientation: "x", paperColor: "red", margin: [] }), d);
   assert.deepEqual(cleanPrintSetup({ paper: "Letter", orientation: "landscape", paperColor: "#ABCDEF", margin: { top: 5, right: 999 }, evil: 1 }),
-    { paper: "Letter", orientation: "landscape", paperColor: "#abcdef", margin: { top: 5, right: 60, bottom: 20, left: 20 } });
-  assert.deepEqual(cleanPrintSetup({ margin: 10 }).margin, { top: 10, right: 10, bottom: 10, left: 10 });
+    { paper: "Letter", orientation: "landscape", paperColor: "#abcdef", margin: { top: 5, right: 60, bottom: 20, left: 20, unit: "mm" } });
+  assert.deepEqual(cleanPrintSetup({ margin: 10 }).margin, { top: 10, right: 10, bottom: 10, left: 10, unit: "mm" });
   assert.deepEqual(cleanPrintSetup({ margins: { left: 3 } }).margin.left, 3);
   assert.deepEqual(printSetupOf({ printSetup: { paper: "A3" } }).paper, "A3");
   assert.deepEqual(printSetupOf(null), d);
@@ -32,7 +32,7 @@ test("repoForItems: the first item's repository, sidebar repository when empty, 
   assert.equal(repoForItems([], [{ pageId: "x" }]).repo, null);
 });
 test("presets: linked presets keep the repository's paper, unlinked and older ones apply their own", () => {
-  const cur = { ...DEFAULTS, paper: "A3", orientation: "landscape", paperColor: "#101418", margin: { top: 1, right: 2, bottom: 3, left: 4 } };
+  const cur = { ...DEFAULTS, paper: "A3", orientation: "landscape", paperColor: "#101418", margin: { top: 1, right: 2, bottom: 3, left: 4, unit: "mm" } };
   let s = withPreset(sanitizeStore(null), "Linked", { format: "md", paper: "Letter" });
   const linked = s.presets[0];
   assert.equal(linked.unlink, false);
