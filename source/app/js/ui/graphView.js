@@ -17,7 +17,7 @@ import { isHidden } from "../workspace.js";
 export const GRAPH_HUES = [["Red", "red"], ["Orange", "orange"], ["Yellow", "yellow"], ["Lime", "lime"], ["Green", "green"], ["Teal", "teal"], ["Cyan", "cyan"], ["Blue", "blue"], ["Indigo", "indigo"], ["Purple", "purple"], ["Magenta", "magenta"], ["Pink", "pink"]];
 const HUE_OF = { red: 25, orange: 55, yellow: 90, lime: 125, green: 145, teal: 185, cyan: 210, blue: 250, indigo: 275, purple: 300, magenta: 325, pink: 345 };
 const swatchCss = (c) => (c === "grey" ? "var(--muted)" : HUE_OF[c] != null ? `oklch(0.64 0.15 ${HUE_OF[c]})` : "transparent");
-const SIZES = [["Size: default", ""], ["Small (0.5×)", "0.5"], ["Smaller (0.75×)", "0.75"], ["Larger (1.5×)", "1.5"], ["Large (2×)", "2"], ["Huge (3×)", "3"]];
+const SIZES = [["Size: auto", ""], ["Small (0.5×)", "0.5"], ["Smaller (0.75×)", "0.75"], ["Larger (1.5×)", "1.5"], ["Large (2×)", "2"], ["Huge (3×)", "3"]];
 const safe = (f) => {
   try {
     return f();
@@ -86,8 +86,8 @@ function mountGraph(host, src, opts) {
   const rulesFor = (pages) => {
     const f = opts.filter();
     const repos = liveRepos(pages).filter((r) => !f.repo || r.id === f.repo);
-    const fixed = f.repo && repos[0]?.graphSize === "fixed";
-    return { rules: repoRules(repos), sizeMode: fixed ? "fixed" : "links" };
+    const gs = f.repo ? repos[0]?.graphSize : null;
+    return { rules: repoRules(repos), sizeMode: gs === "fixed" || gs === "letters" ? gs : "links" };
   };
   const count = () => {
     const g = ctl.view?.graph;
@@ -516,7 +516,7 @@ function propNames(env, repo) {
 /** Repository graph rules: "when <field> <op> <value> → icon / colour / size", first match wins. Saved on the repo page. */
 export function openGraphRules(env, repo, onSaved) {
   const rules = (repo.graphRules || []).map((r) => ({ ...r, when: { ...(Array.isArray(r.when) ? r.when[0] : r.when) } }));
-  let sizeMode = repo.graphSize === "fixed" ? "fixed" : "links";
+  let sizeMode = repo.graphSize === "fixed" || repo.graphSize === "letters" ? repo.graphSize : "links";
   const names = [...new Set([...propNames(env, repo), ...rules.filter((r) => r.when?.prop != null).map((r) => String(r.when.prop))])];
   const list = h("div", { class: "graph-rules" });
   const fieldValue = (w) => (w.prop != null ? `prop:${w.prop}` : `field:${w.field || "type"}`);
@@ -561,8 +561,16 @@ export function openGraphRules(env, repo, onSaved) {
     }) : [h("p", { class: "hint" }, "No rules yet.")]);
   };
   draw();
-  const sizeSel = h("select", { "aria-label": "Node size", onChange: (e) => (sizeMode = e.target.value) }, h("option", { value: "links" }, "Grows with link count"), h("option", { value: "fixed" }, "Fixed"));
-  sizeSel.value = sizeMode;
+  const sizeSeg = h("div", { class: "seg graph-size-seg", role: "group", "aria-label": "Node Size Scaling" });
+  const drawSeg = () => sizeSeg.replaceChildren(...[["fixed", "Fixed"], ["links", "Link Count"], ["letters", "Letter Count"]].map(([v, label]) => h("button", {
+    type: "button",
+    "aria-pressed": String(sizeMode === v),
+    onClick: () => {
+      sizeMode = v;
+      drawSeg();
+    }
+  }, sizeMode === v ? ico("check") : null, label)));
+  drawSeg();
   openModal({
     title: `Graph rules: ${repo.title || "Untitled"}`,
     content: h(
@@ -575,7 +583,7 @@ export function openGraphRules(env, repo, onSaved) {
         draw();
         list.lastElementChild?.querySelector("select")?.focus();
       } }, ico("plus"), " Add rule"),
-      h("label", { class: "graph-field" }, h("span", { class: "graph-field-label" }, "Node size"), sizeSel)
+      h("div", { class: "graph-size-row" }, h("span", { class: "graph-field-label" }, "Node Size Scaling"), sizeSeg)
     ),
     actions: [
       { label: "Cancel" },
@@ -585,7 +593,7 @@ export function openGraphRules(env, repo, onSaved) {
         const clean = cleanGraphRules(rules.map((r) => ({ ...r, color: r.color || null })));
         if (clean.length) fresh.graphRules = clean;
         else delete fresh.graphRules;
-        if (sizeMode === "fixed") fresh.graphSize = "fixed";
+        if (sizeMode === "fixed" || sizeMode === "letters") fresh.graphSize = sizeMode;
         else delete fresh.graphSize;
         await env.ws.savePage(fresh);
         await env.refresh?.();

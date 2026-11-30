@@ -141,7 +141,7 @@ test("style: explicit per-page setting beats rules; first matching rule wins", (
   assert.deepEqual(s2.color, { hex: "#f00" });
   assert.equal(s2.icon, "icon:user", "rule icon kept where the explicit setting has none");
   assert.equal(s2.size, 3);
-  assert.equal(s2.radius, SIZE.min * 3);
+  assert.equal(s2.radius, SIZE.fixed * 3);
   const s3 = resolveStyle({ kind: "row" }, rules);
   assert.equal(s3.rule, -1);
   assert.equal(s3.color, null);

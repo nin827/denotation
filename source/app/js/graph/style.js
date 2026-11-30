@@ -1,5 +1,5 @@
 // Node styling (pure, no DOM): explicit per-page settings beat rules, the first matching rule wins, and size defaults
-// to the link count (sqrt-scaled, clamped) or a fixed size.
+// to the repository's scaling mode: link count or title length (sqrt-scaled, clamped) or fixed.
 //
 // Rule: { when, icon?, color?, size? }
 //   when: one condition or an array of conditions (all must hold). A condition is
@@ -9,7 +9,7 @@
 //       case-insensitively; for arrays "is"/"contains" mean "any element", "isNot"/"notContains" mean "no element")
 //   icon: a Lucide name ("check" or "icon:check") or one short emoji/character
 //   color: a palette name (see COLORS), a hue number 0–360, or "#rgb"/"#rrggbb"
-//   size: a multiplier (2 = 2×), clamped to 0.25–6
+//   size: a multiplier of the fixed base radius (2 = 2×), clamped to 0.25–6; replaces the scaling mode
 // Explicit per page: page.graph = { icon?, color?, size? } (same formats); each field set overrides the rule's.
 
 /** Named node colours → OKLCH hue (the renderer picks lightness/chroma for the current light/dark theme). */
@@ -18,7 +18,7 @@ export const COLORS = Object.freeze({
   purple: 300, magenta: 325, pink: 345, grey: null, gray: null
 });
 
-export const SIZE = Object.freeze({ min: 4, max: 22, fixed: 6, perLink: 1.6 });
+export const SIZE = Object.freeze({ min: 4, max: 22, fixed: 6, perLink: 1.6, perLetter: 2.85 }); // 4 + 2.85*sqrt(40) ≈ 22
 
 // String() throws on objects whose toString is not callable (JSON imports); such values read as empty
 const safeStr = (v) => {
@@ -99,19 +99,24 @@ const normSize = (v) => {
   return isFinite(n) && n > 0 ? Math.max(0.25, Math.min(6, n)) : null;
 };
 
-/** Base radius (world units) from the link count, or fixed. */
-export function baseRadius(degree, sizeMode = "links") {
+const clampR = (r) => Math.max(SIZE.min, Math.min(SIZE.max, r));
+
+/** Base radius (world units): fixed, from the link count (default) or from the title's letter count. */
+export function baseRadius(degree, sizeMode = "links", title = "") {
   if (sizeMode === "fixed") return SIZE.fixed;
-  return Math.max(SIZE.min, Math.min(SIZE.max, SIZE.min + SIZE.perLink * Math.sqrt(Math.max(0, degree || 0))));
+  if (sizeMode === "letters") return clampR(SIZE.min + SIZE.perLetter * Math.sqrt(safeStr(title).trim().length));
+  return clampR(SIZE.min + SIZE.perLink * Math.sqrt(Math.max(0, degree || 0)));
 }
 
 /**
  * Resolves one node's style.
  * @param {object} node            page record (see model.js), optionally with node.graph explicit settings
  * @param {object[]} [rules]
- * @param {{ degree?: number, sizeMode?: "links"|"fixed" }} [ctx]
+ * @param {{ degree?: number, sizeMode?: "links"|"fixed"|"letters" }} [ctx]
  * @returns {{ icon: string|null, color: {hue?:number,hex?:string,grey?:boolean}|null, size: number, radius: number, rule: number }}
- *   size = multiplier, radius = base × size, rule = index of the matching rule or -1
+ *   Radius precedence: the page's own size > the first matching rule's size > the scaling mode. A page or rule
+ *   size REPLACES the scaling (radius = SIZE.fixed × size); with neither, radius = baseRadius(mode) and size = 1.
+ *   rule = index of the matching rule or -1
  */
 export function resolveStyle(node, rules = [], ctx = {}) {
   let icon = null, color = null, size = null, rule = -1;
@@ -129,8 +134,8 @@ export function resolveStyle(node, rules = [], ctx = {}) {
     color = normColor(ex.color) ?? color;
     size = normSize(ex.size) ?? size;
   }
-  const s = size ?? 1;
-  return { icon, color, size: s, radius: baseRadius(ctx.degree, ctx.sizeMode) * s, rule };
+  const radius = size == null ? baseRadius(ctx.degree, ctx.sizeMode, node?.title) : SIZE.fixed * size;
+  return { icon, color, size: size ?? 1, radius, rule };
 }
 
 /** Styles every node of a built graph (see model.buildGraph). Returns arrays indexed by node number. */

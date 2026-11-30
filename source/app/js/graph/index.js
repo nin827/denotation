@@ -2,7 +2,7 @@
 //
 //   const view = createGraphView(container, {
 //     data: { pages, links } | { pages, linkIndex },   // see model.js for the record formats
-//     filter, styleRules, sizeMode: "links" | "fixed",
+//     filter, styleRules, sizeMode: "links" | "fixed" | "letters",
 //     onOpen: (id, page) => …,
 //     local: { focusId, depth },                         // local graph (neighbours up to depth steps)
 //     positionsCache: { load(): obj | null | Promise<obj|null>, save(obj) },  // { [id]: [x, y] }
