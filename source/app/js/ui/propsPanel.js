@@ -1,12 +1,14 @@
 // Page properties panel (under the title) and the property dialog. Data rules live in ../pageProps.js.
 import { h } from "./dom.js";
-import { ico } from "../icons/index.js";
+import { ico, colorIcon } from "../icons/index.js";
+import { pickEmoji } from "./emoji.js";
+import { iconColorSelect } from "./iconColor.js";
 import { openMenu } from "./popover.js";
 import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
 import { bindContextMenu } from "./contextMenu.js";
 import { editorCell } from "./cellEditors.js";
-import { PROP_TYPES, typeLabel, hasOptions, newProp, convertProp, cleanProp, cleanValue, safeUrl, PROPS_MAX, remapPropOptions } from "../pageProps.js";
+import { PROP_TYPES, typeLabel, hasOptions, newProp, convertProp, cleanProp, cleanValue, safeUrl, PROPS_MAX, remapPropOptions, duplicatePropIds, propLabel } from "../pageProps.js";
 import { diffOptions, optionEdit } from "../choice.js";
 import { askChoice, confirmRenames } from "./columnEditor.js";
 import { toast } from "./dialogs.js";
@@ -20,6 +22,8 @@ export const setPropsHost = (h) => {
 };
 
 const typeIcon = (type) => PROP_TYPES.find((t) => t.id === type)?.icon ?? "text-initial";
+/** A property's own icon (with its colour), else its type icon. */
+export const propIconNode = (p) => (p?.icon ? colorIcon(p.icon, p.iconColor, typeIcon(p.type)) : ico(typeIcon(p?.type)));
 
 /**
  * Add or edit a property. `onSave(prop, { scope })` gets the cleaned property and where it lives: "page" (only this page, the
@@ -28,6 +32,7 @@ const typeIcon = (type) => PROP_TYPES.find((t) => t.id === type)?.icon ?? "text-
  */
 export function openPropDialog(prop, onSave, { taken = [], scopes = false } = {}) {
   const name = h("input", { type: "text", class: "prop-name-in", value: prop?.name ?? "", maxlength: 80, placeholder: "Status, Due date, Tags…", "aria-label": "Property name" });
+  const labelIn = h("input", { type: "text", class: "prop-label-in", value: prop?.label ?? "", maxlength: 80, placeholder: "Same as the name", "aria-label": "Property label" });
   const type = h("select", { class: "prop-type-in", value: prop?.type ?? "text", "aria-label": "Property type" }, PROP_TYPES.map((t) => h("option", { value: t.id }, t.label)));
   type.value = prop?.type ?? "text";
   const options = h("textarea", { class: "prop-options-in", rows: 4, placeholder: "One option per line", "aria-label": "Options, one per line" });
@@ -41,9 +46,54 @@ export function openPropDialog(prop, onSave, { taken = [], scopes = false } = {}
   const scope = scopes ? h("select", { class: "prop-scope-in", "aria-label": "Shared with" }, [["page", "Only this page"], ["linked", "Linked pages (shared by some pages)"], ["repo", "Repo-wide (every page in this repository)"]].map(([v, l]) => h("option", { value: v }, l))) : null;
   if (scope) scope.value = prop?.repoWide ? prop.scope : "page";
   const scopeWrap = scope ? h("label", { class: "prop-scope" }, "Shared with", scope) : null;
+  // Icon: none = the type's icon. Same picker and colours as column icons (Lucide, custom repository icons, emoji).
+  const look = { icon: prop?.icon ?? null, iconColor: prop?.iconColor ?? null };
+  const face = h("span", { class: "col-icon-face" });
+  const pickBtn = h("button", { type: "button", class: "prop-icon-pick", onClick: () => pickEmoji(pickBtn, (v, ic) => {
+    look.icon = v || null;
+    if (ic !== undefined) {
+      look.iconColor = ic ?? null;
+      colorSel.value = ic == null ? "" : String(ic);
+    }
+    paintIcon();
+  }, { custom: true, icon: look.icon, color: look.iconColor }) });
+  const colorSel = iconColorSelect({ value: look.iconColor, onChange: (c) => {
+    look.iconColor = c;
+    paintIcon();
+  } });
+  const clearBtn = h("button", { type: "button", class: "icon", title: "Use the type icon", "aria-label": "Remove the icon", onClick: () => {
+    look.icon = null;
+    look.iconColor = null;
+    colorSel.value = "";
+    paintIcon();
+  } }, ico("x"));
+  const paintIcon = () => {
+    face.replaceChildren(look.icon ? colorIcon(look.icon, look.iconColor) : ico(typeIcon(type.value)));
+    pickBtn.replaceChildren(ico("shapes"), look.icon ? " Change" : " Choose an icon");
+    colorSel.hidden = !look.icon;
+    clearBtn.hidden = !look.icon;
+  };
+  type.addEventListener("change", paintIcon);
+  paintIcon();
+  const iconRow = h("div", { class: "col-icon-row" }, h("span", { class: "col-icon-label" }, "Icon"), face, pickBtn, colorSel, clearBtn);
+  const withLook = (p) => {
+    const out = { ...p };
+    const l = labelIn.value.trim();
+    if (l) out.label = l;
+    else delete out.label;
+    if (look.icon) {
+      out.icon = look.icon;
+      if (look.iconColor != null && look.iconColor !== "") out.iconColor = look.iconColor;
+      else delete out.iconColor;
+    } else {
+      delete out.icon;
+      delete out.iconColor;
+    }
+    return cleanProp(out);
+  };
   openModal({
     title: prop ? "Edit property" : "Add a property",
-    content: h("div", { class: "prop-dialog" }, h("label", {}, "Name", name), h("label", {}, "Type", type), optWrap, scopeWrap),
+    content: h("div", { class: "prop-dialog" }, h("label", {}, "Name", name), h("label", {}, "Label (optional)", labelIn, h("span", { class: "field-note" }, "Shown on the page instead of the name. References, automatic callouts and templates use the name.")), h("label", {}, "Type", type), iconRow, optWrap, scopeWrap),
     actions: [{ label: "Cancel" }, { label: prop ? "Save" : "Add", class: "primary prop-save", run: async () => {
       const n = name.value.trim();
       if (!n) throw new Error("Give the property a name.");
@@ -77,11 +127,12 @@ export function openPropDialog(prop, onSave, { taken = [], scopes = false } = {}
         if (hasOptions(type.value)) next.options = [...new Set([...opts])];
         next = cleanProp(next);
       }
+      next = withLook(next);
       if (await onSave(next, { scope: scope?.value ?? "page" }) === false) return false;
     } }]
   });
   name.focus();
-  name.addEventListener("keydown", (e) => {
+  for (const el of [name, labelIn]) el.addEventListener("keydown", (e) => {
     if (e.key === "Enter") document.querySelector(".modal-actions .prop-save")?.click();
   });
 }
@@ -304,19 +355,24 @@ export function propsPanel(page, { locked = false, pages = () => [], save, onCha
         if (!locked) await save();
       }
     }, h("span", { class: `pp-caret${open ? " open" : ""}` }, ico("chevron-right")), h("span", {}, "Properties"), h("span", { class: "hint" }, ` ${list.length}`));
+    const dups = duplicatePropIds(list);
     const rows = open ? list.map((prop) => {
       const wide = !!prop.repoWide;
       const linked = wide && prop.scope === "linked";
       const mark = linked ? `Linked with ${members(prop.id)} pages` : "Repo-wide";
+      const dup = dups.has(prop.id);
+      const dupNote = `Another ${wide ? "shared " : ""}property on this page has the same name`;
       const nameBtn = h("button", {
         type: "button",
         class: "pp-name",
-        title: `${typeLabel(prop.type)}${wide ? `, ${mark.toLowerCase()}` : ""}${locked ? "" : ". Click for options"}`,
-        "aria-label": `${prop.name}, ${typeLabel(prop.type)}${wide ? `, ${mark.toLowerCase()}` : ""}${locked ? "" : ", property options"}`,
+        title: `${prop.label ? `${prop.name}: ` : ""}${typeLabel(prop.type)}${wide ? `, ${mark.toLowerCase()}` : ""}${locked ? "" : ". Click for options"}`,
+        "aria-label": `${propLabel(prop)}, ${typeLabel(prop.type)}${wide ? `, ${mark.toLowerCase()}` : ""}${locked ? "" : ", property options"}`,
         "aria-haspopup": locked ? null : "menu",
         disabled: locked,
         onClick: (e) => openMenu(e.currentTarget, menuFor(prop, list), { width: 210 })
-      }, ico(typeIcon(prop.type)), h("span", { class: "pp-name-text" }, prop.name), wide ? h("span", { class: `pp-wide${linked ? " linked" : ""}`, title: mark, "aria-label": mark }, ico(linked ? "link-2" : "library")) : null);
+      }, propIconNode(prop), h("span", { class: "pp-name-text" }, propLabel(prop)), wide ? h("span", { class: `pp-wide${linked ? " linked" : ""}`, title: mark, "aria-label": mark }, ico(linked ? "link-2" : "library")) : null,
+        dup ? h("span", { class: "pp-dup", title: dupNote, "aria-label": dupNote }, ico("triangle-exclamation-point")) : null);
+      if (dup) nameBtn.setAttribute("aria-label", `${nameBtn.getAttribute("aria-label")}. ${dupNote}`);
       if (!locked) bindContextMenu(nameBtn, () => menuFor(prop, list));
       const val = valueEditor(prop, {
         locked,

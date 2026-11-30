@@ -1,0 +1,17 @@
+/* Page groups: the sidebar Groups section and the mass property dialog (ticket 035). */
+.grp-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; background: oklch(0.68 0.14 var(--blk-h, 250)); }
+.grp-dot.none { background: transparent; border: 1.5px solid var(--muted); }
+.side-grp { cursor: pointer; gap: var(--sp-4); }
+.side-grp .twist { display: inline-flex; flex: none; font-size: 10px; padding: var(--sp-2) 3px; transition: transform .1s; }
+.side-grp .twist.open { transform: rotate(90deg); }
+.side-grp .twist .icon-svg { width: var(--ico-xs, 12px); height: var(--ico-xs, 12px); }
+.side-grp .side-count { flex: none; }
+.grp-empty { margin: 2px 0 6px; font-size: var(--fs-xs, 12px); }
+.mass-props .hint { margin: 0 0 var(--sp-8, 8px); }
+.mass-props .mp-choice, .mass-props .mp-multi { display: flex; flex-wrap: wrap; gap: var(--sp-4, 4px) var(--sp-12, 12px); margin: 0 0 var(--sp-8, 8px); padding: 0; border: 0; }
+.mass-props .mp-multi { flex-direction: column; }
+.mass-props .mp-multi legend { color: var(--muted); font-size: var(--fs-md); padding: 0; }
+.modal .mass-props label.mp-radio { display: flex; align-items: center; gap: var(--sp-8, 8px); margin: 0; color: var(--text); min-height: 32px; }
+.mass-props .mp-summary { margin: var(--sp-8, 8px) 0 0; color: var(--text); font-size: var(--fs-md); overflow-wrap: anywhere; }
+@media (pointer: coarse) { .side-grp { min-height: 40px; } .modal .mass-props label.mp-radio { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .side-grp .twist { transition: none; } }

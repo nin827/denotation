@@ -2,7 +2,8 @@
 //   page.autoCallouts = [{ id, when: { prop, op, value }, preset, text }]
 // Set on a page (its own rules, e.g. copied from a template), a parent page (applies to its sub-pages) or a database
 // (applies to its row pages). The nearest rule set wins (own > parent > grandparent; row > database > its parents),
-// then every matching rule of that set shows, in order. Generated at render time, never stored as blocks. Pure.
+// then every matching rule of that set shows, in order. After them come the rules of the groups the page (or a parent, or
+// a row's database) is in (repo.groups[].autoCallouts, all groups in group order; see groups.js). Generated at render time, never stored as blocks. Pure.
 import { newId } from "./ids.js";
 import { isColumnName, toColumnName } from "./columnNames.js";
 
@@ -128,8 +129,20 @@ export function nearestRules(chain) {
   }
   return { holder: null, rules: [] };
 }
-/** Every matching rule of the nearest set, in order: [{ rule, holder }]. */
-export function matchingCallouts(chain, props, opts) {
+/**
+ * Every matching rule: first the nearest page set (in order), then the rules of each group in `groupHolders` (group order,
+ * see groups.js groupRuleHolders). [{ rule, holder }]. A rule id shows once.
+ */
+export function matchingCallouts(chain, props, opts, groupHolders = []) {
   const { holder, rules } = nearestRules(chain);
-  return rules.filter((r) => ruleMatches(r, props, opts)).map((rule) => ({ rule, holder }));
+  const out = rules.filter((r) => ruleMatches(r, props, opts)).map((rule) => ({ rule, holder }));
+  const seen = new Set(out.map((x) => x.rule.id));
+  for (const g of groupHolders ?? []) {
+    for (const rule of cleanRules(g.autoCallouts)) {
+      if (seen.has(rule.id) || !ruleMatches(rule, props, opts)) continue;
+      seen.add(rule.id);
+      out.push({ rule, holder: g });
+    }
+  }
+  return out;
 }

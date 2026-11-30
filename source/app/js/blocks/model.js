@@ -2,6 +2,7 @@ import { newId } from "../ids.js";
 import { stripInline } from "./inline.js";
 import { cleanBlock as cleanPreviewBlock } from "../preview.js";
 import { cleanCallout } from "./callout.js";
+import { cleanIconValue } from "./iconTok.js";
 import { normSizeList, normSizeOrConst, SIZE_RANGES } from "../sizes.js";
 
 const BLOCK_TYPES = [
@@ -34,7 +35,8 @@ const BLOCK_TYPES = [
   "flow",
   "math",
   "plot",
-  "chart"
+  "chart",
+  "icon"
 ];
 const TEXTY = new Set(["p", "h1", "h2", "h3", "h4", "bullet", "numbered", "todo", "toggle", "quote", "callout"]);
 const NESTABLE = new Set(["p", "bullet", "numbered", "todo", "toggle", "quote", "callout"]);
@@ -115,6 +117,10 @@ export function newBlock(type = "p", props = {}) {
     case "image":
       b.src ?? (b.src = "");
       b.caption ?? (b.caption = "");
+      break;
+    case "icon":
+      b.icon ?? (b.icon = "icon:star");
+      b.size ?? (b.size = ICON_BLOCK_SIZE.def);
       break;
     case "bookmark":
       b.url ?? (b.url = "");
@@ -407,6 +413,20 @@ export function cleanTable(b) {
   }
 }
 export const IMAGE_ALIGNS = ["left", "center", "right"];
+/** The icon block: `icon` ("icon:<lucide>", "icon:custom/<name>" or an emoji), `iconColor` (hue or "grey"), `size` (whole px) and `align` (center or right; left is not stored). */
+export const ICON_BLOCK_SIZE = { min: 16, max: 256, def: 64 };
+export function cleanIconBlock(b) {
+  const ic = cleanIconValue(b.icon);
+  if (ic) b.icon = ic;
+  else delete b.icon;
+  const c = normBg(b.iconColor);
+  if (c === null) delete b.iconColor;
+  else b.iconColor = c;
+  const n = typeof b.size === "number" && Number.isFinite(b.size) ? Math.round(b.size) : NaN;
+  if (Number.isNaN(n)) b.size = ICON_BLOCK_SIZE.def;
+  else b.size = Math.min(ICON_BLOCK_SIZE.max, Math.max(ICON_BLOCK_SIZE.min, n));
+  if (b.align === "left" || !IMAGE_ALIGNS.includes(b.align)) delete b.align;
+}
 /** Image sizing: `width` / `height` are "320px" / "20em" / { const: id }; `align` is left (default, not stored), center or right. */
 export function cleanImage(b) {
   for (const k of ["width", "height"]) {
@@ -529,6 +549,7 @@ export function normalizeBlocks(blocks) {
         cleanTable(b);
       }
       if (b.type === "image") cleanImage(b);
+      if (b.type === "icon") cleanIconBlock(b);
       if (b.type === "columns") {
         b.children = (Array.isArray(b.children) ? b.children : []).filter((c) => c?.type === "column");
         while (b.children.length < COLUMN_LIMITS.min) b.children.push(newBlock("column", { children: [newBlock("p")] }));

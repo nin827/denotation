@@ -25,6 +25,7 @@ import { jsonView, setTypesProvider, cleanTypes } from "../app/js/typeLibrary.js
 import { formatNumber } from "../app/js/numberFormat.js";
 import { cleanProps, propText } from "../app/js/pageProps.js";
 import { effectiveProps } from "../app/js/repoProps.js";
+import { groupNamesOf } from "../app/js/groups.js";
 import { withRepoNames, findRepoByRef, repoLabel, newRepoName, repoNameProblem } from "../app/js/repoNames.js";
 import { withColumnNames, colLabel, isColumnName, toColumnName, uniqueName, LABEL_MAX } from "../app/js/columnNames.js";
 
@@ -258,6 +259,7 @@ const pageMeta = (s, p) => {
     ...(typeof p.alias === "string" && p.alias ? { alias: p.alias } : {}),
     ...(p.hidden === true ? { hidden: true } : {}),
     ...(p.favorite === true ? { favorite: true } : {}),
+    ...(Array.isArray(p.groups) && p.groups.length && groupNamesOf(p, findRepo(s.pages, p.id)).length ? { groups: groupNamesOf(p, findRepo(s.pages, p.id)) } : {}),
     ...(p.template ? { template: true, ...(p.templateFor ? { templateFor: p.templateFor } : {}) } : {}),
     ...(props.length ? { props: props.map((x) => ({ name: x.name, type: x.type, value: x.type === "page" && x.value && !s.readable(x.value) ? null : x.value, text: propText(x, titleOf), ...(x.options?.length ? { options: x.options } : {}) })) } : {})
   };

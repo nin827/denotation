@@ -13,7 +13,7 @@ import { OBFUSCATED } from "../columns.js";
 import { h } from "./dom.js";
 import { numberFace, numberText, hasNumberLook } from "./numberVisual.js";
 import { rangeText } from "../numberFormat.js";
-import { ico, iconNode } from "../icons/index.js";
+import { ico, iconNode, colorIcon } from "../icons/index.js";
 import { scalarInput, customSelect } from "./inputs.js";
 import { openValueEditor } from "./valueEditors.js";
 import { openModal } from "./modal.js";
@@ -252,7 +252,7 @@ export function editorCell(col, value, commit, { wrap = false, rowId = "", displ
         wrapEl.className = `opt-sel${st?.color === undefined ? "" : st.color === "grey" ? " opt-grey" : " opt-tint"}`;
         if (hueAttr(st)) wrapEl.setAttribute("style", hueAttr(st));
         else wrapEl.removeAttribute("style");
-        icon.replaceChildren(...(st?.icon ? [iconNode(st.icon)] : []));
+        icon.replaceChildren(...(st?.icon ? [colorIcon(st.icon, st.iconColor)] : []));
         icon.hidden = !st?.icon;
       };
       const el = customSelect({ value, options: col.config?.options || [], ariaLabel: colLabel(col), onChange: (v) => {

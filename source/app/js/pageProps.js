@@ -1,8 +1,9 @@
 // Page properties: `page.props = [{ id, name, type, value, options? }]` on any page that is not a database row.
 // Pure (no DOM): cleaning, text for search / front matter / rules, and row values -> properties (archived row bodies).
 import { newId } from "./ids.js";
+import { cleanIconColor } from "./iconColor.js";
 import { remapOptionValue, isOptionEdit } from "./choice.js";
-import { colLabel, isColumnName, toColumnName } from "./columnNames.js";
+import { colLabel, isColumnName, toColumnName, LABEL_MAX } from "./columnNames.js";
 
 export const PROP_TYPES = [
   { id: "text", label: "Text", icon: "text-initial" },
@@ -105,6 +106,14 @@ export function cleanProp(p) {
     }
   }
   out.value = cleanValue(type, p.value, out.options);
+  // optional display label (like a column label): shown instead of the name; the name stays what references and rules use
+  const label = typeof p.label === "string" ? p.label.trim().slice(0, LABEL_MAX) : "";
+  if (label && label !== out.name) out.label = label;
+  if (typeof p.icon === "string" && p.icon.trim() && p.icon.length <= 200) {
+    out.icon = p.icon.trim(); // a Lucide name, a custom icon (icon:custom/<name>) or an emoji, like column icons
+    const ic = cleanIconColor(p.iconColor);
+    if (ic != null) out.iconColor = ic;
+  }
   if (p.repo === true) out.repo = true; // this entry only holds the page's value of a repo-wide property (repoProps.js)
   return out;
 }
@@ -281,3 +290,24 @@ export function propsFromFrontMatter(text) {
   }
   return out;
 }
+
+/**
+ * Ids of properties whose name clashes (ignoring case and spaces at the ends) with another of the same kind on the page:
+ * two or more page properties, or two or more repo-wide / linked ones (`repoWide`). A page property named like a repo-wide
+ * one is not a clash.
+ */
+export function duplicatePropIds(list) {
+  const groups = new Map();
+  for (const p of Array.isArray(list) ? list : []) {
+    if (!p || typeof p !== "object") continue;
+    const key = `${p.repoWide ? "w" : "p"}:${String(p.name ?? "").trim().toLowerCase()}`;
+    const g = groups.get(key);
+    if (g) g.push(p.id);
+    else groups.set(key, [p.id]);
+  }
+  const out = new Set();
+  for (const ids of groups.values()) if (ids.length > 1) for (const id of ids) out.add(id);
+  return out;
+}
+/** What a property shows: its label, else its name. */
+export const propLabel = (p) => (p?.label || p?.name || "").trim();

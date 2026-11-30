@@ -1,4 +1,5 @@
 import { previewLine } from "../preview.js";
+import { iconFallback, iconArgOf } from "./iconTok.js";
 import { replaceTokens, tokenFallback } from "./inline.js";
 import { cleanFlow, parseFlow, serializeFlow } from "../flow/layout.js";
 import { serializePlot, parsePlot } from "../plot/plot.js";
@@ -94,6 +95,9 @@ ${b.text}
         break;
       case "image":
         text = `![${b.caption || ""}](${ctx.imageSrc ? ctx.imageSrc(b) : b.src?.startsWith("data:") ? "embedded-image" : b.src || ""})`;
+        break;
+      case "icon":
+        text = b.icon ? iconFallback(iconArgOf(b.icon) ?? "") : "";
         break;
       case "bookmark":
         text = b.url ? `[${b.title || b.url}](${b.url})` : "";

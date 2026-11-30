@@ -9,6 +9,8 @@ import { cleanProps, propsFromRow, valuesFromProps, propsSearchText, remapPropOp
 import { diffOptions, optionEdit, isOptionEdit, remapOptionValue, takeColumnEdit } from "./choice.js";
 import { choiceSlots, remapStructuredChoices } from "./structured.js";
 import { cleanRules } from "./autoCallouts.js";
+import * as grp from "./groups.js";
+import { massProp } from "./massProps.js";
 import { followTextRenames, followOwnFormulas, followGraphRules, graphUsage } from "./renameFollow.js";
 import { formulaShown } from "./formula.js";
 import { createWorkspaceLinks } from "./graph/workspaceLinks.js";
@@ -1009,6 +1011,74 @@ export function createWorkspace(store) {
     for (const c of copiedRows) await put("rows", c.id, c);
     return clones.find((c) => c.id === idMap.get(id));
   };
+  // ----- groups (groups.js): defined on the repository page, membership on the pages -----
+  const repoById = async (id) => {
+    const r = await getPage(id);
+    return r?.type === "repo" ? r : null;
+  };
+  const addGroup = async (repoId, name, color = null) => {
+    const repo = await repoById(repoId);
+    if (!repo) throw new Error("The repository was not found.");
+    const g = grp.createGroup(repo, name, color);
+    await savePage(repo);
+    return g;
+  };
+  const renameGroup = async (repoId, id, name) => {
+    const repo = await repoById(repoId);
+    const g = repo && grp.renameGroup(repo, id, name);
+    if (g) await savePage(repo);
+    return g;
+  };
+  const recolorGroup = async (repoId, id, color) => {
+    const repo = await repoById(repoId);
+    const g = repo && grp.setGroupColor(repo, id, color);
+    if (g) await savePage(repo);
+    return g;
+  };
+  const saveGroupRules = async (repoId, id, rules) => {
+    const repo = await repoById(repoId);
+    const g = repo && grp.setGroupRules(repo, id, rules);
+    if (g) await savePage(repo);
+    return g;
+  };
+  /** Deletes the group and takes its id off every page that lists it. */
+  const removeGroup = async (repoId, id) => {
+    const repo = await repoById(repoId);
+    if (!repo) return false;
+    const changed = grp.deleteGroup(repo, (await store.list("pages")).filter((p) => grp.isMember(p, id)), id);
+    for (const p of changed) await savePage(p);
+    await savePage(repo);
+    return true;
+  };
+  /** Puts a page in a group (on) or takes it out. Returns false when nothing changed. */
+  const setPageGroup = async (pageId, groupId, on) => {
+    const p = await getPage(pageId);
+    if (!p) return false;
+    if (!(on ? grp.addMember(p, groupId) : grp.removeMember(p, groupId))) return false;
+    await savePage(p);
+    return true;
+  };
+  /** Mass property change (massProps.js) on the pages `ids`, read fresh from the store; locked pages are skipped. Returns the plan summary. */
+  const massSetProps = async (ids, spec, { dryRun = false } = {}) => {
+    const all = await store.list("pages");
+    const want = new Set(ids);
+    const byRepo = new Map();
+    for (const p of all.filter((x) => want.has(x.id))) {
+      const repo = grp.repoOf(all, p);
+      const key = repo?.id ?? null;
+      if (!byRepo.has(key)) byRepo.set(key, { repo, list: [] });
+      byRepo.get(key).list.push(p);
+    }
+    const out = { total: 0, changes: 0, skipped: { locked: 0, has: 0, type: 0, full: 0, notShared: 0 } };
+    for (const { repo, list } of byRepo.values()) {
+      const r = massProp(list, repo, spec);
+      out.total += r.total;
+      out.changes += r.changes;
+      for (const k of Object.keys(out.skipped)) out.skipped[k] += r.skipped[k];
+      if (!dryRun) for (const i of r.items) if (i.status === "change") await savePage(i.next);
+    }
+    return out;
+  };
   const createSync = async (blocks = [newBlock("p")]) => {
     const now = Date.now();
     const page = { id: newId(), type: "sync", title: "Synced block", parentId: null, createdAt: now, updatedAt: now, blocks };
@@ -1178,6 +1248,13 @@ export function createWorkspace(store) {
     reorderPages,
     movePage,
     duplicatePage,
+    addGroup,
+    renameGroup,
+    recolorGroup,
+    saveGroupRules,
+    removeGroup,
+    setPageGroup,
+    massSetProps,
     createSync,
     search,
     listRows,

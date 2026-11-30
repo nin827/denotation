@@ -1,3 +1,4 @@
+import { cleanIconArg, cleanIconColorArg, iconFallback } from "./iconTok.js";
 const ESCAPABLE = "\\`*_~[]()#>-+!{";
 import { plotFromArg, PLOT_ARG_MAX, PLOT_TOKEN_MAX } from "../plot/plot.js";
 export const isSafeHref = (href) => /^(https?:\/\/|mailto:|#page-|#row-)/i.test(String(href).trim());
@@ -21,8 +22,9 @@ export function detectShortcut(text) {
 // {{embed:<pageId>|h|<headingBlockId>}} (a heading section), {{embed:<pageId>|b|<blockId>,<blockId>,...}} (chosen blocks) and
 // {{embed:<pageId>|p|}} (the whole page); {{xembed:...}} is the same, hidden from the graph. {{bref:<pageId>|<blockId>}} and
 // {{xbref:...}}: a reference to one block (typed @@page.alias). {{tref:<termId>|description}} or {{tref:<termId>|name}}:
-// technical reference to a Term field (typed @#term.<Name>.description).
-export const TOKEN_KINDS = ["value", "date", "preset", "const", "page", "check", "status", "formula", "link", "xlink", "bref", "xbref", "embed", "xembed", "tref", "cref", "pref", "img", "term", "math", "plot", "chart"];
+// technical reference to a Term field (typed @#term.<Name>.description). {{icon:<icon>}} / {{icon:<icon>|<color>}}: an icon
+// drawn at text size (<icon> = Lucide name, custom/<name> or an emoji; <color> = a hue 0..330 or grey; see blocks/iconTok.js).
+export const TOKEN_KINDS = ["value", "date", "preset", "const", "page", "check", "status", "formula", "link", "xlink", "bref", "xbref", "embed", "xembed", "tref", "cref", "pref", "img", "term", "math", "plot", "chart", "icon"];
 export const EMBED_MAX_BLOCKS = 12;
 export const FORMULA_MAX = 500;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -71,6 +73,13 @@ function checkToken(kind, args) {
     const okSize = (v) => v === "" || (v.length <= 40 && /^[\w.-]+$/.test(v));
     if (!okSrc || !okSize(w) || !okSize(ht) || alt.length > 200 || /[\r\n]/.test(alt)) return null;
     return { t: "inline", kind, args: [src, w, ht, alt] };
+  }
+  if (kind === "icon") {
+    if (args.length < 1 || args.length > 2) return null;
+    const ic = cleanIconArg(args[0]);
+    const col = cleanIconColorArg(args[1]);
+    if (!ic || col === null) return null;
+    return { t: "inline", kind, args: col ? [ic, col] : [ic] };
   }
   if (kind === "const" || kind === "page" || kind === "status" || kind === "link" || kind === "xlink") {
     return args.length === 1 && isTokenId(args[0]) ? { t: "inline", kind, args: [args[0]] } : null;
@@ -241,6 +250,7 @@ export function tokenFallback(n) {
     case "term": return "Term";
     case "cref": return n.args[2] === "description" ? "Column description" : "Column";
     case "pref": return "Page property";
+    case "icon": return iconFallback(n.args[0]);
     case "math": return `$${n.args[0]}$`;
     case "img": return n.args[3] || "Image";
     default: return n.args[1];

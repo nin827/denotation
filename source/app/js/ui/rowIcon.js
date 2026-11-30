@@ -12,16 +12,22 @@ export function pickIcon(env, ws, target, isRow, anchor) {
     await env.refresh();
     env.rerender();
   };
-  pickEmoji(anchor, async (em) => {
+  pickEmoji(anchor, async (em, color) => {
     delete target.iconFile;
     if (em) target.icon = em;
     else delete target.icon;
+    if (em && color != null && em.startsWith("icon:")) target.iconColor = color;
+    else delete target.iconColor;
     await save();
   }, {
     current: target.iconFile ?? null,
+    custom: true,
+    color: target.icon ? target.iconColor ?? null : null,
+    icon: target.icon ?? null,
     onFile: async (f) => {
       target.iconFile = f;
       delete target.icon;
+      delete target.iconColor;
       await save();
     }
   });
@@ -56,6 +62,7 @@ export function rowIconNode(a, row, { placeholder = true } = {}) {
   }, has ? recIcon(row) : h("span", { class: "row-icon-ph", "aria-hidden": "true" }, "—"));
   if (has) bindContextMenu(btn, () => [{ label: "Remove icon", icon: ico("x"), onSelect: async () => {
     delete row.icon;
+    delete row.iconColor;
     delete row.iconFile;
     try {
       await a.saveRow(row);

@@ -25,7 +25,7 @@ import {
 } from "../blocks/model.js";
 import { markdownToBlocks, blocksToMarkdown } from "../blocks/markdown.js";
 import { h } from "./dom.js";
-import { ico, iconNode, pageIcon } from "../icons/index.js";
+import { ico, iconNode, pageIcon, colorIcon } from "../icons/index.js";
 import { openMenu } from "./popover.js";
 import { toast } from "./dialogs.js";
 import { parseArgs, filterCatalog, labelFor, CATALOG, presetEntries } from "../blocks/catalog.js";
@@ -35,8 +35,9 @@ import { specialBody, shrink } from "./blockTypes.js";
 import { openBlockMenu } from "./blockMenu.js";
 import { setBlockMenu } from "./blockExtras.js";
 import { pickEmoji } from "./emoji.js";
+import "./plugins/icons.js";
 import { openInlinePicker, inlineResolver, blockTexts, chipAction } from "./inlineChips.js";
-import { calloutLook, applyPreset, setLook, resetToPreset, hasOverride, DEFAULT_ICON } from "../blocks/callout.js";
+import { calloutLook, calloutIconColor, applyPreset, setLook, resetToPreset, hasOverride, DEFAULT_ICON } from "../blocks/callout.js";
 import { CALLOUT_PRESETS } from "../blocks/callout-presets.js";
 import { wikiTrigger, brefTrigger, parseWikiSyntax, makeTitleResolver } from "../links.js";
 import { pageMenuItems, embedTargetMenu } from "./linkPicker.js";
@@ -323,7 +324,7 @@ export function createBlockEditor(container, ctx) {
         title: look.preset ? `${look.preset.label}${hasOverride(b) ? " (customised)" : ""}` : "Callout style",
         disabled: ctx.locked,
         onClick: (e) => openCalloutPicker(e.currentTarget, b)
-      }, iconNode(look.icon, DEFAULT_ICON));
+      }, colorIcon(look.icon, calloutIconColor(b), DEFAULT_ICON));
     }
     return null;
   }
@@ -343,12 +344,13 @@ export function createBlockEditor(container, ctx) {
         }
       })),
       { separator: true },
-      { label: "Custom icon\u2026", icon: ico("shapes"), onSelect: () => pickEmoji(anchor.isConnected ? anchor : root, (em) => {
+      { label: "Custom icon and colour\u2026", icon: ico("shapes"), onSelect: () => pickEmoji(anchor.isConnected ? anchor : root, (em, color) => {
         if (!em) return;
         setLook(b, "icon", em);
+        if (color != null || calloutIconColor(b) != null) setLook(b, "iconColor", color ?? null);
         save();
         redraw();
-      }, { removable: false }) },
+      }, { removable: false, custom: true, color: calloutIconColor(b), icon: look.icon }) },
       b.preset && hasOverride(b) ? { label: "Reset to preset", icon: ico("rotate-ccw"), onSelect: () => {
         resetToPreset(b);
         save();

@@ -99,7 +99,8 @@ Full details in `README_TECHNICAL.md`. In short:
   repositories carry `name` (identifier), `home` and `types` (linked JSON types, ids `f_…` / `c_…`); databases carry
   `name` and `primaryKey`; a `backlink` column is computed from a relation and never stored. Folder locations use
   storage layout 2 (`<Repo>/repo.json, pages/, rows/, tombstones/, files/`, `_workspace/`, manifest `layout: 2`).
-  Load-time migrations never change `updatedAt`.
+  Load-time migrations never change `updatedAt`. Repositories also carry `groups` (pages list theirs in `page.groups`) and
+  `icons` (custom icons, `icon:custom/<name>`, SVG sanitised in `customIcons.js`); any icon may have an `iconColor`.
 - Sidebar rows have no buttons: right-click, long-press or Shift+F10 opens the page menu. Long titles roll as a marquee.
 
 ## Theme (reference: studyblock `js/lib/theme.js`, `css/style.css`)

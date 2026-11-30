@@ -12,9 +12,13 @@ function cleanOptionStyle(s) {
   if (!s || typeof s !== "object") return null;
   const color = normBg(s.color);
   const icon = cleanIcon(s.icon);
+  const iconColor = normBg(s.iconColor);
   const out = {};
   if (color !== null) out.color = color;
-  if (icon) out.icon = icon;
+  if (icon) {
+    out.icon = icon;
+    if (iconColor !== null) out.iconColor = iconColor;
+  }
   return Object.keys(out).length ? out : null;
 }
 /** The styles object reduced to the given options, every entry cleaned. */
@@ -45,6 +49,7 @@ export function optionStyleProblem(cfg) {
       if (typeof v !== "object" || Array.isArray(v)) return `The style of "${k}" is not valid`;
       if (v.color != null && normBg(v.color) === null) return `The colour of "${k}" is not one of the block colours`;
       if (v.icon != null && cleanIcon(v.icon) !== v.icon) return `The icon of "${k}" is not valid`;
+      if (v.iconColor != null && normBg(v.iconColor) === null) return `The icon colour of "${k}" is not one of the block colours`;
     }
   }
   return null;

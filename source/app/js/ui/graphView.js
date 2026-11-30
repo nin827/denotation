@@ -563,7 +563,7 @@ export function openAppearance(env, page, onSaved) {
 
 // ---------- rules ----------
 const OP_LABELS = { is: "is", isNot: "is not", contains: "contains", notContains: "does not contain", empty: "is empty", notEmpty: "is not empty", gt: "is more than", lt: "is less than" };
-const FIELD_OPTS = [["field:type", "Type (page, database, row)"], ["field:title", "Title"], ["field:links", "Link count"], ["field:tag", "Tags"]];
+const FIELD_OPTS = [["field:type", "Type (page, database, row)"], ["field:title", "Title"], ["field:links", "Link count"], ["field:tag", "Tags"], ["field:group", "Group (name)"]];
 /** Property names used by pages (and database columns) in a repository, for the rule editor's field list. */
 function propNames(env, repo) {
   const all = env.pages();
@@ -601,7 +601,7 @@ export function openGraphRules(env, repo, onSaved) {
       } }, RULE_OPS.map((o) => h("option", { value: o }, OP_LABELS[o])));
       opSel.value = w.op || "is";
       const needsValue = !["empty", "notEmpty"].includes(w.op);
-      const valIn = needsValue ? h("input", { type: "text", value: w.value ?? "", "aria-label": `Rule ${i + 1}: value`, placeholder: w.field === "type" ? "page, database or row" : "value", onInput: (e) => (w.value = e.target.value) }) : null;
+      const valIn = needsValue ? h("input", { type: "text", value: w.value ?? "", "aria-label": `Rule ${i + 1}: value`, placeholder: w.field === "type" ? "page, database or row" : w.field === "group" ? "group name" : "value", onInput: (e) => (w.value = e.target.value) }) : null;
       const move = (d) => {
         const j = i + d;
         if (j < 0 || j >= rules.length) return;

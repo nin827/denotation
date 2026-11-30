@@ -20,6 +20,7 @@ import { duplicateWithProps } from "./propsShare.js";
 import { effectiveProps } from "../repoProps.js";
 import { findRepo } from "../constants.js";
 import { autoCalloutsBox } from "./autoCalloutsUi.js";
+import { groupRuleHolders } from "../groups.js";
 import { propMap, rowPropMap } from "../autoCallouts.js";
 import { frontMatter, cleanProps } from "../pageProps.js";
 import { applyPreset } from "../blocks/callout.js";
@@ -244,10 +245,11 @@ export function renderHeader(env, target, opts = {}) {
       }
     }
   });
-  const setIcon = () => pickIcon(env, ws, target, isRow, iconBtn ?? addIcon);
+  const setIcon = () => pickIcon(env, ws, target, isRow, iconBtn);
   const hasIcon = !!(target.icon || target.iconFile);
-  const iconBtn = hasIcon ? h("button", { class: "page-icon", "aria-label": "Change icon", disabled: locked, onClick: setIcon }, recIcon(target)) : null;
-  const addIcon = h("button", { class: "icon quick", onClick: setIcon }, ico("shapes"), " Add icon");
+  // No icon: a faint "—" in the icon slot (like database rows) that opens the picker; locked pages show nothing.
+  const iconBtn = hasIcon ? h("button", { class: "page-icon", "aria-label": "Change icon", disabled: locked, onClick: setIcon }, recIcon(target))
+    : locked ? null : h("button", { class: "page-icon empty", "aria-label": "Add icon", title: "Add icon", onClick: setIcon }, h("span", { class: "row-icon-ph", "aria-hidden": "true" }, "—"));
   const chooseCover = (anchor) => openMenu(anchor, [
     ...Object.entries(COVERS).map(([k, bg]) => ({
       label: k[0].toUpperCase() + k.slice(1),
@@ -321,7 +323,7 @@ export function renderHeader(env, target, opts = {}) {
     ) : null,
     h("div", { class: "page-bar" }, crumbs, h("div", { class: "page-actions" }, fav, menuBtn)),
     banner,
-    h("div", { class: "quick-row" }, !hasIcon && !locked ? addIcon : null, !target.cover && !locked && !isRow ? addCover : null),
+    h("div", { class: "quick-row" }, !target.cover && !locked && !isRow ? addCover : null),
     h("div", { class: "title-row" }, iconBtn, titleInput),
     // a repository's name (its identifier; the title is its label), small and muted under the title
     !isRow && target.type === "repo" && target.name ? h("div", { class: "repo-name-line hint", title: "Repository name (identifier). Rename… changes it" }, h("code", { class: "repo-name" }, target.name)) : null,
@@ -552,6 +554,7 @@ function autoBox(env, { chain, props, holder, editor, locked }) {
     chain,
     props,
     skip,
+    groups: () => groupRuleHolders(chain()),
     onPin: locked ? null : (rule) => {
       const b = newBlock("callout", { text: rule.text });
       applyPreset(b, rule.preset);

@@ -4,7 +4,7 @@
 // Rule: { when, icon?, color?, size?, shape? }
 //   when: one condition or an array of conditions (all must hold). A condition is
 //     { prop: "Status", op, value }                  a page property (props[name]; arrays = choice)
-//     { field: "type" | "repo" | "db" | "tag" | "links" | "title", op, value }
+//     { field: "type" | "repo" | "db" | "tag" | "group" | "links" | "title", op, value }   (group = the page's group names)
 //   op: is | isNot | contains | notContains | empty | notEmpty | gt | gte | lt | lte | in   (strings compare
 //       case-insensitively; for arrays "is"/"contains" mean "any element", "isNot"/"notContains" mean "no element")
 //   icon: a Lucide name ("check" or "icon:check") or one short emoji/character
@@ -45,6 +45,7 @@ function fieldValue(node, c, ctx) {
     case "repo": return node?.repo;
     case "db": return node?.db;
     case "tag": case "tags": return node?.tags || [];
+    case "group": case "groups": return node?.groups || [];
     case "links": return ctx?.degree ?? 0;
     case "title": return node?.title;
     default: return undefined;

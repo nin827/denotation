@@ -1,12 +1,32 @@
 import { ICONS } from "./lucide-data.js";
 import { cleanIconFile, iconFileLabel } from "../iconFile.js";
+import { customNameOf } from "../customIcons.js";
+import { customIconUrl } from "../iconRegistry.js";
+import { iconColorCss } from "../iconColor.js";
 
 const PREFIX = "icon:";
 export const iconCount = () => Object.keys(ICONS).length;
 const isIcon = (v) => typeof v === "string" && v.startsWith(PREFIX) && Object.hasOwn(ICONS, v.slice(PREFIX.length));
 export const iconValue = (name) => `${PREFIX}${name}`;
 const protos = new Map(); // one parsed <span><svg>…</svg></span> per icon name, cloned on each use
+/** A custom (repository) icon: a box whose shape is a CSS mask, so it takes the text / icon colour exactly like a Lucide icon. */
+export function customNode(name) {
+  const e = document.createElement("span");
+  e.className = "icon-svg icon-custom";
+  e.setAttribute("aria-hidden", "true");
+  const url = customIconUrl(name);
+  if (url) {
+    const v = `url("${url}")`;
+    e.style.setProperty("-webkit-mask-image", v);
+    e.style.setProperty("mask-image", v);
+  } else {
+    e.classList.add("icon-missing");
+    e.title = `Missing icon: ${name}`;
+  }
+  return e;
+}
 export function svgFor(name) {
+  if (typeof name === "string" && name.startsWith("custom/")) return customNode(name.slice(7));
   if (!Object.hasOwn(ICONS, name)) {
     const e = document.createElement("span");
     e.className = "icon-svg";
@@ -59,11 +79,18 @@ const LEGACY = Object.fromEntries(Object.entries({
   "\u{1F44B}": "hand",
   "\u{1F5D1}": "trash"
 }).filter(([, name]) => Object.hasOwn(ICONS, name)));
-const nameOf = (v) => isIcon(v) ? v.slice(PREFIX.length) : LEGACY[v] ?? null;
+const nameOf = (v) => isIcon(v) ? v.slice(PREFIX.length) : customNameOf(v) ? `custom/${customNameOf(v)}` : LEGACY[v] ?? null;
 export function iconNode(value, fallback = "") {
   const name = nameOf(value) ?? nameOf(fallback);
   if (name) return svgFor(name);
   return document.createTextNode(value || "");
+}
+/** An icon with a colour (a hue, "grey" or none): the colour is set on the icon element itself, so it beats the place's own icon colour. Emoji keep theirs. */
+export function colorIcon(value, color, fallback = "") {
+  const n = iconNode(value, fallback);
+  const css = iconColorCss(color);
+  if (css && n.classList?.contains("icon-svg")) n.style.color = css;
+  return n;
 }
 /** An uploaded picture as an icon: an <img> in an .icon-svg box, so it is sized like the vector icons around it. */
 export function fileIconNode(f) {
@@ -81,8 +108,8 @@ export function fileIconNode(f) {
   return box;
 }
 /** The icon of a page or row (record, or { icon, iconFile }): the uploaded picture when there is one, else icon / emoji / fallback. */
-export const recIcon = (p, fallback = "") => fileIconNode(p?.iconFile) ?? iconNode(p?.icon, fallback);
-export const pageIcon = (p) => fileIconNode(p?.iconFile) ?? iconNode(p?.icon, p?.type === "database" ? p.sourceId ? "icon:link-2" : "icon:database" : p?.type === "repo" ? "icon:library" : "icon:file-text");
+export const recIcon = (p, fallback = "") => fileIconNode(p?.iconFile) ?? colorIcon(p?.icon, p?.iconColor, fallback);
+export const pageIcon = (p) => fileIconNode(p?.iconFile) ?? colorIcon(p?.icon, p?.iconColor, p?.type === "database" ? p.sourceId ? "icon:link-2" : "icon:database" : p?.type === "repo" ? "icon:library" : "icon:file-text");
 let index = null;
 export function searchIcons(query) {
   index ?? (index = Object.entries(ICONS).map(([name, [, tags]]) => ({ name, hay: `${name.replace(/-/g, " ")} ${tags}` })));

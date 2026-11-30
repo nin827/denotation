@@ -215,6 +215,8 @@ source/app/
     ids.js              id generation
     pageProps.js        page properties: clean, convert, text, row <-> props, front matter (pure)
     repoProps.js        shared page-property definitions (repo.pageProps), effectiveProps, duplicate / copy (pure)
+    groups.js           page groups (repo.groups, page.groups): members, folders (pure); massProps.js mass set (pure)
+    customIcons.js      repository icons: SVG sanitiser, caps (pure); iconRegistry.js name lookup; iconColor.js colours (pure)
     tabsModel.js        in-app tab list for the installed app (pure); UI in ui/tabs.js + css/tabs.css. Shown when display-mode is
                         standalone / window-controls-overlay / minimal-ui; `?tabs=1` / `?tabs=0` or localStorage `denotion:tabs` force it. prefs.tabs
     autoCallouts.js     automatic-callout rules: clean, match, nearest set (pure)
@@ -435,6 +437,28 @@ Layout 2 in the server (`folder-store.mjs`): `scan()` reads layout 2 (repository
   with the same name and type as a repo-wide definition is adopted lazily (`adoptLocals`); orphan entries are dropped on save
   (`cleanOwn`). `ws.duplicatePage(id, { propMode: "unique" | "break" })`, `copyPropTo`. Known gap: `links.js` property tokens
   (`@#page.<Page>.<prop>`) still read raw `page.props`. Tests: `repoProps.test.js`.
+- **Property label, icon, duplicates:** a property (local or definition) may carry `label` (display only, ≤ 80, dropped when equal to
+  the name; `propLabel(p)`), `icon` (same values as column icons) and `iconColor`. `pageProps.duplicatePropIds(list)` flags page
+  properties sharing a name (ignoring case) and shared ones sharing a name; a page property never clashes with a shared one.
+  Tests: `prop-duplicates.test.js`.
+- **Groups:** `repo.groups = [{ id, name, color?, autoCallouts? }]` (`color` = a block colour name), `page.groups = [groupId]` (pages
+  and databases; rows inherit from their database and its parents). Pure helpers `groups.js` (members, folderMembers = a page and its
+  sub-pages), `massProps.js` (mass set / remove, `dryRun` preview); `ws.addGroup / renameGroup / recolorGroup / saveGroupRules /
+  removeGroup / setPageGroup / massSetProps`; UI `ui/groupsUi.js`, `ui/massProps.js`, `css/groups.css`. Callout order: the page's
+  nearest rule set first, then the rules of every group of any page in its parent chain, in group order, each rule id once. Graph
+  nodes carry `groups`; rule field `group`. Group ids from another repository are ignored. Tests: `groups.test.js`.
+- **Custom icons:** `repo.icons = [{ id, name, kind: "svg" | "png", data }]` (name kebab-case ≤ 40, unique; ≤ 64 icons; SVG ≤ 8192
+  chars after cleaning, PNG data URL ≤ 12288 chars at ≤ 64×64; ≤ 150,000 chars in total). Referenced as `icon:custom/<name>` and
+  drawn as a CSS mask (`icons/index.js customNode`), so `currentColor` / `iconColor` colour it. `customIcons.js` sanitises SVG with
+  an in-house tokenizer and allow-list (shapes only; no scripts, styles, ids, links, `url(`, entities) on save and again on every use.
+  `iconRegistry.js` resolves names (given repo, then the open page's repo, then the lowest repo id); `app.js` sets its source. Panel
+  `ui/iconsPanel.js`. Renames and deletes do not rewrite references (dashed placeholder). Tests: `custom-icons.test.js`.
+- **Icon colour:** `iconColor` next to any icon (pages, rows, columns, option styles, callouts, properties): a hue 0–330 or `"grey"`
+  (`iconColor.js`, `ui/iconColor.js iconColorSelect`, `icons/index.js colorIcon`). Emoji and uploaded pictures ignore it.
+- **Inline and block icons:** inline token `{{icon:<icon>}}` / `{{icon:<icon>|<color>}}` (`<icon>` = Lucide name, `custom/<name>` or
+  one short emoji; anything else stays text; plain text and markdown fall back to the emoji or `[name]`). Block `icon` with `icon`,
+  `iconColor`, `size` (16–256 px, default 64) and `align` (`center` / `right`); `blocks/model.js cleanIconBlock`. Helpers
+  `blocks/iconTok.js`, plugin `ui/plugins/icons.js`, `css/icon-inline.css`. Tests: `inline-icon.test.js`.
 - **Page alias:** `page.alias` (plain pages; `ALIAS_RE`, unique ignoring case, not a repository / database `name`;
   `pageAliasProblem`, `ws.setPageAlias`). `links.js` resolves `@@x` by id, then alias, then title; a bare `@@x` / `x@@x` becomes
   `{{link:id}}` / `{{xlink:id}}`. Dialog in `ui/pageRefs.js`. Tests: `page-alias.test.js`.

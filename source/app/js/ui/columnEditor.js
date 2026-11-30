@@ -8,12 +8,13 @@ import { isTrashed } from "../workspace.js";
 import { newId } from "../ids.js";
 import { h } from "./dom.js";
 import { pickEmoji } from "./emoji.js";
+import { iconColorSelect } from "./iconColor.js";
 import { CUSTOM_MODES, CUSTOM_LABEL, diffOptions, optionEdit, remapOptionValue, remapOptionConfig, setColumnEdit } from "../choice.js";
 import { cleanStyles } from "../optionStyle.js";
 import { HUES } from "../blocks/model.js";
 import { structuredConfigUi } from "./structuredEditor.js";
 import { cleanConfig, choiceSlots } from "../structured.js";
-import { ico, iconNode } from "../icons/index.js";
+import { ico, iconNode, colorIcon } from "../icons/index.js";
 import { colIcon as colIconNode, DESC_MAX } from "./colDesc.js";
 import { openModal } from "./modal.js";
 import { confirmDialog } from "./dialogs.js";
@@ -853,12 +854,12 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
     };
     const makeRows = () => (c.options || []).map((opt) => {
       const st = c.styles?.[opt] ?? {};
-      const iconBtn = h("button", { type: "button", class: "os-icon", title: "Choose an icon", onClick: () => pickEmoji(iconBtn, (v) => {
-        set(opt, { icon: v || null });
+      const iconBtn = h("button", { type: "button", class: "os-icon", title: "Choose an icon and its colour", onClick: () => pickEmoji(iconBtn, (v, ic) => {
+        set(opt, { icon: v || null, iconColor: v && ic != null ? ic : null });
         redraw();
-      }) }, st.icon ? iconNode(st.icon) : ico("shapes"));
+      }, { custom: true, color: st.icon ? st.iconColor ?? null : null, icon: st.icon ?? null }) }, st.icon ? colorIcon(st.icon, st.iconColor) : ico("shapes"));
       return h("div", { class: "os-row" },
-        h("span", { class: `os-name${st.color === undefined ? "" : st.color === "grey" ? " opt-grey" : " opt-tint"}`, style: st.color === "grey" ? "--grey:1" : typeof st.color === "number" ? `--h:${st.color}` : null }, st.icon ? h("span", { class: "opt-icon" }, iconNode(st.icon)) : null, opt),
+        h("span", { class: `os-name${st.color === undefined ? "" : st.color === "grey" ? " opt-grey" : " opt-tint"}`, style: st.color === "grey" ? "--grey:1" : typeof st.color === "number" ? `--h:${st.color}` : null }, st.icon ? h("span", { class: "opt-icon" }, colorIcon(st.icon, st.iconColor)) : null, opt),
         h("select", { "aria-label": `Colour of ${opt}`, onChange: (e) => {
           const v = e.target.value;
           set(opt, { color: v === "" ? null : v === "grey" ? "grey" : Number(v) });
@@ -897,16 +898,12 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       if (v) draft.icon = v;
       else delete draft.icon;
       paint();
-    }) });
-    const colorSel = h("select", { class: "col-icon-color", "aria-label": "Icon colour", title: "Icon colour (for icons, not emoji)", onChange: (e) => {
-      const v = e.target.value;
-      if (v === "") delete draft.iconColor;
-      else draft.iconColor = v === "grey" ? "grey" : Number(v);
+    }, { custom: true }) });
+    const colorSel = iconColorSelect({ value: draft.iconColor, onChange: (c) => {
+      if (c === null) delete draft.iconColor;
+      else draft.iconColor = c;
       paint();
-    } },
-    h("option", { value: "" }, "Default colour"),
-    HUES.map(([hue, name]) => h("option", { value: String(hue), selected: draft.iconColor === hue }, name)),
-    h("option", { value: "grey", selected: draft.iconColor === "grey" }, "Grey (black or white)"));
+    } });
     const paint = () => {
       face.replaceChildren(draft.icon ? colIconNode(draft) : "");
       pickBtn.replaceChildren(ico("shapes"), draft.icon ? " Change" : " Choose an icon");

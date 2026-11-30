@@ -15,13 +15,14 @@ export function lookStyle(look) {
 
 /**
  * The automatic callouts box. `chain` = rule holders nearest first; `props()` = current property map.
+ * `groups()` = holders of group rules (groups.js groupRuleHolders).
  * `onPin(rule)` turns one into a block (null when the page is read-only). Call `.refresh()` after property changes.
  */
-export function autoCalloutsBox({ chain, props, onPin = null, skip = () => new Set() }) {
+export function autoCalloutsBox({ chain, props, onPin = null, skip = () => new Set(), groups = () => [] }) {
   const box = h("div", { class: "auto-callouts", "aria-live": "polite" });
   const refresh = () => {
     const pinned = skip();
-    const hits = matchingCallouts(chain(), props()).filter(({ rule }) => !pinned.has(rule.id));
+    const hits = matchingCallouts(chain(), props(), undefined, groups()).filter(({ rule }) => !pinned.has(rule.id));
     box.hidden = !hits.length;
     box.replaceChildren(...hits.map(({ rule }) => {
       const preset = presetById(rule.preset) ?? CALLOUT_PRESETS[0];

@@ -189,6 +189,32 @@ Any page or database can have properties under its title: text, number, date, se
 **Shared properties.** In **Add a property** or **Edit property**, **Shared with** sets the scope: **Only this page** (the default), **Linked pages** or **Repo-wide**. A repo-wide property shows on every page of the repository (library icon); a linked one only on the pages that share it (link icon, "Linked with N pages"). Renaming it, changing its type or editing its options on any page changes it on all of them; each page keeps its own value. A shared property's menu has **Delete from all pages**; a linked one also has **Remove from this page** and **Copy to pages…** (pick pages, then **Duplicate Property Unique** to keep them linked or **Duplicate Property Break** for independent copies; pages that already have a property with that name are skipped and listed). Turning a shared property back into **Only this page** asks first, because the other pages lose it.
 
 **Duplicating a page with properties** asks the same question: **Duplicate Property Unique** links the copy's properties to the original's, **Duplicate Property Break** (the default) makes them independent. Values are copied either way, and repo-wide properties stay repo-wide.
+
+**Label and icon.** **Edit property** also has an optional **Label** (shown on the page instead of the name; references, automatic callouts and templates keep using the name) and an **Icon** with a colour (Lucide or the repository's own icons; with no icon the type's icon shows). Two page properties with the same name (ignoring case), or two shared ones, get a red warning sign; a page property named like a shared one is fine.
+
+**Page icon.** A page with no icon shows a faint **—** in front of its title (like database rows); click it to choose one.
+### Groups
+
+Put pages (and databases) into **groups** to change many at once. Right-click a page → **Groups:** ticks the groups it belongs to, or **New group…**; the workspace menu's **Repository:** submenu also has **New group…**. A page can be in several groups. Groups are listed in the sidebar under **Groups** (it folds, and the fold is remembered); right-click a group for **Rename…**, **Colour:**, **Set property…**, **Automatic callouts…** and **Delete group** (the pages stay, only the group goes).
+
+- **Set property…** sets or removes one property on every member: **only where empty** or **overwrite**. A preview says how many pages change and which are skipped (locked pages, or a property of the same name but another type).
+- **Automatic callouts…** on a group apply to every member and its sub-pages, after the page's own rules.
+- **Folder:** (right-click a page → **Other:**) does the same for a page and all its sub-pages.
+- In the graph, a style rule can match **Group (name)**.
+
+### Custom icons
+
+A repository can keep its own icons next to the Lucide set: right-click the repository → **Other:** → **Icons…** (or the workspace menu → **Repository:** → **Icons…**). Upload an **SVG** or a **PNG**, name it (lowercase letters, digits and `-`), rename or delete it. They appear under **This repository** in every icon picker and take the chosen colour like any other icon.
+
+How to make one that works well:
+- **Shape only.** The icon is used as a mask: only where it is opaque counts, and the colour comes from the picker. Draw it in one solid colour on a transparent background.
+- **SVG:** a square `viewBox` (for example `0 0 24 24`) with plain shapes (`path`, `circle`, `rect`, `line`, `polyline`, `polygon`, `ellipse`, `g`). Scripts, styles, links, images and outside references are removed. Stroke icons (like Lucide) work: keep `fill="none"` and a `stroke`.
+- **PNG:** square, with transparency; it is scaled down to 64×64.
+- **Limits:** 64 icons per repository, an SVG up to 8 KB after cleaning, and about 150 KB of icon data in total.
+- Renaming or deleting an icon does not update pages that use it: they show a dashed placeholder until you pick again.
+
+**Icon colours.** Wherever you pick an icon (pages, rows, columns, select options, callouts, properties) the picker has a **Colour**: Default, the 12 block colours or Grey (black or white with the theme). Emoji and uploaded pictures keep their own colours.
+
 ### Templates
 
 Mark a page as a template with **Template** in its **⋯** menu. It moves out of the page tree into the repository's **Templates** group in the sidebar (folded at first; the fold is remembered). **New → From template…** makes a new page with a copy of the template's blocks, properties and automatic callouts; the template itself is unchanged.
@@ -231,9 +257,11 @@ Some blocks take a size: type `/table 4x5` for a four-row, five-column table, or
 |---|---|
 | **Basic** | Text, Heading 1 to 4, Bulleted list, Numbered list, To-do list, Toggle list, Toggle headings 1 to 4, Quote, Callout, Code, Divider |
 | **Layout** | Table, 2 to 5 columns |
-| **Media** | Image, Web bookmark |
+| **Media** | Image, Web bookmark, Block icon |
 | **Advanced** | Table of contents, Breadcrumb, Pivot table, Synced block |
 | **Pages** | Page, Database (a new sub-page or sub-database, linked right here) |
+
+**Icons in text.** `/icon` → **Inline icon** puts an icon at the cursor, sized like the text, in the colour you pick (or the text colour); click it later to change or remove it. **Block icon** adds one large icon on its own line: click it to change it, and use its block menu for **Colour**, **Size** (16 to 256 px) and **Align**. Exports show the emoji or `[name]`.
 
 ### Mention a page: type `@`
 

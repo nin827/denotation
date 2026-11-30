@@ -16,6 +16,11 @@
 - **Page ID and alias:** right-click a page (or page ⋯) → **ID** to copy its ID or set a short **alias** (copy-only ID and reference, the alias always editable). Type `@@alias` (or the ID, or the title with `_` for spaces) and a space to link the page; `x@@alias` makes a hidden link.
 - **Shared page properties:** a property can be **Only this page** (default), **Linked pages** (some pages share it) or **Repo-wide** (every page in the repository). Renaming, retyping or editing options on one page changes it everywhere; each page keeps its own value.
 - **Duplicate** asks how to copy properties: **Duplicate Property Unique** (stay linked to the original) or **Duplicate Property Break** (independent, the default); values are copied either way. A property's menu has **Copy to pages…** with the same choice.
+- **Custom icons:** a repository keeps its own SVG or PNG icons (**Icons…** in the repository menu, with a short guide); they show in every icon picker and take any colour.
+- **Icon colours** everywhere an icon is picked: pages, rows, columns, select options, callouts and page properties.
+- **Inline and block icons:** `/icon` puts a coloured icon in text, or a large one on its own line with size and alignment.
+- **Groups:** put pages in groups (sidebar **Groups**), then **Set property…** or **Automatic callouts…** for the whole group; **Folder:** does the same for a page and its sub-pages; graph rules can match a group.
+- **Page properties** get an optional **Label** and an **Icon**; duplicate names get a warning sign. A page without an icon shows a faint **—** you can click to add one.
 
 ## 0.3 (2026-11-30)
 

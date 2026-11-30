@@ -10,8 +10,29 @@ import { toast } from "./dialogs.js";
 import { aliasOf } from "./pageRefs.js";
 import { moveTargets } from "../moveTargets.js";
 import { currentInstallMode, promptInstall } from "../pwa.js";
+import { repoGroups, members as groupMembers, colorHue } from "../groups.js";
+import { groupMenuItems, pageGroupItem, folderItem, newGroupDialog } from "./groupsUi.js";
 
 const collapsed = new Set();
+// The Groups section (per repository) and which groups are expanded: remembered on this device.
+const GROUPS_KEY = "denotion:groups-open";
+const groupsUi = { section: true, open: new Set() };
+try {
+  const raw = JSON.parse(localStorage.getItem(GROUPS_KEY) || "null");
+  if (raw && typeof raw === "object") {
+    groupsUi.section = raw.section !== false;
+    for (const id of Array.isArray(raw.open) ? raw.open : []) if (typeof id === "string") groupsUi.open.add(id);
+  }
+} catch {
+  // unreadable or private mode: defaults
+}
+const saveGroupsUi = () => {
+  try {
+    localStorage.setItem(GROUPS_KEY, JSON.stringify({ section: groupsUi.section, open: [...groupsUi.open].slice(0, 200) }));
+  } catch {
+    // private mode: lasts until reload
+  }
+};
 const aliasHint = (p) => aliasOf(p) || String(p.id).slice(0, 8);
 // The repository the sidebar shows: the one the open page belongs to, else the one picked last in the workspace menu, else the first.
 const REPO_KEY = "denotion:repo";
@@ -44,8 +65,8 @@ const call = (name) => (...args) => P[name](...args);
 let built = null; // { el, sig, list } of the last full build
 const sigOf = (live, locked, repoId, showHidden, favOpen, tplOpen, labelSig, sort) => {
   const dates = sort.some((s) => s.key === "created" || s.key === "modified");
-  let out = `${labelSig}|${sort.map((s) => s.key + s.dir).join(",")}|${locked ? 1 : 0}|${showHidden ? 1 : 0}|${favOpen ? 1 : 0}|${tplOpen ? 1 : 0}|${repoId ?? ""}|${matchMedia("(max-width: 700px)").matches ? 1 : 0}|${[...collapsed].sort().join(",")}`;
-  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}${iconFileKey(p.iconFile)}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}\u0001${p.hidden ? 1 : 0}\u0001${p.order ?? ""}\u0001${p.name ?? ""}\u0001${p.alias ?? ""}${dates ? `\u0001${p.createdAt ?? ""}\u0001${p.updatedAt ?? ""}` : ""}`;
+  let out = `${labelSig}|${sort.map((s) => s.key + s.dir).join(",")}|${locked ? 1 : 0}|${showHidden ? 1 : 0}|${favOpen ? 1 : 0}|${tplOpen ? 1 : 0}|${repoId ?? ""}|${matchMedia("(max-width: 700px)").matches ? 1 : 0}|${[...collapsed].sort().join(",")}|${groupsUi.section ? 1 : 0}${[...groupsUi.open].sort().join(",")}`;
+  for (const p of live) out += `\n${p.id}\u0001${p.title ?? ""}\u0001${p.parentId ?? ""}\u0001${p.type}\u0001${p.icon ?? ""}${p.iconColor ?? ""}${iconFileKey(p.iconFile)}${p.type === "repo" ? `~${(p.icons ?? []).map((i) => `${i?.name}:${String(i?.data ?? "").length}`).join(",")}` : ""}\u0001${p.favorite ? 1 : 0}\u0001${p.sourceId ?? ""}\u0001${p.dataSource ? 1 : 0}\u0001${p.template ? 1 : 0}\u0001${p.templateFor ?? ""}\u0001${p.hidden ? 1 : 0}\u0001${p.order ?? ""}\u0001${p.name ?? ""}\u0001${p.alias ?? ""}\u0001${(p.groups ?? []).join(",")}${p.type === "repo" ? repoGroups(p).map((g) => `\u0002${g.id}${g.name}${g.color ?? ""}`).join("") : ""}${dates ? `\u0001${p.createdAt ?? ""}\u0001${p.updatedAt ?? ""}` : ""}`;
   return out;
 };
 export function renderSidebar(el, props) {
@@ -148,7 +169,10 @@ export function renderSidebar(el, props) {
       const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: rect.left + 24, y: rect.bottom };
       const canHold = p.type === "doc" || p.type === "repo";
       // Groups: create / open, frequent edits, move, "Other" (rare or technical), then destructive. No empty groups.
+      const repoPage = ancestors(P.live, p.id).find((x) => x.type === "repo");
+      const folder = p.type === "doc" ? folderItem(P.env, p, P.live) : null;
       const other = [
+        folder,
         { label: "ID", icon: ico("at-sign"), hint: aliasHint(p), onSelect: () => onPageId(p) },
         p.type !== "repo" ? { label: p.hidden ? "Show in sidebar" : "Hide from sidebar", icon: ico(p.hidden ? "eye" : "eye-off"), onSelect: () => onHide(p) } : null,
         p.type !== "repo" ? { label: "Archive", icon: ico("archive"), onSelect: () => onArchive(p) } : null,
@@ -157,6 +181,7 @@ export function renderSidebar(el, props) {
         p.type === "repo" ? { label: "Statuses…", icon: ico("circle-dot"), onSelect: () => onRepoSettings(p, "statuses") } : null,
         p.type === "repo" ? { label: "Terms…", icon: ico("book-a"), onSelect: () => onRepoSettings(p, "terms") } : null,
         p.type === "repo" ? { label: "Types…", icon: ico("braces"), onSelect: () => onRepoSettings(p, "types") } : null,
+        p.type === "repo" ? { label: "Icons…", icon: ico("shapes"), onSelect: () => onRepoSettings(p, "icons") } : null,
         { label: "AI access…", icon: ico("bot"), onSelect: () => {
           onClose();
           onPageAiAccess(p);
@@ -179,7 +204,8 @@ export function renderSidebar(el, props) {
         [
           { label: "Rename", icon: ico("pencil"), onSelect: () => onRename(p) },
           { label: "Duplicate", icon: ico("copy"), onSelect: () => onDuplicate(p) },
-          p.type !== "repo" ? { label: p.favorite ? "Remove from favourites" : "Add to favourites", icon: ico("star"), onSelect: () => onFavorite(p) } : null
+          p.type !== "repo" ? { label: p.favorite ? "Remove from favourites" : "Add to favourites", icon: ico("star"), onSelect: () => onFavorite(p) } : null,
+          pageGroupItem(P.env, p, repoPage)
         ],
         moveSub.length ? [{ label: "Move:", icon: ico("arrow-up-down"), items: moveSub }] : [],
         [{ label: "Other:", icon: ico("ellipsis"), items: other }],
@@ -330,6 +356,107 @@ export function renderSidebar(el, props) {
       ...open ? list.map((t) => item(t, depth + 1, { tree: false })[0]) : []
     ];
   };
+  // Groups of the repository: a folded section, each group a row that expands to its members.
+  const groupSection = (repo, depth) => {
+    const list = repoGroups(repo);
+    if (!list.length) return [];
+    const open = groupsUi.section;
+    const pad = (d) => `padding-left:${6 + d * 14}px`;
+    const rows = list.flatMap((g) => {
+      const mem = groupMembers(live, repo, g.id);
+      const ordered = sorted ? sortPages(mem, sort) : sortSiblings(mem);
+      const isOpen = groupsUi.open.has(g.id);
+      const menu = (e, anchor) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left + 24, y: r.bottom };
+        openMenu(anchor ?? at, stepAside(groupMenuItems(P.env, repo.id, g)), { width: 230 });
+      };
+      const toggle = () => {
+        if (isOpen) groupsUi.open.delete(g.id);
+        else groupsUi.open.add(g.id);
+        saveGroupsUi();
+        onRedraw();
+      };
+      let press = null;
+      let held = false;
+      const stop = () => {
+        clearTimeout(press);
+        press = null;
+      };
+      const hue = colorHue(g.color);
+      return [
+        h("div", {
+          class: "side-item side-grp",
+          "data-group": g.id,
+          style: pad(depth + 1),
+          role: "button",
+          tabindex: 0,
+          "aria-expanded": String(isOpen),
+          "aria-label": `Group ${g.name}, ${mem.length} page${mem.length === 1 ? "" : "s"}`,
+          onClick: () => {
+            if (held) {
+              held = false;
+              return;
+            }
+            toggle();
+          },
+          onKeydown: (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              toggle();
+            }
+          },
+          onContextmenu: (e) => {
+            if (press !== null) held = true;
+            stop();
+            menu(e);
+          },
+          onTouchstart: (e) => {
+            stop();
+            held = false;
+            const t = e.touches[0];
+            const el2 = e.currentTarget;
+            press = setTimeout(() => {
+              press = null;
+              held = true;
+              menu({ preventDefault() {
+              }, stopPropagation() {
+              }, currentTarget: el2, clientX: t.clientX, clientY: t.clientY });
+            }, 520);
+          },
+          onTouchmove: stop,
+          onTouchend: (e) => {
+            stop();
+            if (held && e.cancelable) e.preventDefault();
+          },
+          onTouchcancel: stop
+        },
+        h("span", { class: `icon twist${isOpen ? " open" : ""}`, "aria-hidden": "true" }, ico("chevron-right")),
+        h("span", { class: `grp-dot${hue == null ? " none" : ""}`, style: hue == null ? null : `--blk-h:${hue}`, "aria-hidden": "true" }),
+        h("span", { class: "side-icon" }, ico("layers")),
+        h("span", { class: "side-title" }, h("span", { class: "side-text" }, g.name)),
+        h("span", { class: "side-count" }, String(mem.length))),
+        ...isOpen ? (ordered.length ? ordered.map((m) => item(m, depth + 2, { tree: false })[0]) : [h("p", { class: "hint side-empty grp-empty", style: pad(depth + 2) }, "No pages. Add them from a page's menu (Groups).")]) : []
+      ];
+    });
+    return [
+      h("button", {
+        type: "button",
+        class: "side-group side-groups",
+        "data-repo": repo.id,
+        style: pad(depth),
+        "aria-expanded": String(open),
+        onClick: () => {
+          groupsUi.section = !open;
+          saveGroupsUi();
+          onRedraw();
+        }
+      }, h("span", { class: `icon twist${open ? " open" : ""}`, "aria-hidden": "true" }, ico("chevron-right")), h("span", { class: "side-icon" }, ico("layers")), h("span", { class: "side-title" }, h("span", { class: "side-text" }, "Groups")), h("span", { class: "side-count" }, String(list.length))),
+      ...open ? rows : []
+    ];
+  };
   const favorites = sorted ? sortPages(favouritePages(live), sort) : favouritePages(live); // explicit shortcuts: hidden pages still show here
   const newMenu = (e) => openMenu(e.currentTarget, stepAside(newItems({ pages: P.live, parentId: P.here?.id, onCreate, onImportCsv })), { width: 230 });
   // An overlay sidebar (phones) would cover the dialog a menu entry opens, so it steps aside first.
@@ -381,6 +508,8 @@ export function renderSidebar(el, props) {
       here ? { label: "Statuses\u2026", icon: ico("circle-dot"), onSelect: () => onRepoSettings(here, "statuses") } : null,
       here ? { label: "Terms\u2026", icon: ico("book-a"), onSelect: () => onRepoSettings(here, "terms") } : null,
       here ? { label: "Types\u2026", icon: ico("braces"), onSelect: () => onRepoSettings(here, "types") } : null,
+      here ? { label: "Icons\u2026", icon: ico("shapes"), onSelect: () => onRepoSettings(here, "icons") } : null,
+      here ? { label: "New group\u2026", icon: ico("layers"), onSelect: () => newGroupDialog(P.env, here.id) } : null,
       here ? { label: "Repository graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(here.id) } : null,
       here ? { label: "AI access\u2026", icon: ico("bot"), onSelect: () => onPageAiAccess(here) } : null,
       here ? { separator: true } : null,
@@ -430,7 +559,7 @@ export function renderSidebar(el, props) {
           h("span", { class: `icon twist${favOpen ? " open" : ""}`, "aria-hidden": "true" }, ico("chevron-right")), h("span", {}, "Favourites"), h("span", { class: "side-count" }, String(favorites.length))),
         ...favOpen ? favorites.flatMap((p) => item(p, 0, { tree: false, fav: true })) : []) : null,
       // the repository itself is not a row: its pages sit at the root (its settings are in \u22ef \u203a Repository)
-      ...here ? [...(collapsed.has(here.id) ? [] : (children.get(here.id) || []).flatMap((c) => item(c, 0, { tree: true }))), ...templateGroup(here.id, 0)] : [h("p", { class: "hint side-empty" }, "No repository yet. Use \u22ef \u203a Repository \u203a New repository.")],
+      ...here ? [...(collapsed.has(here.id) ? [] : (children.get(here.id) || []).flatMap((c) => item(c, 0, { tree: true }))), ...templateGroup(here.id, 0), ...groupSection(here, 0)] : [h("p", { class: "hint side-empty" }, "No repository yet. Use \u22ef \u203a Repository \u203a New repository.")],
       ...(children.get(null) || []).flatMap((p) => item(p, 0, { tree: true }))
     ),
     footer

@@ -85,7 +85,7 @@ export function effectiveProps(page, repo) {
     if (entry) used.add(entry);
     else if (def.scope === "linked") continue; // linked: only the pages that hold an entry show it
     const { value } = valueFor(def, entry);
-    const c = cleanProp({ id: def.id, name: def.name, type: def.type, options: def.options, value });
+    const c = cleanProp({ id: def.id, name: def.name, type: def.type, options: def.options, label: def.label, icon: def.icon, iconColor: def.iconColor, value });
     c.repoWide = true;
     c.scope = def.scope;
     out.push(c);
@@ -168,7 +168,7 @@ export function unmarkRepoWide(page, defs, id) {
     const i = page.props.findIndex((p) => isObj(p) && p.id === id);
     const prev = i >= 0 ? page.props[i] : null;
     const { value } = valueFor(def, prev);
-    const local = cleanProp({ id, name: def.name, type: def.type, options: def.options, value });
+    const local = cleanProp({ id, name: def.name, type: def.type, options: def.options, label: def.label, icon: def.icon, iconColor: def.iconColor, value });
     if (i >= 0) page.props[i] = local;
     else page.props.push(local);
   } else if (def) (page.props ??= []).push(cleanProp({ ...def, value: defaultFor(def.type) }));
@@ -202,7 +202,7 @@ export function remapOwnValue(page, def, edit) {
   page.props[i] = cleanProp({ ...remapPropOptions(read, edit), repo: true });
 }
 
-const copyOf = (p, id) => cleanProp({ id, name: p.name, type: p.type, options: p.options, value: p.value });
+const copyOf = (p, id) => cleanProp({ id, name: p.name, type: p.type, options: p.options, label: p.label, icon: p.icon, iconColor: p.iconColor, value: p.value });
 const newEntryId = () => newId();
 /** Is there already a definition or prop with this name (case-insensitive) among `names`? */
 const clashes = (names, name) => names.some((n) => lower(n) === lower(name));

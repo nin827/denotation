@@ -12,6 +12,7 @@
 
 import { extractLinks } from "../links.js";
 import { effectiveProps } from "../repoProps.js";
+import { groupNamesOf } from "../groups.js";
 import { createLinkIndex } from "./model.js";
 
 const stampOf = (r) => `${r?.updatedAt ?? r?.createdAt ?? 0}`;
@@ -98,7 +99,7 @@ const rowText = (v) => (v == null ? "" : typeof v === "object" ? (Array.isArray(
 /**
  * Graph node records (graph/model.js format) for the live workspace: no sync pages, nothing trashed, archived or
  * inside a template. `rows` (optional) are database rows; their props are the row values by column name.
- * @returns {object[]} { id, title, kind, repo, db?, props, tags?, icon?, graph? }
+ * @returns {object[]} { id, title, kind, repo, db?, props, tags?, groups?, icon?, graph? }
  */
 export function graphNodes(pages, rows = []) {
   const byId = new Map();
@@ -129,6 +130,10 @@ export function graphNodes(pages, rows = []) {
     const { props, tags } = propValues(effectiveProps(p, s.repo ? byId.get(s.repo) : null));
     const node = { id: p.id, title: p.title || "Untitled", kind: kindOf(p), repo: s.repo, props };
     if (tags) node.tags = tags;
+    if (Array.isArray(p.groups) && p.groups.length && s.repo) {
+      const names = groupNamesOf(p, byId.get(s.repo));
+      if (names.length) node.groups = names;
+    }
     if (p.icon) node.icon = p.icon;
     if (p.graph && typeof p.graph === "object") node.graph = p.graph;
     if (p.type === "database") dbs.set(p.id, { page: p, repo: s.repo });
@@ -179,7 +184,7 @@ export function repoRules(repos) {
 
 // ---------- rule cleaning (repo.graphRules) ----------
 export const RULE_OPS = ["is", "isNot", "contains", "notContains", "empty", "notEmpty", "gt", "lt"];
-export const RULE_FIELDS = ["type", "title", "links", "tag"];
+export const RULE_FIELDS = ["type", "title", "links", "tag", "group"];
 export const RULES_MAX = 40;
 const safeStr = (v) => {
   try {

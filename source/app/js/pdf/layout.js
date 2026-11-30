@@ -10,6 +10,7 @@
 // breadcrumb() -> text.
 import { mapText, textWidth, PT_PER_MM, safeUri, parseJpeg, parsePng } from "./writer.js";
 import { parseInline, tokenFallback } from "../blocks/inline.js";
+import { iconFallback, iconArgOf } from "../blocks/iconTok.js";
 import { numbering, flattenBlocks, MAX_DEPTH, tocEntries } from "../blocks/model.js";
 import { PAPER, inkFor } from "../exportOpts.js";
 
@@ -725,6 +726,14 @@ export class Layout {
         this.image(b, x, w);
         this.gap(6);
         break;
+      case "icon": {
+        const t = b.icon ? iconFallback(iconArgOf(b.icon) ?? "") : "";
+        if (t) {
+          this.paragraph([this.run(t, { size: Math.min(40, Math.max(10, Number(b.size) / 4 || 16)), color: this.c.muted })], { x, w });
+          this.gap(4);
+        }
+        break;
+      }
       case "bookmark": {
         if (!b.url) break;
         const uri = safeUri(b.url);

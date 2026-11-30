@@ -21,6 +21,10 @@ export function calloutLook(b, presets = CALLOUT_PRESETS) {
     preset
   };
 }
+/** The colour of a callout's icon (a hue, "grey" or null): its own, or the override on a preset callout. Kept apart from calloutLook so that keeps its shape. */
+export function calloutIconColor(b, presets = CALLOUT_PRESETS) {
+  return normBg(b?.preset && presetById(b.preset, presets) ? b.custom?.iconColor : b?.iconColor);
+}
 /** True when a preset callout has its own icon or colour. */
 export const hasOverride = (b) => !!b?.preset && !!b.custom && Object.keys(b.custom).length > 0;
 
@@ -30,6 +34,7 @@ export function applyPreset(b, id) {
   b.preset = id;
   delete b.custom;
   delete b.icon;
+  delete b.iconColor;
   delete b.color;
   delete b.bg;
   return true;
@@ -56,7 +61,7 @@ export function cleanCallout(b) {
   }
   const out = {};
   if (typeof b.custom.icon === "string" && b.custom.icon && b.custom.icon.length <= 64) out.icon = b.custom.icon;
-  for (const [k, norm] of [["color", normColor], ["bg", normBg]]) {
+  for (const [k, norm] of [["iconColor", normBg], ["color", normColor], ["bg", normBg]]) {
     if (!Object.hasOwn(b.custom, k)) continue;
     const v = b.custom[k] === null ? null : norm(b.custom[k]);
     if (v !== null || b.custom[k] === null) out[k] = v;

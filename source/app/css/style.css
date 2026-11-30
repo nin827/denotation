@@ -168,6 +168,9 @@ input:where([type="checkbox"], [type="radio"], [type="range"]) { accent-color: v
 .quick { font-size: var(--fs-sm); }
 .title-row { display: flex; align-items: center; gap: var(--sp-12); }
 .page-icon { font-size: 2.2rem; line-height: 1; border: 0; background: transparent; padding: 2px 4px; }
+.page-icon.empty { color: var(--muted); opacity: .6; display: inline-flex; align-items: center; justify-content: center; width: calc(1em + 8px); height: calc(1em + 4px); }
+.page-icon.empty .row-icon-ph { font-size: 0; display: block; width: 14px; height: 2px; border-radius: 1px; background: currentColor; } /* a centred bar: the "—" glyph sits low in some fonts */
+.page-icon.empty:hover, .page-icon.empty:focus-visible { opacity: 1; }
 .page-title { flex: 1; min-width: 0; border: 0; background: transparent; font-size: clamp(1.45rem, 6.2vw, 2rem); font-weight: 700; padding: 0; margin-bottom: 12px; text-overflow: ellipsis; }
 .page-title:focus { outline: none; }
 .hint { color: var(--muted); font-size: var(--fs-md); margin: 4px 0 12px; }
@@ -1034,6 +1037,8 @@ th.d-hide .th-name, th.d-hide .type-tag { opacity: .55; }
 .pp-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-wide { display: inline-flex; flex: none; color: var(--accent-ink, var(--muted)); }
 .pp-wide .icon-svg { width: 12px; height: 12px; }
+.pp-dup { display: inline-flex; flex: none; color: var(--danger); }
+.pp-dup .icon-svg { width: 12px; height: 12px; }
 .prop-scope select { width: 100%; }
 .share-dialog { display: grid; gap: var(--sp-8); min-width: min(420px, 100%); }
 .share-dialog input[type="search"] { width: 100%; }

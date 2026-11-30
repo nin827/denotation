@@ -31,7 +31,7 @@ const cutPartialToken = (s) => {
 };
 const multiLine = (v, max) => (typeof v === "string" ? cutPartialToken(v.replace(/\r\n?/g, "\n").trim().slice(0, max)).trim() : "");
 const norm = (s) => String(s ?? "").trim().toLowerCase();
-const ICON_RE = /^icon:[a-z0-9-]{1,60}$/;
+const ICON_RE = /^icon:(?:[a-z0-9-]{1,60}|custom\/[a-z0-9-]{1,40})$/; // a Lucide icon, or a repository's custom icon (customIcons.js)
 
 /** An icon value: a Lucide reference ("icon:name") or a short emoji / symbol string; anything else is dropped (null). */
 export function cleanIcon(v) {

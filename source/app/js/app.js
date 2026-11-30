@@ -45,6 +45,8 @@ import "./ui/plugins/images.js";
 import "./ui/plugins/terms.js";
 import "./ui/plugins/techRefs.js";
 import { setStructuredEnv } from "./ui/structuredEditor.js";
+import { setCustomIconSource } from "./iconRegistry.js";
+import { openIconsPanel } from "./ui/iconsPanel.js";
 import { setTermProvider } from "./structured.js";
 import { setRefProvider } from "./choice.js";
 import { findRepo } from "./constants.js";
@@ -108,6 +110,8 @@ const layout = createLayout({ appEl, getLocked: () => prefs.sidebarLocked, onCha
 } });
 // Structured columns find Terms through their database's repository
 const repoOfDb = (dbId) => (dbId ? findRepo(pages, dbId) : null);
+// custom repository icons (icon:custom/<name>): looked up in the open page's repository first
+setCustomIconSource(() => pages, () => (shownPage?.type === "repo" ? shownPage.id : findRepo(pages, shownPage?.id)?.id ?? null));
 setStructuredEnv({
   terms: (dbId) => {
     const repo = repoOfDb(dbId);
@@ -521,6 +525,7 @@ function drawSidebar() {
     printMode: prefs.printMode,
     favOpen: prefs.favOpen,
     tplOpen: prefs.tplOpen,
+    env,
     onShowHidden: (on) => {
       setPrefs({ showHidden: on });
       drawSidebar();
@@ -587,7 +592,7 @@ function drawSidebar() {
       toast(fresh.dataSource ? `"${fresh.title || "Untitled"}" is now a data source` : `"${fresh.title || "Untitled"}" is no longer a data source`);
       if (currentId === p.id) route();
     },
-    onRepoSettings: (p, tab) => (tab === "types" ? openRepoTypes(env, p) : openRepoSettings(env, p, tab)),
+    onRepoSettings: (p, tab) => (tab === "types" ? openRepoTypes(env, p) : tab === "icons" ? openIconsPanel(env, p) : openRepoSettings(env, p, tab)),
     vaultItems: () => vaultUi.menuItems(),
     onOpen: (id) => env.open(id),
     onRedraw: drawSidebar,
