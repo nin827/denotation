@@ -352,6 +352,9 @@ export function buildGraph(data, filter) {
   const { off: adjOffset, adj } = csr(n, source, target);
   const degree = new Uint32Array(n);
   for (let i = 0; i < n; i++) degree[i] = adjOffset[i + 1] - adjOffset[i];
+  // linkDegree: links and relations only (a database's "contains" edges to its rows don't count toward size or the links rule)
+  const linkDegree = Uint32Array.from(degree);
+  for (let e = 0; e < C.length; e++) if (C[e] === EDGE_CONTAINS) { linkDegree[S[e]]--; linkDegree[T[e]]--; }
   const nodes = finalIds.map((id) => byId.get(id));
   let shown = 0, relations = 0;
   for (const p of nodes) if (p.kind === "row") shown++;
@@ -359,7 +362,7 @@ export function buildGraph(data, filter) {
   return {
     nodes,
     index: new Map(finalIds.map((id, i) => [id, i])),
-    source, target, twoWay, edgeClass, edgeCount: S.length, degree, adjOffset, adj,
+    source, target, twoWay, edgeClass, edgeCount: S.length, degree, linkDegree, adjOffset, adj,
     focus: focusIdx >= 0 ? remap[focusIdx] : -1,
     rowInfo: { shown, capped: refused.size, cap: f.rowCap, relations }
   };

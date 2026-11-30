@@ -6,7 +6,7 @@
 - **Sidebar:** stackable **Sort:** (Name, Date created, Date modified, Type) and **Show: File Name / File ID**. **Show:** opens on click like the other submenus. The footer drops the backup count and shows the sync state on its own line.
 - **Graph rules** are compact (two rows per rule, colour menu) and set a node size; the top-most matching rule wins. **Node Size Scaling:** Fixed / Link Count / Letter Count; a rule or page size replaces the scaling. Node **shapes** (circle, square, diamond, triangle, ring) by rule or per page. The Graph opens on the current repository (`#graph-all` = whole workspace).
 - **Settings** keeps one size on every tab and scrolls inside; buttons name their action in Title Case (**Set PIN Lock**, **Encrypt Storage**, **Reset Local Cache**, **Encrypt Browser Copy**).
-- **Graph: database rows and relations:** rows join their database, relation columns draw dashed edges with a legend and a **Relations** toggle, a database's local graph shows its rows, large databases are capped (1,500 rows, Show more).
+- **Graph: database rows and relations:** rows join their database, relation columns draw dashed edges with a legend and a **Relations** toggle, a database's local graph shows its rows, large databases are capped (1,500 rows, Show more). A database's lines to its rows don't count toward Link Count size.
 - **Page ⋯ menu** is shorter: **Database:**, **Graph:** and **Display:** submenus; **Database:** is also in the database toolbar ⋯.
 - **Large databases:** opening a 20,000-row database is about twice as fast and editing a cell no longer recomputes every row (only row-local formulas and rollups of the edited rows).
 - **Linked from** titles follow the Long titles setting (marquee or wrap); hints say to type `@` to link a page.

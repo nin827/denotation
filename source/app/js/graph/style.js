@@ -150,7 +150,7 @@ export function styleGraph(g, rules = [], { sizeMode = "links" } = {}) {
   const n = g.nodes.length;
   const radius = new Float32Array(n), icon = new Array(n), color = new Array(n), shape = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    const s = resolveStyle(g.nodes[i], rules, { degree: g.degree[i], sizeMode });
+    const s = resolveStyle(g.nodes[i], rules, { degree: (g.linkDegree ?? g.degree)[i], sizeMode });
     radius[i] = s.radius; icon[i] = s.icon; color[i] = s.color; shape[i] = SHAPES[s.shape];
   }
   return { radius, icon, color, shape };

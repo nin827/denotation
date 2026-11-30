@@ -77,6 +77,11 @@ test("a database contains its rows (faint edge, no arrow); a link and a relation
   assert.deepEqual(edges(g, EDGE_LINK), ["p1->p2"]);
   assert.deepEqual(edges(g, EDGE_RELATION), ["p1->p2"]);
   assert.equal(g.rowInfo.relations, 1);
+  // contains edges don't count toward linkDegree (node size, the "links" rule); degree still counts every edge
+  const at = (id) => g.index.get(id);
+  assert.equal(g.linkDegree[at("people")], 0);
+  assert.equal(g.degree[at("people")], 2);
+  assert.equal(g.linkDegree[at("p1")], 2); // the link and the relation to p2
 });
 
 test("row cap: at most rowCap rows, the note counts what was left out, 0 lifts the cap", () => {
