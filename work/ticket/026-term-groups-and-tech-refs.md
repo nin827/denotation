@@ -28,7 +28,11 @@ Built with the defaults below (all five items), confirm or change. Known gaps: t
 ## Resolution (2026-11-30)
 - Groups stay **Terms**.
 - Level drives **sort order** only (panel and pickers); nothing else for now.
-- Next `@#` kinds: owner asked for clarification first (see 028 question 3).
+- Next `@#` kinds (owner, 2026-11-30): `@#column.<Column>.description` (and `.name`) and `@#page.<Page>.<property>`.
+  The kind is spelled `column`, not `col`.
+- **Self references use `#self` instead of a leading `.`**: `@@#self.alias` replaces `@@.alias`, and
+  `@#page.#self.<property>` / `@#column` on the current database work the same way. The old `@@.alias` spelling keeps
+  working when read (converted to `#self` on save).
 - Typing `!@` opens the page picker like `@` (picking writes `!@@page`; Esc or not picking leaves plain text).
 - Duplicate names (027 item 9): Terms get an optional **domain**; references read `@#term.<domain>:<name>.description`
   (e.g. `@#term.stat:Block.description`), so the same name may exist once per domain.

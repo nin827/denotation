@@ -30,6 +30,9 @@ Work for 0.3 is split into groups. Each group = one or a few tested commits, pus
 4. Typed `@Name` in a Term definition is converted.
 5. **Term domains:** optional domain per Term; `@#term.<domain>:<name>.description`; a name may repeat across
    domains (fixes 027 item 9).
+6. New `@#` kinds: `@#column.<Column>.description|name`, `@#page.<Page>.<property>`.
+7. `#self` replaces the leading `.` for "this page": `@@#self.alias`, `@#page.#self.<property>`; old `@@.alias`
+   still read.
 
 ## Group E: Settings and sidebar UX (ticket 024)
 1. Settings grouped: Appearance, Privacy, Storage & sync, AI, About.
@@ -52,6 +55,4 @@ CSV import preview with type fixing; timeline view; flowchart box link picker (t
 Bump to 0.3 (owner's call); OneDrive (Azure app ID later); 005 APK.
 
 ## Questions
-3. `@#` technical references: a `@#` reference shows a piece of *metadata* live, not a link. Today only
-   `@#term.<Name>.description` / `.name` exist. Candidates: `@#col.<Column>.description` (a database column's
-   description text), `@#page.<Page>.<property>` (a page property value). Which, if any?
+None open.
