@@ -11,6 +11,31 @@ const root = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT) || 8099;
 const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1", "-d", root], { stdio: "ignore" });
 
+// Raw stored strings of the IndexedDB browser copy whose key matches `re` (the adapter's own DB, read-only).
+const idbRecords = (page, re) =>
+  page.evaluate(
+    ([src, flags]) =>
+      new Promise((resolve, reject) => {
+        const rx = new RegExp(src, flags);
+        const open = indexedDB.open("denotation-data");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains("records")) return resolve([]);
+          const st = db.transaction("records").objectStore("records");
+          const keys = st.getAllKeys();
+          const vals = st.getAll();
+          vals.onsuccess = () => {
+            const out = keys.result.map((k, i) => [String(k), vals.result[i]]).filter(([k]) => rx.test(k)).map(([, v]) => v);
+            db.close();
+            resolve(out);
+          };
+          vals.onerror = () => reject(vals.error);
+        };
+      }),
+    [re.source, re.flags]
+  );
+
 (async () => {
   await new Promise((r) => setTimeout(r, 800));
   const targets = ["/source/app/index.html"];
@@ -192,7 +217,7 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
     if (await page.locator("#lock").count()) errs.push("reset: still locked after reset");
     const left = await page.evaluate(() => Object.keys(localStorage).filter((k) => /^deno(tion|tation)/.test(k) && !/^denotion:(pages|rows):/.test(k)));
     if (left.includes("denotion:pin") || left.includes("denotion:pin-attempts")) errs.push(`reset: PIN keys survived: ${left.join(", ")}`);
-    if (await page.evaluate((id) => localStorage.getItem(`denotion:pages:${id}`), welcomeId)) errs.push("reset: old pages survived");
+    if ((await idbRecords(page, new RegExp(`^pages:${welcomeId}$`))).length) errs.push("reset: old pages survived");
     const ok = errs.length === 0;
     failed ||= !ok;
     console.log(`${ok ? "ok  " : "FAIL"} PIN lock + reset${errs.length ? "\n  " + errs.join("\n  ") : ""}`);
@@ -231,7 +256,8 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
       await page.fill(".pin-confirm", pin);
       await page.locator(".pin-go").click();
     };
-    const records = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /^denotion:(pages|rows):/.test(k)).map((k) => localStorage.getItem(k)));
+    // Browser copy lives in IndexedDB "denotation-data" / store "records", keyed "<collection>:<id>".
+    const records = () => idbRecords(page, /^(pages|rows):/);
     await page.goto(`http://127.0.0.1:${PORT}${t}`);
     await page.waitForSelector(".side-item");
     await page.evaluate(async () => (await import("./js/lock.js")).setPin("2468", 4));
