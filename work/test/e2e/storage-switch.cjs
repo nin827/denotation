@@ -1,7 +1,8 @@
 // Browser test for switching storage roles with no real accounts: a local folder (fake showDirectoryPicker over OPFS) is
 // the main location and Google Drive (faked with page.route, fakes in work/test/fixtures/cloud-fakes.js) the backup.
 // Checks the backup copy, Back Up Now (toasts, no uploads when nothing changed, "Copying…" + disabled button while it
-// runs), Make Main both ways, and the Pull/Push menu entries during the post-sync cooldown.
+// runs), Make Main both ways, and the Pull/Push menu entries during the post-sync cooldown. With Drive unreachable
+// (aborted requests): Back Up Now keeps its progress toast, says Retrying… and ends with Try Again; Make Main changes nothing.
 // usage: PORT=8093 node -r ./work/test/e2e/csp-watch.cjs work/test/e2e/storage-switch.cjs   (Playwright, dev-only)
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -50,6 +51,7 @@ async function toFulfill(res) {
     const drive = fakeDrive({ tokens: ["gtoken"] });
     const reqs = []; // Drive requests as "METHOD url"
     let latency = 0;
+    let offline = false; // true: every Drive request fails like a dropped connection
     context = await browser.newContext();
     await context.route("**/js/config.js", (r) => r.fulfill({ status: 200, contentType: "text/javascript", body: patchedConfig() }));
     await context.route("**/js/app.js", (r) => r.fulfill({ status: 200, contentType: "text/javascript", body: patchedApp() }));
@@ -61,6 +63,7 @@ async function toFulfill(res) {
     await context.route("https://www.googleapis.com/**", async (r) => {
       const req = r.request();
       if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
+      if (offline) return r.abort("internetdisconnected");
       if (latency) await new Promise((res) => setTimeout(res, latency));
       reqs.push(`${req.method()} ${req.url()}`);
       const res = await drive.handle(req.url(), { method: req.method(), headers: await req.allHeaders(), body: req.postData() ?? undefined });
@@ -113,17 +116,20 @@ async function toFulfill(res) {
     await driveRow().first().waitFor({ timeout: 8000 });
     let sawCopying = false;
     let sawDisabled = false;
+    let sawMainDisabled = false;
     for (let i = 0; i < 40; i++) {
       const t = await rowText(driveRow());
       if (/Copying/.test(t)) {
         sawCopying = true;
         sawDisabled ||= await driveRow().locator("button", { hasText: "Back Up Now" }).isDisabled().catch(() => false);
+        sawMainDisabled ||= await driveRow().locator("button", { hasText: "Make Main" }).isDisabled().catch(() => false);
       }
       if (/Copied|Backup|Connected|Synced/i.test(t) && !/Copying/.test(t) && i > 0 && drive && Object.keys(drive.tree("Denotation")).length) break;
       await page.waitForTimeout(100);
     }
     check(sawCopying, 'Drive row shows "Copying…" during the first copy');
     check(sawDisabled, "Back Up Now is disabled while the first copy runs");
+    check(sawMainDisabled, "Make Main is disabled while the first copy runs");
     await page.waitForFunction(() => !/Copying/.test([...document.querySelectorAll(".loc-row")].map((r) => r.textContent).join(" ")), null, { timeout: 15000 }).catch(() => {});
     const tree = drive.tree("Denotation");
     check(Object.keys(tree).some((k) => /(^|\/)pages\//.test(k)), "Drive copy has records");
@@ -150,6 +156,43 @@ async function toFulfill(res) {
     check(await waitToast(/^Copying to /), 'Back Up Now shows the "Copying to …" toast');
     check(await waitToast(/^Copied to /), 'Back Up Now shows the "Copied to …" toast');
     check(reqs.slice(before).filter((q) => /^(PATCH|POST) /.test(q)).length === 0, `Back Up Now with nothing changed makes no Drive uploads (${reqs.slice(before).filter((q) => /^(PATCH|POST) /.test(q)).length})`);
+
+    // Drive unreachable: Back Up Now
+    offline = true;
+    await ensureDialog();
+    const t0 = Date.now();
+    await driveRow().locator("button", { hasText: "Back Up Now" }).click({ timeout: 5000 });
+    check(await waitToast(/^Copying to /, 3000), 'offline Back Up Now shows the "Copying to …" toast');
+    let sawRetrying = false;
+    let stillCopyingAt5s = false;
+    for (let i = 0; i < 300; i++) {
+      if (/Retrying/.test(await rowText(driveRow()))) sawRetrying = true;
+      const tt = await toasts();
+      if (Date.now() - t0 > 5000 && Date.now() - t0 < 6000 && /Copying to /.test(tt)) stillCopyingAt5s = true;
+      if (/Could not back up/.test(tt)) break;
+      await page.waitForTimeout(100);
+    }
+    check(sawRetrying, 'offline Back Up Now: the Drive row says "Retrying…"');
+    check(stillCopyingAt5s, 'offline Back Up Now: the "Copying to …" toast stays while the copy runs');
+    check(/Could not back up/.test(await toasts()), `offline Back Up Now ends with "Could not back up…" (${await toasts()})`);
+    check(!/Copying to /.test(await toasts()), "the progress toast is gone once the copy failed");
+    check(await driveRow().locator("button", { hasText: "Try Again" }).count() === 1, `the Drive row in error offers Try Again (${await rowText(driveRow())})`);
+
+    // Drive unreachable: Make Main changes nothing
+    await driveRow().locator("button", { hasText: "Make Main" }).click({ timeout: 5000 });
+    await confirmMakeMain();
+    check(await waitToast(/Could not reach "Google Drive[^"]*", so nothing was changed/, 30000), `offline Make Main says nothing was changed (${await toasts()})`);
+    await ensureDialog();
+    check(/Main/.test(await rowText(folderRow())) && !/Make Main/.test(await rowText(folderRow())), `folder row is still Main (${await rowText(folderRow())})`);
+    check(/Make Main/.test(await rowText(driveRow())) && !/last synced/.test(await rowText(driveRow())), `Drive row is still a Backup, with no "last synced" (${await rowText(driveRow())})`);
+    check(!/stopped/.test(await page.locator(".sync-state").first().textContent().catch(() => "")), "the footer doesn't say the main sync stopped");
+
+    // Back online: Try Again
+    offline = false;
+    await driveRow().locator("button", { hasText: "Try Again" }).click({ timeout: 5000 });
+    check(await waitToast(/^Copied to /, 15000), `Try Again copies once Drive is back (${await toasts()})`);
+    await page.waitForFunction(() => !/Try Again/.test([...document.querySelectorAll(".loc-row")].map((r) => r.textContent).join(" ")), null, { timeout: 5000 }).catch(() => {});
+    check(await driveRow().locator("button", { hasText: "Back Up Now" }).count() === 1, `Drive row is back to Back Up Now (${await rowText(driveRow())})`);
 
     // Make Main on Drive
     await ensureDialog();

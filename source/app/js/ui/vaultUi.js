@@ -18,11 +18,13 @@ import { openUnlockKeyDialog } from "./security.js";
 const READ_EXT = /\.(md|markdown|csv|tsv|json|png|jpe?g|gif|webp)$/i;
 const READ_MAX = 256 * 1024 * 1024;
 const NO_FOLDERS = "Folders need Chrome or Edge on a computer. Use ZIP instead.";
-const NOT_CONFIGURED = "Not configured \u2014 the site owner must add a client ID";
+const NOT_CONFIGURED = (label) => `${label} isn't available on this site yet.`;
 const CLOUD = { gdrive: "Google Drive", onedrive: "OneDrive" };
 const locIcon = (type) => (CLOUD[type] ? "cloud" : "folder");
 const today = () => new Date().toISOString().slice(0, 10);
 const aborted = (e) => e?.name === "AbortError";
+/** An error message without its final full stop, to put inside a sentence. */
+const noStop = (t) => String(t ?? "").trim().replace(/\.+$/, "");
 
 async function writeTree(dir, files) {
   for (const f of files) {
@@ -234,6 +236,17 @@ export function createVaultUi(ctx) {
   const st = () => store.status();
   const mainLoc = () => st().locations.find((l) => l.role === "main") ?? null;
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  /** After a main location's first sync: "Connected "vault". 5 items saved." */
+  const connectedToast = (name, c) => {
+    const got = c?.pulled ?? 0;
+    const sent = c?.pushed ?? 0;
+    const said = got && sent ? `${plural(got, "item")} loaded and ${sent} saved.` : got ? `${plural(got, "item")} loaded.` : sent ? `${plural(sent, "item")} saved.` : "";
+    toast(`Connected "${name}".${said ? ` ${said}` : ""}`);
+  };
+  // Cloud requests being retried (oauth.js progress hook): label -> time of the last retry.
+  const retryingAt = new Map();
+  const retrying = (loc) => loc.state === "syncing" && Date.now() - (retryingAt.get(CLOUD[loc.type]) ?? 0) < 20_000;
+  const busyIds = new Set(); // locations with a Restore Backup read in flight
   const when = (t) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never");
   /** Auto mode: "3 changes · next push in 4 min" (minute granularity), or "" when nothing waits. */
   const autoPending = (s) => {
@@ -267,15 +280,14 @@ export function createVaultUi(ctx) {
   const backupsStatus = (s) => {
     const b = s.locations.filter((l) => l.role === "backup");
     if (!b.length) return null;
-    const one = (l, word) => ({ icon: word === "error" ? "octagon-exclamation-point" : word === "copying…" ? "refresh-cw" : "octagon-pause", text: `Backup ${l.name}: ${word}` });
     const bad = b.find((l) => l.state === "error");
-    if (bad) return one(bad, "error");
+    if (bad) return { icon: "octagon-exclamation-point", text: `Backup to "${bad.name}" failed` };
     const busy = b.find((l) => l.state === "syncing");
-    if (busy) return one(busy, "copying…");
+    if (busy) return { icon: "refresh-cw", text: `${retrying(busy) ? "Retrying" : "Copying"} to "${busy.name}"…` };
     const stuck = b.find((l) => l.state === "needs-permission" || l.state === "locked");
-    if (stuck) return one(stuck, stuck.state === "locked" ? "locked" : "paused");
+    if (stuck) return { icon: "octagon-pause", text: `Backup to "${stuck.name}" ${stuck.state === "locked" ? "locked" : "paused"}` };
     const fresh = b.filter((l) => l.lastSyncAt).length;
-    if (fresh < b.length) return { icon: "cloud-upload", text: `Backup ${b.find((l) => !l.lastSyncAt).name}: not copied yet` };
+    if (fresh < b.length) return { icon: "cloud-upload", text: `Not copied to "${b.find((l) => !l.lastSyncAt).name}" yet` };
     return { icon: "circle-check", text: `Backups: ${fresh} up to date` };
   };
   const statusSig = () => {
@@ -474,7 +486,7 @@ export function createVaultUi(ctx) {
     const name = handle.name;
     if (role === "backup") toast(`Backing up to "${name}".`);
     else if (r.counts?.manual) toast(`"${name}" is the main location. Manual sync: use Pull or Push.`);
-    else if (r.counts) toast(`Syncing with "${name}"${r.counts.pulled || r.counts.pushed ? `: ${r.counts.pulled} loaded, ${r.counts.pushed} saved` : ""}.`);
+    else if (r.counts) connectedToast(name, r.counts);
     else toast(`Added "${name}". Click anywhere to allow access.`);
   });
   /**
@@ -573,7 +585,7 @@ export function createVaultUi(ctx) {
     if (loc?.state === "error") toast(`Added "${name}", but it failed: ${loc.error}`, "error");
     else if (role === "backup") toast(`Backing up to "${name}".`);
     else if (added.counts?.manual) toast(`"${name}" is the main location. Manual sync: use Pull or Push.`);
-    else toast(`Syncing with "${name}"${added.counts?.pulled || added.counts?.pushed ? `: ${added.counts.pulled} loaded, ${added.counts.pushed} saved` : ""}.`);
+    else connectedToast(name, added.counts);
   };
   /** Google Drive full access: after the sign-in (popup, or a redirect when pop-ups are blocked) choose the folder. */
   const finishPick = (role, started) => run("Add location", async () => {
@@ -828,15 +840,27 @@ export function createVaultUi(ctx) {
     try {
       r = await store.makeMain(loc.id);
     } catch (e) {
+      // Not reachable: checked before the switch, so nothing changed.
+      if (e?.code === "unreachable") return toast(e.message, "error");
       // The roles switched but the first sync failed: say so (the error also shows on the location).
-      if (aborted(e) || mainLoc()?.id !== loc.id) throw e;
-      return toast(`"${loc.name}" is now the main location, but the first sync failed: ${e?.message ?? e}`, "error");
+      const now = st().locations.find((l) => l.role === "main");
+      if (aborted(e) || now?.id !== loc.id) throw e;
+      return toast(`"${loc.name}" is now the main location, but the first sync failed: ${noStop(e?.message ?? e)}. Use Try Again in Storage.`, "error");
     }
     if (r.needsPermission) {
       arm();
       toast(`"${loc.name}" is now the main location. ${CLOUD[loc.type] ? "Sign in" : "Reconnect"} to start syncing.`);
     } else if (r.counts && !r.counts.manual) summaryToast("merge", r.counts);
     else toast(`"${loc.name}" is now the main location.`);
+  });
+  /** The main location stopped with an error: sync with it again. */
+  const retryMain = (loc) => run("Sync", async () => {
+    await ctx.flush();
+    const c = await store.connect();
+    const now = st().locations.find((l) => l.id === loc.id);
+    if (now?.state === "error") return toast(`Still can't sync with "${loc.name}": ${noStop(now.error)}. Check your connection and try again.`, "error");
+    if (c?.manual) toast(`Connected "${loc.name}". Manual sync: use Pull or Push.`);
+    else connectedToast(loc.name, c);
   });
   const removeLoc = (loc) => run("Remove", async () => {
     const ok = await confirmDialog(`Stop using "${loc.name}"? Its files stay where they are, and your pages stay in this browser.`, { title: loc.role === "main" ? "Remove main location" : "Remove backup", confirmLabel: "Remove", danger: false });
@@ -846,15 +870,32 @@ export function createVaultUi(ctx) {
     toast(`Removed "${loc.name}".`);
   });
   const backupNowTo = (loc) => run("Back up", async () => {
-    toast(`Copying to "${loc.name}"…`);
-    await ctx.flush();
-    const r = await store.backupNow(loc.id);
+    const note = toast(`Copying to "${loc.name}"…`, "info", { sticky: true });
+    let r;
+    try {
+      await ctx.flush();
+      r = await store.backupNow(loc.id);
+    } finally {
+      note?.remove();
+    }
     if (r?.paused) toast(`Nothing was copied to "${loc.name}": encrypted storage is locked. Unlock the app, then try again.`, "error");
     else toast(`Copied to "${loc.name}".`);
   });
   const restoreFrom = (loc) => run("Restore", async () => {
-    await ctx.flush();
-    const [b, localNewest] = await Promise.all([store.readBackup(loc.id), store.localNewest()]);
+    if (busyIds.has(loc.id)) return;
+    busyIds.add(loc.id);
+    renderDialog?.();
+    const note = toast(`Reading the backup in "${loc.name}"…`, "info", { sticky: true });
+    let b;
+    let localNewest;
+    try {
+      await ctx.flush();
+      [b, localNewest] = await Promise.all([store.readBackup(loc.id), store.localNewest()]);
+    } finally {
+      note?.remove();
+      busyIds.delete(loc.id);
+      renderDialog?.();
+    }
     if (!b.count) throw new Error(`"${loc.name}" holds no pages to restore.`);
     const older = b.newest < localNewest;
     const ok = await confirmDialog(
@@ -881,20 +922,22 @@ export function createVaultUi(ctx) {
         { label: mainLoc() ? `${t.label} as new main\u2026` : `${t.label} as main\u2026`, icon: ico("cloud-sync"), hint: mainLoc() ? "current main \u2192 backup" : "", onSelect: () => addCloud(t.type, "main") },
         { label: `${t.label} as backup\u2026`, icon: ico("cloud-upload"), onSelect: () => addCloud(t.type, "backup") }
       ]
-      : [{ label: `${t.label}: ${NOT_CONFIGURED}`, icon: ico("cloud-off"), disabled: true }]))
+      : [{ label: t.label, hint: "not available yet", title: NOT_CONFIGURED(t.label), icon: ico("cloud-off"), disabled: true }]))
   ], { width: 270 });
   const locRow = (loc) => {
     const isMain = loc.role === "main";
     const s = st();
     const type = LOCATION_TYPES.find((t) => t.type === loc.type)?.label ?? loc.type;
-    const btn = (label, icon, onClick, cls = "", disabled = false) => h("button", { class: `chip-btn ${cls}`.trim(), onClick, disabled }, ico(icon), ` ${label}`);
+    const btn = (label, icon, onClick, cls = "", disabled = false, title = undefined) => h("button", { class: `chip-btn ${cls}`.trim(), onClick, disabled, title }, ico(icon), ` ${label}`);
+    const copying = !isMain && loc.state === "syncing";
+    const WAIT_COPY = "Wait for the copy to finish";
     const locked = loc.state === "locked";
     const needs = loc.state === "needs-permission" || locked;
     return h(
       "li",
       { class: `loc-row${isMain ? " main" : ""}` },
       h("div", { class: "loc-head" }, ico(locIcon(loc.type)), h("strong", { class: "loc-name" }, loc.name || type), h("span", { class: "chip" }, isMain ? "Main" : "Backup"), loc.encrypted ? h("span", { class: "chip enc-chip" }, ico("lock-keyhole"), " Encrypted") : null),
-      h("div", { class: "hint loc-meta" }, `${type} · ${(CLOUD[loc.type] && loc.state === "needs-permission" ? "Signed out" : !isMain && loc.state === "syncing" ? "Copying…" : STATE_LABEL[loc.state]) ?? loc.state}${loc.error ? `: ${loc.error}` : ""} · last ${isMain ? "synced" : "copied"} ${when(loc.lastSyncAt)}`),
+      h("div", { class: "hint loc-meta" }, `${type} · ${(CLOUD[loc.type] && loc.state === "needs-permission" ? "Signed out" : retrying(loc) ? "Retrying…" : copying ? "Copying…" : STATE_LABEL[loc.state]) ?? loc.state}${loc.error ? `: ${noStop(loc.error)}` : ""} · last ${isMain ? "synced" : "copied"} ${when(loc.lastSyncAt)}`),
       isMain && !needs
         ? h(
           "div",
@@ -930,11 +973,13 @@ export function createVaultUi(ctx) {
         loc.state === "needs-permission" ? btn(CLOUD[loc.type] ? "Sign In" : "Reconnect", CLOUD[loc.type] ? "log-in" : "refresh-cw", reconnectAll) : null,
         locked && /unlock to sync/.test(loc.error) ? btn("Unlock", "lock-keyhole-open", () => unlockLoc(loc), "loc-unlock") : null,
         // During the cooldown these stay clickable and say how long is left, like the menu items.
+        isMain && loc.state === "error" ? btn("Try Again", "refresh-cw", () => retryMain(loc), "loc-retry") : null,
         isMain && !needs ? btn(coolLabel("Pull"), "download", () => coolWait("Pull") || transfer("pull")) : null,
         isMain && !needs ? btn(coolLabel("Push"), "upload", () => coolWait("Push") || transfer("push")) : null,
-        !isMain ? btn("Make Main", "folder-sync", () => makeMain(loc)) : null,
-        !isMain && !needs ? btn("Back Up Now", "upload", () => backupNowTo(loc), "loc-backup", loc.state === "syncing" || !!s.job) : null,
-        !isMain && !needs ? btn("Restore Backup", "rotate-ccw", () => restoreFrom(loc)) : null,
+        !isMain ? btn("Make Main", "folder-sync", () => makeMain(loc), "loc-make-main", copying, copying ? WAIT_COPY : undefined) : null,
+        // A backup in error: the same copy, labelled as a retry.
+        !isMain && !needs ? btn(loc.state === "error" ? "Try Again" : "Back Up Now", loc.state === "error" ? "refresh-cw" : "upload", () => backupNowTo(loc), "loc-backup", copying || !!s.job) : null,
+        !isMain && !needs ? btn(busyIds.has(loc.id) ? "Reading…" : "Restore Backup", "rotate-ccw", () => restoreFrom(loc), "loc-restore", copying || busyIds.has(loc.id), copying ? WAIT_COPY : undefined) : null,
         loc.type === "gdrive" ? btn("Change Folder", "folder-pen", () => changeFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
         !CLOUD[loc.type] && folderSupported() ? btn("Change Folder", "folder-pen", () => changeLocalFolder(loc), "loc-change", loc.state === "syncing" || !!s.job) : null,
         btn("Remove", "unplug", () => removeLoc(loc))
@@ -982,6 +1027,15 @@ export function createVaultUi(ctx) {
     store.onRemoteChange(() => ctx.onRemote());
     const warned = new Set();
     onCloudWarning((w) => {
+      if (w?.type === "retrying") {
+        const first = !retryingAt.has(w.label) || Date.now() - retryingAt.get(w.label) >= 20_000;
+        retryingAt.set(w.label, Date.now());
+        if (first) {
+          ctx.redraw();
+          renderDialog?.();
+        }
+        return;
+      }
       if (w?.type !== "too-large" || warned.has(`${w.location}/${w.path}`)) return;
       warned.add(`${w.location}/${w.path}`);
       toast(`${w.path} is too large (${Math.ceil(w.size / 1048576)} MB) for "${w.location}" and wasn't copied there. It stays in this browser. Make the file smaller to sync it.`, "error");
@@ -1056,8 +1110,8 @@ export function createVaultUi(ctx) {
           "div",
           { class: "note sync-pending", role: "status" },
           s.incoming ? "Folder has newer changes " : "",
-          s.incoming ? h("button", { onClick: () => transfer("pull"), disabled: !!coolLeft() }, ico("download"), ` ${coolLabel("Pull")}`) : null,
-          s.unpushed ? h("button", { onClick: () => transfer("push"), disabled: !!coolLeft() }, ico("upload"), ` ${coolLabel("Push")}`) : null
+          s.incoming ? h("button", { onClick: () => coolWait("Pull") || transfer("pull") }, ico("download"), ` ${coolLabel("Pull")}`) : null,
+          s.unpushed ? h("button", { onClick: () => coolWait("Push") || transfer("push") }, ico("upload"), ` ${coolLabel("Push")}`) : null
         ));
       }
       const bs = backupsStatus(s);
@@ -1083,7 +1137,7 @@ export function createVaultUi(ctx) {
     }
     if (s.job) lines.push(h("div", { class: "note", role: "status" }, `${s.job.target === "encrypted" ? "Encrypting" : "Decrypting"} "${s.job.name}": ${s.job.done} of ${s.job.total}\u2026`));
     for (const l of s.locations.filter((x) => x.state === "error")) {
-      lines.push(h("div", { class: "note", role: "status" }, l.role === "main" ? `Sync with "${l.name}" stopped: ${l.error}. Your changes are kept in this browser.` : `Backup to "${l.name}" failed: ${l.error}.`));
+      lines.push(h("div", { class: "note", role: "status" }, l.role === "main" ? `Sync with "${l.name}" stopped: ${noStop(l.error)}. Your changes are kept in this browser. Open Storage to try again.` : `Backup to "${l.name}" failed: ${noStop(l.error)}. Open Storage to try again.`));
     }
     return { lines, buttons: [], input: fileInput };
   }

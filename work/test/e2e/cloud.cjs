@@ -93,8 +93,8 @@ async function routeCloud(context, fakes, configured = true) {
       if (await page.locator(".menu-item", { hasText: /^Settings/ }).count()) {
         await openStorageDialog(page);
         await page.locator(".modal-actions .loc-add").click();
-        check(await page.locator(".menu-item", { hasText: "Google Drive: Not configured" }).count(), "unconfigured Google Drive is not shown as such");
-        check(await page.locator(".menu-item", { hasText: "OneDrive: Not configured" }).count(), "unconfigured OneDrive is not shown as such");
+        check(await page.locator(".menu-item", { hasText: /Google Drive.*not available yet/ }).count(), "unconfigured Google Drive is not shown as such");
+        check(await page.locator(".menu-item", { hasText: /OneDrive.*not available yet/ }).count(), "unconfigured OneDrive is not shown as such");
       } else errs.push("no Storage menu without client IDs (folder picker missing in this browser?)");
       await context.close();
     }
@@ -125,7 +125,7 @@ async function routeCloud(context, fakes, configured = true) {
     await page.locator(".cloud-signin").click();
     const popup = await popupP;
     await popup.waitForEvent("close", { timeout: 8000 }).catch(() => errs.push("Google sign-in popup did not close"));
-    check(/Syncing with "Google Drive: E2E space"/.test(await toastText(/Syncing with/)), "no 'Syncing with Google Drive' toast");
+    check(/Connected "Google Drive: E2E space"/.test(await toastText(/Connected "Google/)), "no 'Syncing with Google Drive' toast");
     const gtree = fakes.drive.tree("E2E space");
     check(gtree["denotation.json"] && JSON.parse(gtree["denotation.json"]).rev >= 1, "Drive has no stamped denotation.json");
     check(Object.keys(gtree).some((k) => /(^|\/)pages\//.test(k)), "no pages pushed to Drive");

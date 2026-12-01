@@ -1685,6 +1685,19 @@ export function createFolderAdapter(cache, {
       if (!l) throw new Error("That storage location no longer exists. Reload the page and try again.");
       if (l.role === "main") return { id };
       await adapter.flush();
+      // Check it is reachable first (a manifest read): when it isn't, nothing changes (roles, timers, queues).
+      if (ready(l)) {
+        try {
+          await readManifestFile(l.provider);
+        } catch (e) {
+          if (e?.code === "locked" || isPermission(e)) {
+            failLoc(l, e);
+            throw e;
+          }
+          const plainNet = e?.code === "network" || e?.code === "timeout";
+          throw Object.assign(new Error(`Could not reach "${l.name}", so nothing was changed.${plainNet ? "" : ` ${String(e?.message ?? e).replace(/\.?$/, ".")}`} Check your connection and try again.`), { code: "unreachable", cause: e });
+        }
+      }
       // A copy to it still running finishes first, and so does any copy queued meanwhile: wait until the queue stops
       // growing, then switch roles with no await in between (a copy queued later sees the new role and does nothing).
       for (let p; p !== l.busy; ) {
@@ -1703,6 +1716,9 @@ export function createFolderAdapter(cache, {
       l.role = "main";
       l.known = null;
       l.v2 = null;
+      // Its last copy as a backup is not a sync as the main: "last synced" stays "never" until the first sync works.
+      l.lastSyncAt = 0;
+      l.seen = null;
       pending.clear();
       planUnpushed = new Set();
       incoming = 0;

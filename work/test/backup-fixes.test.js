@@ -229,3 +229,60 @@ test("OneDrive: a request that never answers fails with a clear timeout error", 
   const p = onedriveProvider({ cloud: "onedrive", v: 1, tokenKey: TK, folder: "Denotation", account: { id: "oid-1", hint: "" } }, { fetch: never, handles, sleep: async () => {}, timeoutMs: 20 });
   await assert.rejects(() => p.readText("denotation.json"), /OneDrive didn't answer in time/);
 });
+
+// ---------- Make Main to an unreachable location ----------
+test("Make Main to a backup that can't be reached changes nothing", async () => {
+  const main = fakeFs("Main");
+  const bak = fakeFs("Backup");
+  const a = await seeded();
+  await a.adapter.connect(main);
+  const { id } = await a.adapter.addLocation(bak, { role: "backup" });
+  const before = a.adapter.status().locations.map((l) => ({ ...l }));
+  const orig = bak.getFileHandle;
+  bak.getFileHandle = async () => {
+    throw new Error("The device is not ready.");
+  };
+  await assert.rejects(() => a.adapter.makeMain(id), (e) => e.code === "unreachable" && /Could not reach "Backup", so nothing was changed\. The device is not ready\. Check your connection and try again\./.test(e.message));
+  assert.deepEqual(a.adapter.status().locations, before, "roles, states and last sync times are unchanged");
+  bak.getFileHandle = orig;
+  const r = await a.adapter.makeMain(id);
+  assert.ok(r.counts, "reachable again: the switch works");
+  assert.equal(locOf(a.adapter, id).role, "main");
+});
+
+test("Make Main: the new main's \"last synced\" is its first sync as the main, never its last copy", async () => {
+  const main = fakeFs("Main");
+  const bak = fakeFs("Backup");
+  const a = await seeded();
+  await a.adapter.connect(main);
+  const { id } = await a.adapter.addLocation(bak, { role: "backup" });
+  const copied = locOf(a.adapter, id).lastSyncAt;
+  assert.ok(copied > 0);
+  // the probe works, then the first sync fails
+  let reads = 0;
+  const orig = bak.getFileHandle;
+  bak.getFileHandle = async (...args) => {
+    if (++reads > 1) throw new Error("Disk went away.");
+    return orig.apply(bak, args);
+  };
+  await assert.rejects(() => a.adapter.makeMain(id));
+  const l = locOf(a.adapter, id);
+  assert.equal(l.role, "main", "it switched (the probe worked)");
+  assert.equal(l.lastSyncAt, 0, "no fake last-synced time");
+  bak.getFileHandle = orig;
+});
+
+test("cloud requests report retries (the UI shows Retrying…)", async () => {
+  const { authedFetch, onCloudWarning } = await import("../../source/app/js/adapters/oauth.js");
+  const seen = [];
+  const off = onCloudWarning((w) => w.type === "retrying" && seen.push(w));
+  let calls = 0;
+  const fetch = async () => {
+    if (++calls < 3) throw new TypeError("Failed to fetch");
+    return new Response("{}", { status: 200 });
+  };
+  const res = await authedFetch("https://example.test/x", {}, { getToken: async () => "t", label: "Google Drive", fetch, sleep: async () => {} });
+  off();
+  assert.equal(res.status, 200);
+  assert.deepEqual(seen.map((w) => [w.label, w.attempt]), [["Google Drive", 1], ["Google Drive", 2]]);
+});

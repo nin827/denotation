@@ -485,6 +485,7 @@ export async function authedFetch(url, init, { getToken, label = "Cloud storage"
     } catch (e) {
       if (e?.name === "AbortError") throw e;
       if (attempt < retries && globalThis.navigator?.onLine !== false) {
+        cloudWarning({ type: "retrying", label, attempt: attempt + 1 }); // progress hook: the UI can say "Retrying…"
         await sleep(backoff(attempt));
         continue;
       }
@@ -503,6 +504,7 @@ export async function authedFetch(url, init, { getToken, label = "Cloud storage"
     let throttled = RETRY_STATUS.has(res.status);
     if (res.status === 403 && isRateLimit) throttled = await isRateLimit(res.clone()).catch(() => false);
     if (throttled && attempt < retries) {
+      cloudWarning({ type: "retrying", label, attempt: attempt + 1 });
       const ra = Number(res.headers?.get?.("Retry-After"));
       await sleep(Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 30_000) : backoff(attempt));
       continue;
