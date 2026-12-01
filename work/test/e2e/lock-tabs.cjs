@@ -28,6 +28,17 @@ const server = require("./serve.cjs")(root, PORT);
       await page.waitForSelector(".side-item");
       return page;
     };
+    // Whether the saved records (IndexedDB, as any tab reads them) contain the text.
+    const savedHas = (page, text) => page.evaluate((t) => new Promise((res) => {
+      const r = indexedDB.open("denotation-data");
+      r.onerror = () => res(false);
+      r.onsuccess = () => {
+        const db = r.result;
+        const q = db.transaction("records").objectStore("records").getAll();
+        q.onsuccess = () => (db.close(), res(JSON.stringify(q.result).includes(t)));
+        q.onerror = () => (db.close(), res(false));
+      };
+    }), text);
     const menu = async (page, re) => {
       await page.locator(".act-more").click();
       await page.locator(".menu-item", { hasText: re }).click();
@@ -53,18 +64,30 @@ const server = require("./serve.cjs")(root, PORT);
     const a = await open("A");
     const b = await open("B");
 
-    // B has an unsaved edit when A sets the PIN: it must be saved before B locks.
+    // B has an unsaved edit when A sets the PIN: it must be saved before B locks. B's 400 ms save timer is held back
+    // (pageView.js makePersistence), so the edit is still pending when the lock arrives and only the lock's flush saves it.
     await b.locator(".side-item", { hasText: "Welcome" }).first().click();
     await b.waitForSelector(".blk-row .rendered");
+    await b.evaluate(() => {
+      const st = window.setTimeout;
+      window.__realSetTimeout = st;
+      window.setTimeout = (f, ms, ...args) => st(f, ms === 400 ? 1e9 : ms, ...args);
+    });
     await b.locator(".blk-row .rendered").first().click();
     await b.keyboard.press("End");
     await b.keyboard.type(" Tab-B-edit");
+    await b.waitForTimeout(800);
+    if (await savedHas(b, "Tab-B-edit")) errs.push("test setup: B's edit was saved before the lock (save timer not held back)");
     await pinDialog(a, ".pin-set", [[".pin-new", "2468"], [".pin-again", "2468"]]);
     if (await locked(b, "B after the PIN was set in A")) {
       const leak = await b.evaluate(() => document.getElementById("main").childElementCount + document.querySelectorAll(".side-item").length);
       if (leak) errs.push("B: workspace still drawn behind the lock screen");
     }
     if (await a.locator("#lock").count()) errs.push("A: the tab that set the PIN locked itself");
+    const deadline = Date.now() + 8000;
+    while (!(await savedHas(b, "Tab-B-edit")) && Date.now() < deadline) await b.waitForTimeout(200);
+    if (!(await savedHas(b, "Tab-B-edit"))) errs.push("B's unsaved edit was not saved when it locked");
+    await b.evaluate(() => (window.setTimeout = window.__realSetTimeout));
 
     // A new tab opens locked; after unlocking, B's edit is there.
     const c = await ctx.newPage();
@@ -72,8 +95,9 @@ const server = require("./serve.cjs")(root, PORT);
     await c.waitForSelector("#lock");
     await unlock(c, "2468", "C");
     await c.locator(".side-item", { hasText: "Welcome" }).first().click();
-    await c.waitForSelector(".blk-row");
-    if (!(await c.evaluate(() => document.getElementById("main").innerText.includes("Tab-B-edit")))) errs.push("B's unsaved edit was lost when it locked");
+    // C opens on the repository home, whose rows are already drawn: wait for the Welcome page itself.
+    await c.waitForFunction(() => document.getElementById("main").innerText.includes("Tab-B-edit"), null, { timeout: 8000 })
+      .catch(() => errs.push("B's unsaved edit was lost when it locked"));
     await c.close();
 
     // Lock now in B -> A locks.
