@@ -2,6 +2,7 @@ import { config } from "./config.js";
 import { createStore } from "./store.js";
 import { registerFlushHook } from "./adapters/indexeddb.js";
 import { newBlock } from "./blocks/model.js";
+import { batchLabel, skippedNote } from "./pageSelect.js";
 import { isTrashed, isHidden, isArchived, inTemplate, createWorkspace } from "./workspace.js";
 import { h } from "./ui/dom.js";
 import { ico } from "./icons/index.js";
@@ -334,6 +335,7 @@ async function start(u) {
     activeRepoId,
     create: (type, parentId, opts) => createPage(type, parentId, opts),
     refresh,
+    trashPage: (p, opts) => trashPage(p, opts),
     rerender: () => route(),
     // the page object the open view edits (a repository's settings dialog patches it too, so a later save keeps them)
     shownPage: () => (shownPage && shownPage.id === currentId ? shownPage : null),
@@ -594,6 +596,8 @@ function drawSidebar() {
     },
     onRepoSettings: (p, tab) => (tab === "types" ? openRepoTypes(env, p) : tab === "icons" ? openIconsPanel(env, p) : openRepoSettings(env, p, tab)),
     vaultItems: () => vaultUi.menuItems(),
+    onStorage: () => vaultUi?.openStorage?.(),
+    storageHint: () => vaultUi?.storageHint?.() ?? "",
     onOpen: (id) => env.open(id),
     onRedraw: drawSidebar,
     onCreate: createPage,
@@ -645,9 +649,9 @@ function drawSidebar() {
       toast(moved ? `${moved} page${moved === 1 ? "" : "s"} moved.` : "Nothing was moved.", "info");
       return true;
     },
-    onBatchArchive: async (list) => {
+    onBatchArchive: async (list, info = {}) => {
       const n = list.length;
-      if (!await confirmDialog(`Archive ${n} page${n === 1 ? "" : "s"}? They leave the page tree and search and become read-only. Restore them any time from Archive in the workspace menu.`, { title: "Archive pages", confirmLabel: "Archive", danger: false })) return false;
+      if (!await confirmDialog(`Archive ${batchLabel({ list, subs: info.subs })}?${skippedNote(info.repos)} They leave the page tree and search and become read-only. Restore them any time from Archive in the workspace menu.`, { title: "Archive pages", confirmLabel: "Archive", danger: false })) return false;
       await persistence.flush();
       for (const p of list) await ws.archivePage(p.id);
       await refresh();
@@ -659,15 +663,10 @@ function drawSidebar() {
       else if (currentId && isArchived(pages, pages.find((x) => x.id === currentId))) env.leave(list.map((p) => p.id));
       return true;
     },
-    onBatchTrash: async (list) => {
-      const n = list.length;
-      if (!await confirmDialog(`Move ${n} page${n === 1 ? "" : "s"} to trash? You can restore them from Trash.`, { title: "Move to trash", confirmLabel: "Move to Trash" })) return false;
-      await persistence.flush();
-      for (const p of list) await ws.trashPage(p.id);
-      await refresh();
-      toast(`${n} page${n === 1 ? "" : "s"} moved to trash.`);
-      if (view === "trash") route();
-      else if (currentId && isTrashed(pages, pages.find((x) => x.id === currentId))) env.leave(list.map((p) => p.id));
+    onBatchTrash: async (list, info = {}) => {
+      const what = batchLabel({ list, subs: info.subs });
+      if (!await confirmDialog(`Move ${what} to trash?${skippedNote(info.repos)} You can restore them from Trash.`, { title: "Move to trash", confirmLabel: "Move to Trash" })) return false;
+      await trashPages(list);
       return true;
     },
     footer: buildFooter()
@@ -731,14 +730,25 @@ function renamePage(p) {
     if (e.key === "Enter") document.querySelector(".modal-actions button.primary")?.click();
   });
 }
-async function trashPage(p) {
+// One path for every "Move to trash": no confirmation for a single page (the toast has Undo), a toast with Undo for several.
+async function trashPages(list, { wasArchived = false } = {}) {
   await persistence.flush();
-  await ws.trashPage(p.id);
+  for (const p of list) await ws.trashPage(p.id);
   await refresh();
-  toast(`"${p.title || "Untitled"}" moved to trash.`);
+  const n = list.length;
+  const msg = n === 1 ? `"${list[0].title || "Untitled"}" moved to trash.` : `${n} pages moved to trash.`;
+  toast(msg, "info", { action: { label: "Undo", run: async () => {
+    for (const p of list) {
+      await ws.restorePage(p.id);
+      if (wasArchived) await ws.archivePage(p.id);
+    }
+    await refresh();
+    if (view) route();
+  } } });
   if (view === "trash") return route();
-  if (currentId && isTrashed(pages, pages.find((x) => x.id === currentId))) env.leave([p.id]);
+  if (currentId && isTrashed(pages, pages.find((x) => x.id === currentId))) env.leave(list.map((p) => p.id));
 }
+const trashPage = (p, opts) => trashPages([p], opts);
 /**
  * Refresh button: save pending edits, merge with the main location now (picks up changes the AI connector or another
  * device wrote; no cooldown), then reload the sidebar and the open page.

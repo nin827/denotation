@@ -81,6 +81,24 @@ const doc = (id, title, order) => ({ id, type: "doc", title, parentId: "repo1", 
     check(!(await readRecord(page, "pages", "e")).trashedAt, "unselected page trashed");
     check(await page.locator(".side-selbar").count() === 0, "selection kept after trash");
 
+    // single trash from the page options: toast with Undo, no confirm
+    await row("e").click();
+    await page.waitForFunction(() => location.hash === "#page-e");
+    await page.locator(".page-options, [aria-label='Page options']").first().click();
+    await page.locator(".menu-item", { hasText: "Move to trash" }).click();
+    await page.waitForTimeout(500);
+    check(await page.locator(".toast", { hasText: '"Echo" moved to trash.' }).count() === 1, "no trash toast from page options");
+    check(!!(await readRecord(page, "pages", "e")).trashedAt, "page options did not trash");
+    await page.locator(".toast", { hasText: '"Echo" moved to trash.' }).locator("button", { hasText: "Undo" }).click();
+    await page.waitForTimeout(500);
+    check(!(await readRecord(page, "pages", "e")).trashedAt, "Undo did not restore");
+
+    // the workspace menu opens Storage directly
+    await page.locator("[aria-label='Workspace menu']").first().click();
+    await page.locator(".menu-item", { hasText: /^Storage/ }).first().click();
+    check(await page.locator(".modal", { hasText: /Storage/ }).count() >= 1, "Storage item did not open the dialog");
+    await page.keyboard.press("Escape");
+
     // the menu's Select item starts selection; then a plain click toggles instead of opening
     const hash = await page.evaluate(() => location.hash);
     await row("e").click({ button: "right" });

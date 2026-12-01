@@ -11,7 +11,7 @@ import { aliasOf } from "./pageRefs.js";
 import { moveTargets } from "../moveTargets.js";
 import { currentInstallMode, promptInstall } from "../pwa.js";
 import { repoGroups, members as groupMembers, colorHue } from "../groups.js";
-import { rangeIds, pruneSelection, topLevel, commonTargets, pagesLabel } from "../pageSelect.js";
+import { rangeIds, pruneSelection, selectionInfo, commonTargets, pagesLabel } from "../pageSelect.js";
 import { groupMenuItems, pageGroupItem, folderItem, newGroupDialog } from "./groupsUi.js";
 
 const collapsed = new Set();
@@ -70,7 +70,7 @@ let selAnchor = null;
 let selRepo;
 let selEl = null;
 const selOrder = () => [...new Set([...selEl.querySelectorAll(".side-list .side-item[data-id]")].map((r) => r.dataset.id))];
-const selPages = () => topLevel(P.live ?? [], [...sel]);
+const selInfo = () => selectionInfo(P.live ?? [], [...sel]);
 function clearSel() {
   sel.clear();
   selAnchor = null;
@@ -89,15 +89,16 @@ function rangeSel(id) {
 }
 // Runs a batch action over the actionable pages (not repositories); the selection clears once it went through.
 async function batch(name, ...args) {
-  const all = selPages();
-  const list = all.filter((p) => p.type !== "repo");
-  const skipped = all.length - list.length;
-  if (skipped) toast(`${pagesLabel(skipped)} skipped: repositories can't be moved, archived or trashed.`, "info");
-  if (!list.length) return;
-  if (await P[name](list, ...args)) clearSel();
+  const info = selInfo();
+  const { list, repos } = info;
+  // Trash and archive describe the skipped repositories in their own confirmation; the others say it in a toast.
+  const confirms = name === "onBatchTrash" || name === "onBatchArchive";
+  if (repos && !confirms) toast(`${pagesLabel(repos)} skipped: repositories can't be moved, archived or trashed.`, "info");
+  if (!list.length) return toast("Repositories can't be moved, archived or trashed.", "info");
+  if (await P[name](list, ...args, info)) clearSel();
 }
 const batchMoveItems = () => {
-  const list = selPages().filter((p) => p.type !== "repo");
+  const list = selInfo().list;
   return commonTargets(list, (p) => moveTargets(P.live, p)).map((t) => ({ label: t.title || "Untitled", icon: pageIcon(t), onSelect: () => batch("onBatchMove", t.id) }));
 };
 const batchMenu = () => [
@@ -284,7 +285,7 @@ export function renderSidebar(el, props) {
           openNewTab ? { label: "Open in new tab", icon: ico("arrow-up-right"), onSelect: () => openNewTab(p.id) } : null
         ],
         [
-          { label: "Rename", icon: ico("pencil"), onSelect: () => onRename(p) },
+          { label: "Rename\u2026", icon: ico("pencil"), onSelect: () => onRename(p) },
           { label: "Duplicate", icon: ico("copy"), onSelect: () => onDuplicate(p) },
           p.type !== "repo" ? { label: p.favorite ? "Remove from favourites" : "Add to favourites", icon: ico("star"), onSelect: () => onFavorite(p) } : null,
           pageGroupItem(P.env, p, repoPage),
@@ -623,6 +624,7 @@ export function renderSidebar(el, props) {
     ] },
     { label: "Sort:", icon: ico("arrow-up-down"), hint: sort.length ? sort.map((s) => SORT_LABELS[s.key]).join(", ") : "Manual", items: sortItems() },
     { label: "Settings", icon: ico("settings-2"), onSelect: onSettings },
+    P.onStorage ? { label: "Storage\u2026", icon: ico("hard-drive"), hint: P.storageHint?.() || "", onSelect: () => P.onStorage() } : null,
     { label: "Graph", icon: ico("waypoints"), onSelect: () => onOpenGraph(here?.id ?? null) },
     { label: "Archive", icon: ico("archive"), onSelect: onOpenArchive },
     { label: "Trash", icon: ico("trash"), onSelect: onOpenTrash },

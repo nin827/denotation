@@ -373,10 +373,7 @@ function archiveBanner(env, page) {
     back,
     h("button", { class: "arch-restore", onClick: () => restoreArchived(env, page) }, ico("archive-arrow-up"), " Restore"),
     h("button", { class: "danger arch-trash", onClick: async () => {
-      await ws.archiveToTrash(page.id);
-      await env.refresh();
-      toast(`"${page.title || "Untitled"}" moved to trash.`);
-      env.leave([page.id]);
+      await env.trashPage(page, { wasArchived: true });
     } }, "Move to trash")
   );
 }
@@ -554,9 +551,7 @@ function pageMenuItems(env, target, opts) {
     await ws.deleteRow(target.id);
     env.leave([], opts.row.db.id);
   } } : { label: "Move to trash", icon: ico("trash"), danger: true, onSelect: async () => {
-    await ws.trashPage(target.id);
-    await env.refresh();
-    env.leave([target.id]);
+    await env.trashPage(target);
   } }];
   const groups = [basics, view, copyMove, exports, other.length ? [{ label: "Other:", icon: ico("ellipsis"), items: other }] : [], trash].filter((g) => g.length);
   return groups.flatMap((g, i) => (i ? [{ separator: true }, ...g] : g));

@@ -49,3 +49,26 @@ export function commonTargets(selectedPages, targetsOf) {
 
 /** "3 pages" / "1 page". */
 export const pagesLabel = (n) => `${n} page${n === 1 ? "" : "s"}`;
+
+/**
+ * What a batch action will touch: `list` (top-level pages, repositories left out), `subs` (selected pages folded into a
+ * selected parent) and `repos` (selected repositories, which are skipped).
+ */
+export function selectionInfo(pages, ids) {
+  const sel = [...new Set(ids)];
+  const top = topLevel(pages, sel);
+  const list = top.filter((p) => p.type !== "repo");
+  const repos = top.length - list.length;
+  const subs = sel.filter((id) => pages.some((p) => p.id === id)).length - top.length;
+  return { list, subs, repos };
+}
+
+/** "2 pages and 1 sub-page" / "1 page", plus a note when repositories are left out. */
+export function batchLabel({ list, subs = 0, repos = 0 }) {
+  let s = pagesLabel(list.length);
+  if (subs) s += ` and ${subs} sub-page${subs === 1 ? "" : "s"}`;
+  return s;
+}
+
+/** ", 1 repository is skipped" style note, or "". */
+export const skippedNote = (repos) => (repos ? ` (${repos} repositor${repos === 1 ? "y is" : "ies are"} skipped)` : "");
