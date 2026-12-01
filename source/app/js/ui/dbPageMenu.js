@@ -145,7 +145,7 @@ export function databaseMenuItems(env, db, opts = {}) {
       label: "Sub-items",
       icon: ico("list-tree"),
       checked: !!subItemsColumn(db),
-      hint: subItemsColumn(db) ? "rows nest in tables" : null,
+      hint: subItemsColumn(db) ? "rows nest under their parent" : null,
       onSelect: async () => {
         await env.persistence.flush();
         if (subItemsColumn(db)) {

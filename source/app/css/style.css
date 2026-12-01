@@ -1522,8 +1522,19 @@ td.cell-key-bad .key-flag {
   display: inline-flex; color: var(--danger); pointer-events: none;
 }
 td.cell-key-bad .key-flag svg { width: 14px; height: 14px; }
-/* sub-items: the title cell is indented per level; rows with sub-items get a fold arrow */
-.row-icon-cell .sub-indent { flex: none; display: inline-block; }
-.row-icon-cell .sub-twist { flex: none; width: 22px; min-width: 22px; height: 22px; min-height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-.row-icon-cell .sub-none { display: inline-block; }
-@media (pointer: coarse) { .row-icon-cell .sub-twist:not(.sub-none) { width: 36px; min-width: 36px; height: 36px; min-height: 36px; } }
+/* sub-items: the title is indented per level; rows with sub-items get a fold arrow (table, sheet, list) */
+:is(.row-icon-cell, .list-item) .sub-indent { flex: none; display: inline-block; }
+:is(.row-icon-cell, .list-item) .sub-twist { flex: none; width: 22px; min-width: 22px; height: 22px; min-height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+:is(.row-icon-cell, .list-item) .sub-none { display: inline-block; }
+.list-item .sub-twist, .list-item .sub-indent, .list-item .sub-none { margin-right: calc(-1 * var(--sp-12) + 4px); }
+.list-item .sub-twist.icon { opacity: 1; }
+@media (pointer: coarse) { :is(.row-icon-cell, .list-item) .sub-twist:not(.sub-none) { width: 36px; min-width: 36px; height: 36px; min-height: 36px; } }
+/* cards (board, gallery): a "N sub-items" toggle and the list it opens */
+.card-sub { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card-sub-toggle { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 2px; border: 0; background: none; color: var(--muted); font-size: .85em; border-radius: var(--r-xs); cursor: pointer; }
+.card-sub-toggle:hover { background: var(--bg-soft); color: var(--text); }
+.card-sub-toggle svg { width: 14px; height: 14px; }
+.card-sub-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.card-sub-item { display: flex; align-items: center; gap: .35em; width: 100%; text-align: left; border: 0; background: none; padding: 3px 4px; border-radius: var(--r-xs); font-size: .9em; color: var(--text); cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.card-sub-item:hover { background: var(--bg-soft); }
+@media (pointer: coarse) { .card-sub-toggle, .card-sub-item { min-height: 36px; } }

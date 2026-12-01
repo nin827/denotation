@@ -32,6 +32,8 @@ function rowMenuItems(a, row) {
       const sub = a.source ? subItemsColumn(a.source) : null;
       return sub ? [{ label: "Add sub-item", icon: ico("list-tree"), disabled: locked, onSelect: async () => {
         await a.addRow({ [sub.id]: [row.id] });
+        a.sub?.folds.delete(row.id); // show the new sub-item
+        a.sub?.opened.add(row.id);
         a.redraw();
       } }] : [];
     })(),

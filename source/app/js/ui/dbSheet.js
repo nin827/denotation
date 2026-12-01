@@ -29,12 +29,17 @@ import { stackHeadRows, frozenClass, wrapClass, displayClass, cellStyle, tableWi
 import { windowedRows } from "./bigLists.js";
 import { rowIconNode } from "./rowIcon.js";
 import { titleColumn } from "../relations.js";
+import { treeRows, treeCtl } from "./subTree.js";
 
 const sel = new Map();
 const RN = 38;
 // edited in a dialog or picker, never as inline text
 const COMPOSITE = (c) => c.type === "array" || c.type === "dictionary" || c.type === "json" || isPicker(c);
-export function renderSheet(a) {
+export function renderSheet(view) {
+  // sub-items on: rows in tree order (folded ones left out), the title cell indented with a fold arrow
+  const tree = view.sub ? treeRows(view, view.rows) : null;
+  const a = tree ? { ...view, rows: tree.map((x) => x.row) } : view;
+  const infoOf = tree ? new Map(tree.map((x) => [x.row.id, x])) : null;
   const R = a.rows.length;
   const C = a.cols.length;
   const s = sel.get(a.db.id) ?? { a: { r: 0, c: 0 }, f: { r: 0, c: 0 } };
@@ -80,9 +85,11 @@ export function renderSheet(a) {
   const keys = keyState(a); // key columns: blank or duplicate cells are marked (over all rows, not just this view's)
   let keyQueued = false;
   const display =(col, v, rowId, row) => {
-    const ic = row && col.id === tCol?.id ? rowIconNode(a, row) : null;
+    const isTitle = row && col.id === tCol?.id;
+    const ic = isTitle ? rowIconNode(a, row) : null;
+    const twist = isTitle && infoOf ? treeCtl(a, infoOf.get(row.id)) : null;
     const body = displayBody(col, v, rowId);
-    return ic ? h("span", { class: "row-icon-cell" }, ic, h("span", { class: "row-icon-body" }, body)) : body;
+    return ic || twist ? h("span", { class: "row-icon-cell" }, ...(twist ?? []), ic, h("span", { class: "row-icon-body" }, body)) : body;
   };
   const displayBody = (col, v, rowId) => {
     if (col.stub) return document.createTextNode("");
@@ -374,7 +381,7 @@ export function renderSheet(a) {
   const footer = h("tr", { class: "sheet-foot" }, h("th", {}), a.cols.map((col, ci) => {
     if (col.stub) return h("td", { class: `${frozenClass(a, ci).trim()} stub`, style: cellStyle(a, col, ci, RN) });
     const cur = a.view.calc?.[col.id] || "none";
-    const val = cur === "none" ? null : calculate(col, a.rows, cur);
+    const val = cur === "none" ? null : calculate(col, view.rows, cur);
     const opts = CALCS.filter((k) => !k.numeric || isNumeric(col));
     const pick = h("select", {
       class: "sheet-calc",

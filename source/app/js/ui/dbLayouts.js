@@ -20,6 +20,7 @@ import { appendInChunks } from "./bigLists.js";
 import { numberFace, hasNumberLook } from "./numberVisual.js";
 import { cellText, watchMarquee } from "./cellEditors.js";
 import { OBFUSCATED } from "../columns.js";
+import { treeRows, treeCtl, cardTree, cardSubItems } from "./subTree.js";
 
 export function groupSections(a) {
   if (!a.view.groupBy || !a.db.columns.some((c) => c.id === a.view.groupBy)) return [{ label: null, value: void 0, rows: a.rows }];
@@ -67,7 +68,7 @@ const delBtn = (a, row) => h("button", { class: "icon", title: "Delete row", "ar
   await a.removeRow(row);
   a.redraw();
 } }, ico("x"));
-function card(a, row, skip, extra = {}, moveTo = null) {
+function card(a, row, skip, extra = {}, moveTo = null, item = null) {
   return bindRowMenu(h(
     "div",
     { class: "card", tabindex: 0, role: "button", onClick: () => a.onOpenRow?.(row.id), onKeydown: (e) => {
@@ -75,6 +76,7 @@ function card(a, row, skip, extra = {}, moveTo = null) {
     }, ...extra },
     h("div", { class: "card-title" }, rowIconNode(a, row, { placeholder: false }), a.title(row)),
     h("div", { class: "card-chips" }, chips(a, row, skip)),
+    item ? cardSubItems(a, item) : null,
     h("div", { class: "card-tools" }, moveTo?.length > 1 ? moveBtn(moveTo) : null, openBtn(a, row), delBtn(a, row))
   ), a, row);
 }
@@ -139,7 +141,7 @@ export function renderBoard(a) {
           }
         }, ico("plus")) : null
       ),
-      appendInChunks(h("div", { class: "board-cards" }), g.rows, (row) => card(a, row, col.id, {
+      appendInChunks(h("div", { class: "board-cards" }), cardTree(a, g.rows), ({ row, ...item }) => card(a, row, col.id, {
         draggable: movable ? "true" : null,
         onDragstart: (e) => {
           dragRow = row;
@@ -149,17 +151,18 @@ export function renderBoard(a) {
         onDragend: () => {
           dragRow = null;
         }
-      }, movable ? [{ header: true, label: "Move to" }, ...groups.filter((o) => o !== g && o.value !== void 0).map((o) => ({ label: o.label || "No value", onSelect: () => move(row, o) }))] : null), { first: 40, chunk: 80 })
+      }, movable ? [{ header: true, label: "Move to" }, ...groups.filter((o) => o !== g && o.value !== void 0).map((o) => ({ label: o.label || "No value", onSelect: () => move(row, o) }))] : null, { row, ...item }), { first: 40, chunk: 80 })
     );
     return colEl;
   }));
 }
 export function renderList(a) {
-  const item = (row) => bindRowMenu(h(
+  const item = ({ row, ...info }) => bindRowMenu(h(
     "li",
-    { class: "list-item", tabindex: 0, onClick: () => a.onOpenRow?.(row.id), onKeydown: (e) => {
+    { class: `list-item${info.depth ? " sub-row" : ""}`, tabindex: 0, onClick: () => a.onOpenRow?.(row.id), onKeydown: (e) => {
       if (e.key === "Enter") a.onOpenRow?.(row.id);
     } },
+    ...treeCtl(a, { row, ...info }) ?? [],
     h("span", { class: "li-title" }, rowIconNode(a, row, { placeholder: false }), a.title(row)),
     h("span", { class: "card-chips" }, chips(a, row)),
     openBtn(a, row),
@@ -169,7 +172,7 @@ export function renderList(a) {
     "div",
     { class: "list-group" },
     g.label !== null ? h("div", { class: "group-head" }, h("strong", {}, g.label), h("span", { class: "hint" }, ` ${g.rows.length}`)) : null,
-    appendInChunks(h("ul"), g.rows, item)
+    appendInChunks(h("ul"), treeRows(a, g.rows), item)
   )));
 }
 export function renderGallery(a) {
@@ -177,7 +180,7 @@ export function renderGallery(a) {
     "div",
     { class: "list-group" },
     g.label !== null ? h("div", { class: "group-head" }, h("strong", {}, g.label), h("span", { class: "hint" }, ` ${g.rows.length}`)) : null,
-    appendInChunks(h("div", { class: "gallery-grid" }), g.rows, (row) => card(a, row, null, { class: "card gal-card" }), { first: 60, chunk: 120 })
+    appendInChunks(h("div", { class: "gallery-grid" }), cardTree(a, g.rows), (item) => card(a, item.row, null, { class: "card gal-card" }, null, item), { first: 60, chunk: 120 })
   )));
 }
 const calState = new Map();

@@ -15,8 +15,9 @@ Plan (default choices, open to change):
 - Row menu: **Add sub-item**. New sub-items get the parent set.
 - Cycles (A under B under A) are refused when setting the parent.
 
-Status: built (Table view). Fold state is per database for the app session, not saved per view.
+Status: built. Table, sheet and list nest with fold arrows; board and gallery cards show an "N sub-items" toggle
+(owner asked for all layouts, 2026-12-01). Fold state is per database for the app session, not saved per view.
 
 Open questions:
-1. Should other layouts (board, list, gallery) nest too, or only Table / Sheet? Default: Table only.
+1. (answered: all layouts)
 2. Fold state per view, saved? Default: per view, saved with the view.

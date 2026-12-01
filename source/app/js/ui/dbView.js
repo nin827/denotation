@@ -62,12 +62,15 @@ import { loadPrefs, savePrefs } from "./appearance.js";
 import { setRowCreator } from "./relationEditors.js";
 import { sortOnly, sortDir, clearSort, hideColumn, tidyMenu } from "../dbMenuLogic.js";
 import { windowedRows } from "./bigLists.js";
-import { subItemsColumn, nestRows } from "../subItems.js";
+import { subItemsColumn } from "../subItems.js";
+import { treeRows, treeCtl } from "./subTree.js";
 
 const activeView = new Map();
-// Sub-items folded in tables, per database (row ids), kept for the app session.
+// Sub-items, per database (row ids), kept for the app session: rows folded in tables, sheets and lists, and cards
+// whose sub-items are shown (boards, galleries).
 const foldedRows = new Map();
-const foldsOf = (dbId) => foldedRows.get(dbId) ?? foldedRows.set(dbId, new Set()).get(dbId);
+const openedCards = new Map();
+const setOf = (map, dbId) => map.get(dbId) ?? map.set(dbId, new Set()).get(dbId);
 /**
  * Sizes a full-page table box (.db-wrap.fill) to end at the bottom of #main's visible area, so its header row, both
  * scroll bars and the toolbar above stay on screen while the rows scroll inside it. Kept up to date on resize.
@@ -278,6 +281,18 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     if (data !== link) await saveViews();
     draw();
   };
+  // sub-items on: the parent column and the fold state the layouts share (ui/subTree.js)
+  const flip = (set, id) => {
+    if (!set.delete(id)) set.add(id);
+    draw();
+  };
+  const subApi = () => {
+    const col = subItemsColumn(data);
+    if (!col) return null;
+    const folds = setOf(foldedRows, data.id);
+    const opened = setOf(openedCards, data.id);
+    return { col, folds, opened, toggle: (id) => flip(folds, id), toggleCard: (id) => flip(opened, id) };
+  };
   const api = () => {
     const view = current();
     const ordered = orderColumns(db.columns, db.columnGroups);
@@ -287,6 +302,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       ws: ws,
       dataId: data.id, // the database that owns the rows (a linked view's source)
       source: data, // that database itself (sub-items, columns)
+      sub: subApi(),
       locked: !!link.locked || readOnly,
       readOnly,
       db,
@@ -683,24 +699,10 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     const keys = keyState(a); // key columns: blank or duplicate cells are marked (over all rows, not just this view's)
     const tCol = titleColumn(a.db);
     // the title column's cell gets the row icon in front (a wrapper keeps the cell's own editor intact)
-    // sub-items: the title cell is indented by depth and has a fold arrow on rows that have sub-items
-    const sub = subItemsColumn(data);
-    const folds = foldsOf(data.id);
-    const treeCtl = (info) => {
-      if (!sub || !info) return null;
-      const pad = h("span", { class: "sub-indent", style: `width:${info.depth * 18}px` });
-      if (!info.kids) return [pad, h("span", { class: "sub-twist sub-none", "aria-hidden": "true" })];
-      const open = !folds.has(info.row.id);
-      return [pad, h("button", { class: "icon sub-twist", "aria-expanded": String(open), title: `${open ? "Hide" : "Show"} ${info.kids} sub-item${info.kids === 1 ? "" : "s"}`, "aria-label": `${open ? "Hide" : "Show"} sub-items`, onClick: () => {
-        if (open) folds.add(info.row.id);
-        else folds.delete(info.row.id);
-        draw();
-      } }, ico(open ? "chevron-down" : "chevron-right"))];
-    };
     const withRowIcon = (api, col, row, cell, info) => {
       const isTitle = col.id === tCol?.id;
       const ic = isTitle ? rowIconNode(api, row) : null;
-      const tree = isTitle ? treeCtl(info) : null;
+      const tree = isTitle ? treeCtl(api, info) : null;
       if (!ic && !tree) return [cell];
       return [h("div", { class: "row-icon-cell" }, ...(tree ?? []), ic, h("div", { class: "row-icon-body" }, cell))];
     };
@@ -731,7 +733,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     // one flat list of group header rows and data rows, so a long table can draw only the rows near the viewport
     const items = sections.flatMap((g) => [
       g.label !== null ? { group: g } : null,
-      ...sub ? nestRows(g.rows, sub.id, folds).map((info) => ({ row: info.row, info })) : g.rows.map((row) => ({ row }))
+      ...treeRows(a, g.rows).map((info) => ({ row: info.row, info: a.sub ? info : null }))
     ]).filter(Boolean);
     const tbody = h("tbody");
     windowedRows(tbody, {
