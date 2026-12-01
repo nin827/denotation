@@ -48,7 +48,14 @@ async function run(browser, { phone = false } = {}) {
     await page.keyboard.type(text);
     await page.locator(".menu .menu-item", { hasText: label }).first().click();
   };
-  const ownToken = () => page.evaluate(() => Object.values(localStorage).map((v) => v.match(/\{\{chart:[^]*?\}\}\}/)?.[0]).find(Boolean) ?? "");
+  // the app keeps its records in IndexedDB (db "denotation-data", store "records"): find the saved chart token there
+  const ownToken = () => page.evaluate(async () => {
+    const db = await new Promise((res, rej) => { const r = indexedDB.open("denotation-data"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const all = await new Promise((res, rej) => { const q = db.transaction("records").objectStore("records").getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    db.close();
+    for (const v of all) { const m = String(v).match(/\{\{chart:[^]*?\}\}\}/); if (m) return m[0]; }
+    return "";
+  });
 
   await page.goto(url);
   await page.waitForSelector(".side-item", { state: "attached" });

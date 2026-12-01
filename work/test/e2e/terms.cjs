@@ -72,6 +72,16 @@ async function patchOwned(context) {
   page.on("console", (m) => m.type() === "error" && errs.push(`console: ${m.text()}`));
   await page.goto(URL);
   await page.waitForSelector(".side-item");
+  // own fixture (a repository with one page and no terms) instead of depending on the starter content
+  const now = Date.now();
+  await seedIdb(page, { pages: [
+    { id: "fx-repo", type: "repo", title: "Fixture", name: "fixture", parentId: null, createdAt: now, updatedAt: now },
+    { id: "fx-doc", type: "doc", title: "Fixture page", parentId: "fx-repo", createdAt: now, updatedAt: now, blocks: [{ id: "fx-b1", type: "p", text: "Hello" }] }
+  ] });
+  await page.reload();
+  await page.waitForSelector(".side-item");
+  await page.locator(".side-item:not(.repo)").first().click();
+  await page.waitForSelector(".page-title");
 
   // ----- manage -----
   await openTerms(page);
@@ -82,7 +92,7 @@ async function patchOwned(context) {
   await addTerm(page, "Solo", { category: "Misc" });
   check(await page.locator(".tm-row.is-branch").count() === 2, "two branches indented");
   check(await page.locator('.tm-row[data-term="Branch"] .tm-count').count() === 1, "branch count shown");
-  check((await page.locator(".tm-cat").allTextContents()).map((s) => s.trim()).join("|") === "Misc|Plants", "grouped by category: " + (await page.locator(".tm-cat").allTextContents()));
+  check((await page.locator(".tm-cat").allTextContents()).map((s) => s.trim().replace(/\s*\(\d+\)$/, "")).join("|") === "Misc|Plants", "grouped by category (headings show counts): " + (await page.locator(".tm-cat").allTextContents()));
   // a branch cannot get branches: no "Add branch" on a branch
   await page.locator('.tm-row[data-term="Long Branch"] .tm-more').click();
   check(await page.locator(".menu-item", { hasText: "Add branch" }).count() === 0, "no Add branch on a branch");

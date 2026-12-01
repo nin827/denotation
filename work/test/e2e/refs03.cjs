@@ -30,7 +30,7 @@ const db = { id: "db1", type: "database", title: "Items", parentId: "repo1", cre
   { id: "c1", name: "price", label: "Unit price", type: "number", description: "Price in euro" },
   { id: "c2", name: "title", type: "text", primary: true }
 ] };
-const pageA = { id: "pgA", type: "doc", title: "Alpha page", parentId: "repo1", createdAt: now + 1, updatedAt: now, props: [{ id: "pr1", name: "Status", type: "text", value: "Draft" }, { id: "pr2", name: "Status note", type: "text", value: "Waiting" }], blocks: [
+const pageA = { id: "pgA", type: "doc", title: "Alpha page", parentId: "repo1", createdAt: now + 1, updatedAt: now, props: [{ id: "pr1", name: "status", label: "Status", type: "text", value: "Draft" }, { id: "pr2", name: "status_note", label: "Status note", type: "text", value: "Waiting" }], blocks: [
   blk("a1", "Domain: @#term.stat:Block.description | @#term.ui:Block.name | @#term.Block.description", {}),
   blk("a2", "Column: @#column.Items.price.description / @#column.Items.price.name / @#column.Items.price.label / @#column.Items.nothing.name", {}),
   blk("a3", "Page: @#page.#self.Status / @#page.#self.Missing", {}),
@@ -83,8 +83,8 @@ const pageB = { id: "pgB", type: "doc", title: "Beta page", parentId: "repo1", c
     check(await rendered.locator("text=@#column.Items.nothing.name").count() === 1, "unknown column stays text");
 
     // chips follow a property edit without leaving the page
-    await page.locator('input[aria-label="Status"]').first().fill("Done");
-    await page.locator('input[aria-label="Status"]').first().blur();
+    await page.locator('input[aria-label="status" i]').first().fill("Done");
+    await page.locator('input[aria-label="status" i]').first().blur();
     await page.waitForFunction(() => document.querySelector(".rendered .tref-prop")?.textContent === "Done", null, { timeout: 5000 }).catch(() => {});
     check((await txt(".tref-prop")) === "Done", "property chip repaints after the property changes");
     // ---- typing !@ (item 1)
