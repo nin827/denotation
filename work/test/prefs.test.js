@@ -134,3 +134,15 @@ test("long titles: marquee (default) or wrap with 1-4 lines", () => {
   assert.equal(sanitizePrefs({ titleLines: 9 }).titleLines, 4);
   assert.equal(sanitizePrefs({ titleLines: 0 }).titleLines, 1);
 });
+
+test("prefs: a stored headingSpace of 4 (old default) migrates to 8 once, then a deliberate 4 sticks", async () => {
+  const { sanitizePrefs, DEFAULTS } = await import("../../source/app/js/prefs.js");
+  assert.equal(DEFAULTS.headingSpace, 8);
+  const migrated = sanitizePrefs({ headingSpace: 4 });
+  assert.equal(migrated.headingSpace, 8);
+  assert.equal(migrated.prefsV, 1);
+  assert.equal(sanitizePrefs({ headingSpace: 6 }).headingSpace, 6);
+  assert.equal(sanitizePrefs({ ...migrated, headingSpace: 4 }).headingSpace, 4); // picked on purpose after the migration
+  assert.equal(sanitizePrefs(sanitizePrefs({ ...migrated, headingSpace: 4 })).headingSpace, 4);
+  assert.equal(sanitizePrefs({}).headingSpace, 8);
+});

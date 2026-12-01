@@ -1,7 +1,7 @@
 import { sanitizeSort } from "./sidebarSort.js";
 import { sanitizeTabs } from "./tabsModel.js";
 export const MODES = Object.freeze(["neutral", "light", "dark", "adapt"]);
-export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, headingSpace: 4, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2, showHidden: false, showFileName: true, showFileId: false, sidebarSort: [], printMode: false, favOpen: true, tplOpen: false, settingsTab: "appearance", toolbarLabels: false, tabs: Object.freeze({ list: [], active: 0 }) });
+export const DEFAULTS = Object.freeze({ mode: "neutral", font: "system", customFont: "", fontSize: 15, headingStep: 0, headingIntercept: 0, headingSpace: 8, accent: "random", sidebarLocked: true, remoteImages: "auto", longTitles: "marquee", titleLines: 2, showHidden: false, showFileName: true, showFileId: false, sidebarSort: [], printMode: false, favOpen: true, tplOpen: false, settingsTab: "appearance", toolbarLabels: false, tabs: Object.freeze({ list: [], active: 0 }) });
 // Sidebar titles too long for one line: roll as a marquee, or wrap onto up to `titleLines` (1-4) lines and cut off after.
 // Settings dialog sections, in nav order; prefs.settingsTab remembers the last one opened.
 export const SETTINGS_TABS = Object.freeze(["appearance", "privacy", "storage", "ai", "about"]);
@@ -94,8 +94,12 @@ const sanitizeMode = (v) => v === "variable" ? "adapt" : MODES.includes(v) ? v :
 export const isDarkMode = (resolved) => resolved === "dark";
 const FAMILY = /^[A-Za-z0-9][A-Za-z0-9 \-]{0,39}$/;
 export const sanitizeFamily = (v) => typeof v === "string" && FAMILY.test(v.trim()) ? v.trim() : "";
+export const PREFS_V = 1; // 1: headingSpace default went from 4 to 8
 export function sanitizePrefs(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
+  // One-time migration: prefs saved before version 1 with the old default (4) move to the new one. Later picks of 4 keep it.
+  const old = !(Number.isInteger(r.prefsV) && r.prefsV >= 1);
+  const headingSpace = clampInt(old && r.headingSpace === 4 ? DEFAULTS.headingSpace : r.headingSpace, HEADING_SPACE, DEFAULTS.headingSpace);
   const customFont = sanitizeFamily(r.customFont);
   const font = r.font === LOCAL_FONT || r.font === "custom" ? (customFont ? LOCAL_FONT : DEFAULTS.font) : FONTS.some((f) => f.id === r.font) ? r.font : DEFAULTS.font;
   return {
@@ -105,7 +109,7 @@ export function sanitizePrefs(raw) {
     fontSize: clampInt(r.fontSize, FONT_SIZE, DEFAULTS.fontSize),
     headingStep: clampInt(r.headingStep, HEADING_STEP, DEFAULTS.headingStep),
     headingIntercept: clampInt(r.headingIntercept, HEADING_INTERCEPT, DEFAULTS.headingIntercept),
-    headingSpace: clampInt(r.headingSpace, HEADING_SPACE, DEFAULTS.headingSpace),
+    headingSpace,
     accent: sanitizeAccent(r.accent),
     sidebarLocked: r.sidebarLocked === void 0 ? DEFAULTS.sidebarLocked : !!r.sidebarLocked,
     remoteImages: sanitizeRemoteImages(r.remoteImages),
@@ -120,7 +124,8 @@ export function sanitizePrefs(raw) {
     tplOpen: r.tplOpen === true,
     settingsTab: SETTINGS_TABS.includes(r.settingsTab) ? r.settingsTab : DEFAULTS.settingsTab,
     toolbarLabels: r.toolbarLabels === true,
-    tabs: sanitizeTabs(r.tabs)
+    tabs: sanitizeTabs(r.tabs),
+    prefsV: PREFS_V
   };
 }
 // Inline tokens set on <html>: the accent hex, its hue and the text colour on it; the CSS blocks keyed on data-mode derive
