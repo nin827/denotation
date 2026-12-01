@@ -239,7 +239,50 @@ export function createVaultUi(ctx) {
   const autoPending = (s) => {
     if (s.mode !== "auto" || !s.unpushed) return "";
     const min = s.nextPushAt ? Math.max(1, Math.ceil((s.nextPushAt - Date.now()) / 60000)) : 0;
-    return `${plural(s.unpushed, "change")}${min ? ` · next push in ${min} min` : ""}`;
+    return `${plural(s.unpushed, "change")} waiting${min ? ` · next push in ${min} min` : ""}`;
+  };
+  /** Minute-granularity "just now" / "2 min ago" / "3 h ago", then the date. */
+  const ago = (t) => {
+    if (!t) return "";
+    const min = Math.floor(Math.max(0, Date.now() - t) / 60000);
+    if (min < 1) return "just now";
+    if (min < 60) return `${min} min ago`;
+    if (min < 1440) return `${Math.floor(min / 60)} h ago`;
+    return when(t);
+  };
+  let transferring = ""; // "Pushing…" / "Pulling…" while a manual Pull or Push runs
+  /** The one status line for the main location: { icon, text }, or null with no main. */
+  const mainStatus = (s, m) => {
+    if (!m) return null;
+    if (m.state === "needs-permission") return { icon: "octagon-pause", text: `Paused: reconnect to sync with ${m.name}` };
+    if (m.state === "locked") return { icon: "lock-keyhole", text: `Locked: unlock to sync with ${m.name}` };
+    if (m.state === "error") return { icon: "octagon-exclamation-point", text: `Sync with ${m.name} stopped` };
+    if (transferring) return { icon: "refresh-cw", text: transferring };
+    if (m.state === "syncing") return { icon: "refresh-cw", text: "Syncing…" };
+    if (s.unpushed) return { icon: "upload", text: s.mode === "auto" ? autoPending(s) : `${plural(s.unpushed, "change")} not pushed` };
+    if (s.incoming) return { icon: "download", text: "Folder has newer changes" };
+    return { icon: "circle-check", text: `All changes saved to ${m.name}${m.lastSyncAt ? ` · ${ago(m.lastSyncAt)}` : ""}` };
+  };
+  /** The backups line: { icon, text }, or null with no backups. */
+  const backupsStatus = (s) => {
+    const b = s.locations.filter((l) => l.role === "backup");
+    if (!b.length) return null;
+    const one = (l, word) => ({ icon: word === "error" ? "octagon-exclamation-point" : word === "copying…" ? "refresh-cw" : "octagon-pause", text: `Backup ${l.name}: ${word}` });
+    const bad = b.find((l) => l.state === "error");
+    if (bad) return one(bad, "error");
+    const busy = b.find((l) => l.state === "syncing");
+    if (busy) return one(busy, "copying…");
+    const stuck = b.find((l) => l.state === "needs-permission" || l.state === "locked");
+    if (stuck) return one(stuck, stuck.state === "locked" ? "locked" : "paused");
+    const fresh = b.filter((l) => l.lastSyncAt).length;
+    if (fresh < b.length) return { icon: "cloud-upload", text: `Backup ${b.find((l) => !l.lastSyncAt).name}: not copied yet` };
+    return { icon: "circle-check", text: `Backups: ${fresh} up to date` };
+  };
+  const statusSig = () => {
+    if (!live) return "";
+    const s = st();
+    const m = s.locations.find((l) => l.role === "main");
+    return m ? `${mainStatus(s, m)?.text}|${backupsStatus(s)?.text ?? ""}` : "";
   };
   const STATE_LABEL = { synced: "Connected", syncing: "Syncing…", "needs-permission": "Needs permission", locked: "Locked", error: "Error" };
   /** An encrypted location this browser has no key for: ask for its PIN or recovery key, then sync it. */
@@ -365,14 +408,14 @@ export function createVaultUi(ctx) {
       renderDialog?.();
     }, 1000);
   };
-  // Auto mode footer: refresh "next push in M min" when the minute changes (no per-second redraws).
+  // Footer status: redraw when its text changes (the "N min ago" wording moves on the minute), never per second.
   let minuteTick = null;
   let minuteLabel = "";
   const watchMinutes = () => {
-    minuteLabel = autoPending(st());
+    minuteLabel = statusSig();
     if (minuteTick) return;
     minuteTick = setInterval(() => {
-      const label = live ? autoPending(st()) : "";
+      const label = statusSig();
       if (!label) {
         clearInterval(minuteTick);
         minuteTick = null;
@@ -387,7 +430,15 @@ export function createVaultUi(ctx) {
   const transfer = (dir) => run(dir === "push" ? "Push" : "Pull", async () => {
     if (coolLeft()) return toast(`Wait ${coolLeft()} s, then Pull or Push again.`);
     await ctx.flush();
-    const r = await store[dir]();
+    transferring = dir === "push" ? "Pushing…" : "Pulling…";
+    ctx.redraw();
+    let r;
+    try {
+      r = await store[dir]();
+    } finally {
+      transferring = "";
+      ctx.redraw();
+    }
     if (r.applied) return summaryToast(dir, r.counts);
     const list = dir === "push" ? r.conflicts.newerRemote : r.conflicts.olderRemote;
     const answer = await warnDialog(dir, list);
@@ -863,7 +914,7 @@ export function createVaultUi(ctx) {
         : null,
       isMain && !needs && s.mode === "auto" && s.unpushed ? h("div", { class: "hint" }, autoPending(s)) : null,
       isMain && !needs && s.mode === "manual" && (s.unpushed || s.incoming)
-        ? h("div", { class: "hint" }, [s.unpushed ? `${plural(s.unpushed, "change")} not pushed` : "", s.incoming ? "Folder has newer changes" : ""].filter(Boolean).join(" · "))
+        ? h("div", { class: "hint" }, [s.unpushed ? `${plural(s.unpushed, "change")} waiting, not pushed` : "", s.incoming ? "Folder has newer changes" : ""].filter(Boolean).join(" · "))
         : null,
       h(
         "div",
@@ -981,27 +1032,28 @@ export function createVaultUi(ctx) {
     const lines = [];
     const s = live ? st() : { state: "off", locations: [] };
     const m = s.locations.find((l) => l.role === "main");
-    if (!m) lines.push(h("div", { class: "side-store-line" }, h("span", { class: "side-store-name" }, where)));
-    else {
-      const tag = { syncing: "syncing…", "needs-permission": "paused", locked: "locked", error: "error" }[m.state] ?? "";
-      const status = [tag, s.mode === "manual" ? "manual" : ""].filter(Boolean).join(" · ");
-      const tip = "Pages sync with the main location and are cached in this browser.";
-      lines.push(h("div", { class: "side-store-line", title: tip }, ico(locIcon(m.type)), h("span", { class: "side-store-name" }, ` Main: ${m.name}`), user ? h("span", { class: "side-store-user" }, ` · ${user}`) : null));
-      if (status) lines.push(h("div", { class: "note sync-state", role: "status", title: tip }, status));
-      if (s.mode === "auto" && m.state !== "needs-permission" && s.unpushed) {
-        lines.push(h("div", { class: "note sync-pending", role: "status", title: "Pushed to the main location at the interval set in Storage, and when this tab is hidden or closed." }, autoPending(s)));
-        watchMinutes();
-      }
+    if (!m) {
+      lines.push(h("div", { class: "side-store-line" }, h("span", { class: "side-store-name" }, where)));
+      if (live) lines.push(h("button", { class: "sync-status", title: "Click to open Storage and add a folder or backup.", onClick: openStorage }, ico("hard-drive"), h("span", { class: "sync-status-text" }, "Pages are saved in this browser only")));
+      const bs = backupsStatus(s);
+      if (bs) lines.push(h("button", { class: "sync-status sync-backups", "aria-live": "polite", onClick: openStorage }, ico(bs.icon), h("span", { class: "sync-status-text" }, bs.text)));
+    } else {
+      const tip = "Pages sync with the main location and are cached in this browser. Click to open Storage.";
+      lines.push(h("div", { class: "side-store-line", title: "Pages sync with the main location and are cached in this browser." }, ico(locIcon(m.type)), h("span", { class: "side-store-name" }, ` Main: ${m.name}`), user ? h("span", { class: "side-store-user" }, ` · ${user}`) : null));
+      const ms = mainStatus(s, m);
+      lines.push(h("button", { class: "sync-status sync-state", "aria-live": "polite", title: tip, onClick: openStorage }, ico(ms.icon), h("span", { class: "sync-status-text" }, ms.text)));
       if (s.mode === "manual" && m.state === "synced" && (s.unpushed || s.incoming)) {
         lines.push(h(
           "div",
           { class: "note sync-pending", role: "status" },
-          [s.unpushed ? `${plural(s.unpushed, "change")} not pushed` : "", s.incoming ? "Folder has newer changes" : ""].filter(Boolean).join(" · "),
-          " ",
+          s.incoming ? "Folder has newer changes " : "",
           s.incoming ? h("button", { onClick: () => transfer("pull"), disabled: !!coolLeft() }, ico("download"), ` ${coolLabel("Pull")}`) : null,
           s.unpushed ? h("button", { onClick: () => transfer("push"), disabled: !!coolLeft() }, ico("upload"), ` ${coolLabel("Push")}`) : null
         ));
       }
+      const bs = backupsStatus(s);
+      if (bs) lines.push(h("button", { class: "sync-status sync-backups", "aria-live": "polite", title: "Backups are copies kept in other places. Click to open Storage.", onClick: openStorage }, ico(bs.icon), h("span", { class: "sync-status-text" }, bs.text)));
+      watchMinutes();
     }
     const waiting = s.locations.filter((l) => l.state === "needs-permission");
     if (waiting.length) {

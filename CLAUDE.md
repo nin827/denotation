@@ -47,7 +47,8 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
   - Tiers depend on the top agent's model: on **Opus** (or **Fable**, which counts as Opus), top-mid-low (mid agents when a piece needs its own orchestration,
     otherwise top-low); on **Sonnet**, top-low only (no mid agents); on **Haiku**, the top agent cannot employ agents and
     does the work itself.
-  - Parallel agents must never own the same files.
+  - Parallel agents must never own the same files, and never run git commands that change the shared tree (`stash`,
+    `checkout`, `restore`, `reset`, `commit`): read-only `git diff` / `git show` / `git log` only. Commits are the top agent's.
   - **Enforced from the first message of every session, not only when reminded.** On Opus / Fable / Sonnet the top
     agent does not write product code or tests itself (a one-line fix or a temporary debug line is the limit). Reading,
     reproducing, planning, reviewing, testing and docs are the top agent's job; coding goes to low (or mid) agents.

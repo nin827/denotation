@@ -1568,3 +1568,8 @@ td.cell-key-bad .key-flag svg { width: 14px; height: 14px; }
 .side-selbtn:hover, .side-selbtn:focus-visible { background: var(--bg-hover); }
 .side-selbtn.danger { color: var(--danger); }
 @media (pointer: coarse) { .side-selbtn { min-height: 40px; } }
+
+/* Sidebar footer: sync status (a button that opens Storage) */
+.side-footer .sync-status { display: flex; align-items: flex-start; gap: var(--sp-6); width: 100%; text-align: left; background: var(--bg-hover); border-color: transparent; }
+.side-footer .sync-status .icon-svg { flex: none; margin-top: .2em; }
+.side-footer .sync-status-text { min-width: 0; overflow-wrap: anywhere; }
