@@ -99,6 +99,8 @@ function fitToMain(box) {
  *   save     async (link) => ..., stores the views instead of ws.savePage(link) (a custom view lives in the block)
  *   readOnly rows, columns and views of a virtual table source cannot be edited
  */
+const HINT_KEY = "denotion:hint-column-header";
+const hintSeen = () => { try { return !!localStorage.getItem(HINT_KEY); } catch { return false; } };
 export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpenPage, embed = null, frozen = false, pageEnv = null } = {}) {
   // frozen: an archived or trashed database page, shown read-only (rows can still be opened)
   const readOnly = !!embed?.readOnly || frozen;
@@ -252,6 +254,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
     ws,
     dbId: data.id,
     onSave: async (next) => {
+      try { localStorage.setItem(HINT_KEY, "1"); } catch {}
       let columns = col ? db.columns.map((c) => c.id === col.id ? next : c) : [...db.columns, next];
       if (col && col.name !== next.name) {
         columns = columns.map((c) => (c.type === "formula" || c.type === "rollup" && c.config?.expr) && c.id !== next.id ? { ...c, config: { ...c.config, expr: renameColumnRefs(c.config?.expr, col.name, next.name, data) } } : c);
@@ -308,6 +311,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       db,
       view: view,
       saveView: saveViews,
+      chooseGroup: (anchor) => openGroupMenu(anchor),
       settle,
       allRows: rows,
       rows: visibleRows(db, view, rows),
@@ -460,6 +464,18 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
       readOnly ? null : { label: "Edit columns as JSON\u2026", icon: ico("braces"), disabled: !!link.locked, onSelect: () => editColumnsJson() }
     ]);
   }
+  const openGroupMenu = (anchor) => openMenu(anchor, [
+            { label: "No grouping", icon: ico(view.groupBy ? "x" : "check"), onSelect: async () => {
+              view.groupBy = null;
+              await saveViews();
+              draw();
+            } },
+            ...db.columns.map((c) => ({ label: colLabel(c), icon: ico(view.groupBy === c.id ? "check" : "group"), onSelect: async () => {
+              view.groupBy = c.id;
+              await saveViews();
+              draw();
+            } }))
+          ], { width: 200 });
   function editColumnsJson() {
     openColumnsJson({
       columns: db.columns,
@@ -567,18 +583,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
           class: "tool-group",
           title: group ? `Grouped by ${colLabel(group)}` : "Group",
           "aria-label": "Group",
-          onClick: (e) => openMenu(e.currentTarget, [
-            { label: "No grouping", icon: ico(view.groupBy ? "x" : "check"), onSelect: async () => {
-              view.groupBy = null;
-              await saveViews();
-              draw();
-            } },
-            ...db.columns.map((c) => ({ label: colLabel(c), icon: ico(view.groupBy === c.id ? "check" : "group"), onSelect: async () => {
-              view.groupBy = c.id;
-              await saveViews();
-              draw();
-            } }))
-          ], { width: 200 })
+          onClick: (e) => openGroupMenu(e.currentTarget)
         }, ico("group"), group ? h("span", { class: "tool-val" }, colLabel(group)) : toolLabel("Group")) : null,
         ...view.type === "graph" ? graphTools(api()) : [],
         view.type === "chart" ? h("button", { class: "tool-chart", onClick: (e) => openMenu(e.currentTarget, chartMenu(view)) }, ico("chart-column"), h("span", { class: "tool-val" }, "Chart")) : null,
@@ -820,7 +825,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
         onOpenPage?.(src.id);
       } }, src.title || "Untitled"),
       ". Rows and columns are shared with the source; filters, sorts and layout are yours."
-    ) : h("p", { class: "hint" }, "Click a column header to change its type or settings."),
+    ) : hintSeen() ? null : h("p", { class: "hint" }, "Click a column header to change its type or settings."),
     bar,
     body
   ]);

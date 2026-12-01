@@ -93,7 +93,7 @@ export function renderBoard(a) {
       "div",
       { class: "view-hint" },
       h("p", {}, "A board needs a property to group cards by (for example a Select column)."),
-      h("p", { class: "hint" }, "Use the Group button above to pick one.")
+      a.chooseGroup ? h("button", { class: "board-choose-group", onClick: (e) => a.chooseGroup(e.currentTarget) }, ico("group"), " Choose a Group\u2026") : h("p", { class: "hint" }, "Pick a group in the toolbar.")
     );
   }
   const movable = canMoveBetween(col);

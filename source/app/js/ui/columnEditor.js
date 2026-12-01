@@ -692,7 +692,7 @@ export function openColumnEditor({ column, columns = [], rows = [], ws = null, d
       run: async () => {
         const oldT = column?.type === "relation" ? column.config?.target : null;
         const back = oldT ? findBacklink(storedColumns(oldT), dbId, column.id) : null;
-        const ok = await confirmDialog(`Delete column "${colLabel(draft)}" and its data?${back ? ` Its back-reference column in "${(pages || []).find((p) => p.id === oldT)?.title || "the related database"}" is removed too.` : ""}`, { title: "Delete column", confirmLabel: "Delete Column" });
+        const ok = await confirmDialog(`Delete column "${colLabel(draft)}" and its data? This can't be undone.${back ? ` Its back-reference column in "${(pages || []).find((p) => p.id === oldT)?.title || "the related database"}" is removed too.` : ""}`, { title: "Delete column", confirmLabel: "Delete Column" });
         if (!ok) return false;
         const at = back && oldT === dbId ? columns.indexOf(back) : -1;
         if (at >= 0) columns.splice(at, 1); // this database's own back column: gone before the caller saves the rest

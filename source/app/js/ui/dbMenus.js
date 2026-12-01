@@ -39,7 +39,7 @@ function rowMenuItems(a, row) {
     })(),
     { separator: true },
     { label: "Delete row", icon: ico("trash"), danger: true, disabled: locked, onSelect: async () => {
-      if (!await confirmDialog(`Delete "${a.title(row)}"? This cannot be undone.`, { title: "Delete row" })) return;
+      if (!await confirmDialog(`Delete "${a.title(row)}"? This can't be undone.`, { title: "Delete row", confirmLabel: "Delete Row" })) return;
       await a.removeRow(row);
       a.redraw();
     } }
