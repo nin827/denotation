@@ -402,7 +402,7 @@ export async function renderDatabase(root, ws, link, { onOpenRow: openRow, onOpe
   }
   function viewMenu(anchor, v, { layout = false } = {}) {
     openMenu(anchor, tidyMenu([
-      { label: "Rename", icon: ico("pencil"), onSelect: () => renameView(v) },
+      { label: "Rename\u2026", icon: ico("pencil"), onSelect: () => renameView(v) },
       { label: "Duplicate", icon: ico("copy"), onSelect: async () => {
         const c = { ...JSON.parse(JSON.stringify(v)), id: newView("table", db).id, name: `${v.name} copy` };
         db.views.push(c);

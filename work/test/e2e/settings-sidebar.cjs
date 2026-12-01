@@ -45,7 +45,8 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     await page.locator(".set-nav-item[data-tab=about]").click();
     ok(await page.locator(".app-version").isVisible(), "about: no version");
     ok(await page.getByRole("button", { name: /Check for Updates/ }).isVisible(), "about: no update check");
-    // remembered: close, reopen
+    // remembered: close, reopen (prefs are saved after a short debounce)
+    await page.waitForTimeout(400);
     await page.keyboard.press("Escape");
     await openSettings();
     ok(await page.locator(".set-nav-item[aria-current=page]").getAttribute("data-tab") === "about", "last section not remembered");
@@ -89,6 +90,7 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     // Move down via the menu (keyboard/touch path)
     const first = page.locator(`.side-list > .side-item[data-id="${before[0]}"]`);
     await first.click({ button: "right" });
+    await page.locator(".menu-item", { hasText: "Move:" }).click();
     ok(await page.locator(".menu-item", { hasText: "Move up" }).count() === 0, "first page offers Move up");
     await page.locator(".menu-item", { hasText: "Move down" }).click();
     await page.waitForFunction((id) => [...document.querySelectorAll(".side-list > .side-item")].filter((r) => r.style.paddingLeft === "6px")[1]?.dataset.id === id, before[0]);
@@ -100,6 +102,7 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     ok((await roots()).slice(0, 2).join() === [before[1], before[0]].join(), "order not kept after reload");
     // Move up from the second
     await page.locator(`.side-list > .side-item[data-id="${before[0]}"]`).click({ button: "right" });
+    await page.locator(".menu-item", { hasText: "Move:" }).click();
     await page.locator(".menu-item", { hasText: "Move up" }).click();
     await page.waitForFunction((id) => [...document.querySelectorAll(".side-list > .side-item")].filter((r) => r.style.paddingLeft === "6px")[0]?.dataset.id === id, before[0]);
     // Drag the second row above the first
