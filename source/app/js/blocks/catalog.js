@@ -21,14 +21,7 @@ export const CATALOG = [
   E("code", "Code", "Basic", "snippet monospace", plain("code"), { turn: true }),
   E("divider", "Divider", "Basic", "rule line hr separator", plain("divider")),
   E("table", "Table", "Layout", "grid rows cols", (a) => newBlock("table", { rows: a.rows ?? 3, cols: a.cols ?? 3 }), { sized: "table" }),
-  ...[2, 3, 4].map((n) => E(
-    `columns${n}`,
-    `${n} columns`,
-    "Layout",
-    "column layout side by side",
-    (a) => newBlock("columns", { count: a.count ?? n }),
-    { sized: "columns" }
-  )),
+  E("columns", "Columns", "Layout", "column columns layout side by side", (a) => newBlock("columns", { count: a.count ?? 2 }), { sized: "columns" }),
   E("image", "Image", "Media", "picture photo upload", plain("image")),
   E("bookmark", "Web bookmark", "Media", "link url", plain("bookmark")),
   E("toc", "Table of contents", "Advanced", "headings outline", plain("toc")),
@@ -47,8 +40,8 @@ export const CATALOG = [
   E("page", "Page", "Pages", "sub-page subpage new", plain("page"), { needs: "page", pageType: "doc" }),
   E("database", "Database", "Pages", "table collection sub database", plain("page"), { needs: "page", pageType: "database" })
 ];
-const ICON_OF = { "p": "pilcrow", "h1": "heading-1", "h2": "heading-2", "h3": "heading-3", "h4": "heading-4", "bullet": "list", "numbered": "list-ordered", "todo": "list-checks", "toggle": "list-collapse", "toggleh1": "chevron-right", "toggleh2": "chevron-right", "toggleh3": "chevron-right", "toggleh4": "chevron-right", "quote": "quote", "callout": "lightbulb", "code": "code", "divider": "minus", "table": "table", "image": "image", "bookmark": "bookmark", "toc": "table-of-contents", "breadcrumb": "route", "pivot": "table-properties", "preview": "scan-search", "dbview": "table-2", "synced": "refresh-cw", "page": "file-text", "database": "database", "ivalue": "database", "idate": "calendar", "ipage": "file-text", "icheck": "square-check", "istatus": "circle-dot", "iconst": "variable", "iformula": "sigma" };
-for (const e of CATALOG) e.icon = ICON_OF[e.id] ?? (e.id.startsWith("columns") ? `columns-${Math.min(4, Math.max(2, Number(e.id.slice(7))))}` : "square");
+const ICON_OF = { "p": "pilcrow", "h1": "heading-1", "h2": "heading-2", "h3": "heading-3", "h4": "heading-4", "bullet": "list", "numbered": "list-ordered", "todo": "list-checks", "toggle": "list-collapse", "toggleh1": "chevron-right", "toggleh2": "chevron-right", "toggleh3": "chevron-right", "toggleh4": "chevron-right", "quote": "quote", "callout": "lightbulb", "code": "code", "divider": "minus", "table": "table", "columns": "columns-2", "image": "image", "bookmark": "bookmark", "toc": "table-of-contents", "breadcrumb": "route", "pivot": "table-properties", "preview": "scan-search", "dbview": "table-2", "synced": "refresh-cw", "page": "file-text", "database": "database", "ivalue": "database", "idate": "calendar", "ipage": "file-text", "icheck": "square-check", "istatus": "circle-dot", "iconst": "variable", "iformula": "sigma" };
+for (const e of CATALOG) e.icon = ICON_OF[e.id] ?? "square";
 /** Dynamic slash entries, one per chip preset ([{ preset, db }]). They carry `inline: "preset"` so block listings skip them. */
 export const presetEntries = (list) => (list ?? []).map(({ preset, db }) => ({
   id: `preset:${preset.id}`,

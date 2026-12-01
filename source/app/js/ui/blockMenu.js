@@ -135,12 +135,37 @@ async function convertTable(b, inst, a) {
     errorToast("Could not create the database.", e, "Check the table and try again.");
   }
 }
+/** The menu for several selected blocks (in reading order): only what makes sense for all of them. */
+function openMultiMenu(anchor, list, a) {
+  const items = [{ header: true, label: `${list.length} blocks selected` }];
+  const texty = list.filter((x) => isTexty(x) || x.type === "code");
+  if (texty.length) {
+    items.push({
+      label: "Turn into:",
+      icon: ico("replace"),
+      items: CATALOG.filter((e) => e.turn && !(e.id === "code" && texty.every((x) => x.type === "code"))).map((e) => ({ label: e.label, onSelect: () => a.turnIntoMany(list, e) }))
+    });
+  }
+  if (list.some(isTexty)) {
+    const proxy = { setColor: (_b, key, value) => a.setColorMany(list, key, value) };
+    items.push({ label: "Colour\u2026", icon: ico("palette"), hint: "Text, background", onSelect: () => openColorPicker(anchor, list.find(isTexty), proxy) });
+  }
+  if (items.length > 1) items.push({ separator: true });
+  items.push({ label: "Duplicate", icon: ico("copy"), hint: "Ctrl+D", onSelect: () => a.duplicateMany(list) });
+  items.push({ label: "Copy", icon: ico("clipboard"), hint: "Ctrl+C", onSelect: () => a.copyMany(list) });
+  items.push({ label: "Cut", icon: ico("scissors"), hint: "Ctrl+X", onSelect: () => a.copyMany(list, true) });
+  items.push({ label: "Clear selection", icon: ico("x"), hint: "Esc", onSelect: () => a.clearSelect() });
+  items.push({ separator: true });
+  items.push({ label: "Delete", icon: ico("trash"), danger: true, hint: "Delete", onSelect: () => a.removeMany(list) });
+  return openMenu(anchor, items, { width: 250 });
+}
 /**
  * The block menu: opened from the \u2261 handle, a right-click, a long-press or Shift+F10. `target` is the element that was
  * right-clicked (a table cell, say) so the block can act on it. On a locked page only the view-only items show; null when none.
  */
-export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
+export function openBlockMenu(anchor, b, inst, a, { target = null, multi = null } = {}) {
   const { ctx } = inst;
+  if (multi && multi.length > 1 && !ctx.locked) return openMultiMenu(anchor, multi, a);
   if (ctx.locked) {
     const view = blockMenuExtras(b, { target }).filter((i) => i.viewOnly);
     return view.length ? openMenu(anchor, view, { width: 250 }) : null;
@@ -182,13 +207,17 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
     items.push({
       label: "Column count:",
       icon: ico("columns-3"),
-      items: Array.from({ length: COLUMN_LIMITS.max }, (_, i) => {
-        const n = i + 1;
-        if (n === 1) return { label: "1 column (back to regular blocks)", onSelect: async () => {
-          if (await confirmDialog("Turn these columns back into regular blocks? Their content stays, one column after another.", { title: "Remove columns", confirmLabel: "Convert", danger: false })) a.unwrapColumns(b);
-        } };
+      items: Array.from({ length: COLUMN_LIMITS.max - COLUMN_LIMITS.min + 1 }, (_, i) => {
+        const n = COLUMN_LIMITS.min + i;
         return { label: `${n} columns${n === b.children.length ? " (current)" : ""}`, onSelect: () => a.setColumns(b, n) };
       })
+    });
+    items.push({
+      label: "Remove columns\u2026",
+      icon: ico("columns-2"),
+      onSelect: async () => {
+        if (await confirmDialog("The blocks in the columns stay, in reading order, as regular blocks. Nothing is deleted.", { title: "Remove columns", confirmLabel: "Remove Columns", danger: false })) a.unwrapColumns(b);
+      }
     });
     items.push({
       label: "Random order",
@@ -218,6 +247,7 @@ export function openBlockMenu(anchor, b, inst, a, { target = null } = {}) {
   // most used first (Duplicate, Move); clipboard and rarer commands in their own groups; the destructive one last
   if (items.length) items.push({ separator: true });
   items.push({ label: "Duplicate", icon: ico("copy"), hint: "Ctrl+D", onSelect: () => a.duplicate(b) });
+  items.push({ label: "Select", icon: ico("square-check"), hint: "Shift+click", onSelect: () => a.select(b) });
   items.push({ label: "Move up", icon: ico("arrow-up"), hint: "Ctrl+Shift+Up", onSelect: () => a.move(b, -1) });
   items.push({ label: "Move down", icon: ico("arrow-down"), hint: "Ctrl+Shift+Down", onSelect: () => a.move(b, 1) });
   const targets = ctx.livePages().filter((p) => p.type === "doc" && p.id !== inst.container.id).slice(0, 40);

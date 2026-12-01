@@ -47,7 +47,7 @@ import { pageMenuItems, embedTargetMenu } from "./linkPicker.js";
 import { termMentionItems } from "./termsUi.js";
 
 let drag = null;
-const clip = { mode: null, block: null };
+const clip = { mode: null, block: null, list: null };
 const fit = (el) => {
   el.style.height = "auto";
   el.style.height = `${el.scrollHeight}px`;
@@ -84,7 +84,8 @@ const applyHues = (el, { c, bg }) => {
   if (typeof bg === "number") el.style.setProperty("--blk-bg-h", bg);
 };
 const PLACEHOLDER = { h1: "Heading 1", h2: "Heading 2", h3: "Heading 3", h4: "Heading 4", quote: "Quote", callout: "Type something\u2026", code: "Code", bullet: "List", numbered: "List", todo: "To-do", toggle: "Toggle" };
-const handleIcon = () => h("span", { class: "handle-icon" }, ico("menu"));
+// the check shows instead of the \u2261 while the block is part of a multi-selection (see .msel in style.css)
+const handleIcon = () => h("span", { class: "handle-icon" }, h("span", { class: "hi-menu" }, ico("menu")), h("span", { class: "hi-check" }, ico("square-check")));
 export function createBlockEditor(container, ctx) {
   container.blocks = normalizeBlocks(container.blocks);
   const root = h("div", { class: "blocks" });
@@ -99,9 +100,100 @@ export function createBlockEditor(container, ctx) {
     selId = id;
     if (id) root.querySelector(`.blk-wrap[data-id="${id}"] > .blk-row`)?.classList.add("sel");
   }
+  // Multi-selection: ids of the picked blocks, the range anchor, "selection mode" (taps toggle; started from the block menu) and
+  // the "N selected" bar. Top-level and nested blocks of this editor only; a block inside a selected block is acted on with it.
+  const multi = new Set();
+  let anchorId = null;
+  let lastLine = null;
+  let selMode = false;
+  let bar = null;
+  let barWatch = 0;
+  const selectedList = () => {
+    const out = [];
+    const pick = (list) => {
+      for (const b of list) {
+        if (multi.has(b.id)) out.push(b);
+        else if (b.children?.length) pick(b.children);
+      }
+    };
+    pick(container.blocks);
+    return out;
+  };
+  const dropBar = () => {
+    bar?.remove();
+    bar = null;
+    clearInterval(barWatch);
+  };
+  function paintSel() {
+    if (!root.isConnected && bar) return dropBar();
+    for (const id of [...multi]) if (!find(container.blocks, id)) multi.delete(id);
+    if (!multi.size) {
+      selMode = false;
+      anchorId = null;
+    }
+    root.querySelectorAll(".blk-row.msel").forEach((r) => r.classList.remove("msel"));
+    for (const id of multi) root.querySelector(`.blk-wrap[data-id="${id}"] > .blk-row`)?.classList.add("msel");
+    if (!multi.size) return dropBar();
+    const n = selectedList().length;
+    if (!bar) {
+      const btn = (label, icon, run, cls = "") => h("button", { type: "button", class: `sb-btn${cls}`, onClick: run }, ico(icon), h("span", {}, label));
+      bar = h("div", { class: "blk-selbar", role: "toolbar", "aria-label": "Selected blocks" },
+        h("span", { class: "sb-n", "aria-live": "polite" }),
+        btn("Delete", "trash", () => actions.removeMany(selectedList()), " danger"),
+        btn("Duplicate", "copy", () => actions.duplicateMany(selectedList())),
+        btn("Copy", "clipboard", () => actions.copyMany(selectedList())),
+        btn("Cut", "scissors", () => actions.copyMany(selectedList(), true)),
+        btn("Clear", "x", () => clearSel()));
+      document.body.append(bar);
+      barWatch = setInterval(() => {
+        if (!root.isConnected) {
+          multi.clear();
+          dropBar();
+        }
+      }, 500);
+    }
+    bar.querySelector(".sb-n").textContent = `${n} selected`;
+  }
+  function clearSel() {
+    if (!multi.size) return;
+    multi.clear();
+    paintSel();
+  }
+  function addSel(b) {
+    if (!b || b.type === "column") return;
+    multi.add(b.id);
+  }
+  /** Shift+click: every block from the anchor (the line you were on) to `b` in reading order. */
+  function extendSel(b) {
+    const o = order();
+    const from = o.findIndex((x) => x.id === (multi.size ? anchorId : null) || x.id === (multi.size ? null : lastLine));
+    const to = o.indexOf(b);
+    if (from < 0 || to < 0) {
+      multi.clear();
+      addSel(b);
+      anchorId = b.id;
+    } else {
+      multi.clear();
+      for (const x of o.slice(Math.min(from, to), Math.max(from, to) + 1)) addSel(x);
+    }
+    paintSel();
+  }
+  function toggleSel(b) {
+    if (multi.has(b.id)) multi.delete(b.id);
+    else {
+      addSel(b);
+      anchorId = b.id;
+    }
+    paintSel();
+  }
   function save() {
     ctx.persist(container);
     ctx.changed();
+  }
+  /** The block menu; on a selected block of a multi-selection it acts on all the selected blocks. */
+  function openMenuFor(anchor, b, extra = {}) {
+    const list = multi.size > 1 && multi.has(b.id) ? selectedList() : null;
+    return openBlockMenu(anchor, b, inst, actions, { ...extra, multi: list });
   }
   function redraw(focus) {
     closeSlash();
@@ -140,7 +232,7 @@ export function createBlockEditor(container, ctx) {
   function blockEl(b, parent, nums) {
     const wrap = h("div", { class: "blk-wrap", "data-id": b.id, "data-alias": b.alias || null });
     const col = colorOf(b);
-    const row = h("div", { class: `blk-row t-${b.type}${col.cls}${b.id === selId ? " sel" : ""}` });
+    const row = h("div", { class: `blk-row t-${b.type}${col.cls}${b.id === selId ? " sel" : ""}${multi.has(b.id) ? " msel" : ""}` });
     applyHues(row, col);
     if (!ctx.locked) {
       const handle = h("div", {
@@ -150,15 +242,15 @@ export function createBlockEditor(container, ctx) {
         draggable: "true",
         title: handleTitle(),
         "aria-label": "Block options",
-        onClick: () => openBlockMenu(handle, b, inst, actions),
+        onClick: () => openMenuFor(handle, b),
         onKeydown: (e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            openBlockMenu(handle, b, inst, actions);
+            openMenuFor(handle, b);
           }
         },
         onDragstart: (e) => {
-          drag = { id: b.id, inst };
+          drag = { id: b.id, inst, ids: multi.has(b.id) && multi.size > 1 ? selectedList().map((x) => x.id) : null };
           e.dataTransfer.setData("text/plain", b.id);
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setDragImage?.(row, 0, 0);
@@ -893,6 +985,11 @@ export function createBlockEditor(container, ctx) {
     });
     return refs;
   };
+  const applyColor = (b, key, value) => {
+    if (b.type === "callout" && b.preset) setLook(b, key, value === "default" ? null : value);
+    else if (value === "default") delete b[key];
+    else b[key] = value;
+  };
   const actions = {
     save,
     redraw,
@@ -902,11 +999,75 @@ export function createBlockEditor(container, ctx) {
       redraw({ id: b.id, pos: "end" });
     },
     setColor(b, key, value) {
-      if (b.type === "callout" && b.preset) setLook(b, key, value === "default" ? null : value);
-      else if (value === "default") delete b[key];
-      else b[key] = value;
+      applyColor(b, key, value);
       save();
       redraw();
+    },
+    turnIntoMany(list, entry) {
+      let n = 0;
+      for (const b of list) if ((isTexty(b) || b.type === "code") && convert(b, entry.type || entry.id, entry.props || {})) n++;
+      if (!n) return toast("Those blocks can't be converted.", "error");
+      save();
+      redraw();
+    },
+    setColorMany(list, key, value) {
+      for (const b of list) if (isTexty(b)) applyColor(b, key, value);
+      save();
+      redraw();
+    },
+    /** Selection mode: tap blocks to pick them (for touch, where there is no Shift or Ctrl). */
+    select(b) {
+      selMode = true;
+      multi.clear();
+      addSel(b);
+      anchorId = b.id;
+      document.activeElement?.blur?.();
+      paintSel();
+    },
+    clearSelect: clearSel,
+    async removeMany(list) {
+      if (!list.length) return;
+      const o = order();
+      const first = o.indexOf(list[0]);
+      for (const b of list) {
+        for (const pb of subtreeRefs(b)) await ctx.trashRef(pb.ref);
+        remove(container.blocks, b.id);
+      }
+      multi.clear();
+      save();
+      const prev = o.slice(0, first).reverse().find((x) => find(container.blocks, x.id) && focusable(x));
+      redraw(prev ? { id: prev.id, pos: "end" } : null);
+      paintSel();
+    },
+    async duplicateMany(list) {
+      const copies = [];
+      for (const b of list) {
+        const copy = cloneBlock(b);
+        for (const pb of subtreeRefs(copy)) pb.ref = (await ctx.duplicateRef(pb.ref))?.id ?? pb.ref;
+        insertAfter(container.blocks, b.id, copy);
+        copies.push(copy);
+      }
+      multi.clear();
+      for (const c of copies) addSel(c);
+      anchorId = copies[0]?.id ?? null;
+      save();
+      redraw();
+      paintSel();
+    },
+    async copyMany(list, cut = false) {
+      if (!list.length) return;
+      clip.mode = cut ? "cut" : "copy";
+      clip.list = JSON.parse(JSON.stringify(list));
+      clip.block = clip.list[0];
+      try {
+        const inline = await inlineResolver(ctx, blockTexts(list));
+        await navigator.clipboard.writeText(blocksToMarkdown(list, { ...mdCtx, inline }));
+      } catch {
+      }
+      if (cut) {
+        if (list.length === 1) await actions.remove(list[0]);
+        else await actions.removeMany(list);
+      } else toast(list.length === 1 ? "Block copied." : `${list.length} blocks copied.`);
     },
     async duplicate(b) {
       const copy = cloneBlock(b);
@@ -928,28 +1089,28 @@ export function createBlockEditor(container, ctx) {
       save();
       redraw(prev && prev.id !== b.id ? { id: prev.id, pos: "end" } : null);
     },
-    async copy(b, cut = false) {
-      clip.mode = cut ? "cut" : "copy";
-      clip.block = JSON.parse(JSON.stringify(b));
-      try {
-        const inline = await inlineResolver(ctx, blockTexts([b]));
-        await navigator.clipboard.writeText(blocksToMarkdown([b], { ...mdCtx, inline }));
-      } catch {
-      }
-      if (cut) await actions.remove(b);
-      else toast("Block copied.");
+    copy(b, cut = false) {
+      return actions.copyMany([b], cut);
     },
     async paste(b) {
       if (!clip.block) return toast("Nothing copied yet. Use Copy or Cut on a block first.");
-      const nb = cloneBlock(clip.block);
-      for (const pb of subtreeRefs(nb)) {
-        if (clip.mode === "cut") await ctx.restoreRef(pb.ref);
-        else pb.ref = (await ctx.duplicateRef(pb.ref))?.id ?? pb.ref;
+      const made = [];
+      for (const src of clip.list ?? [clip.block]) {
+        const nb = cloneBlock(src);
+        for (const pb of subtreeRefs(nb)) {
+          if (clip.mode === "cut") await ctx.restoreRef(pb.ref);
+          else pb.ref = (await ctx.duplicateRef(pb.ref))?.id ?? pb.ref;
+        }
+        made.push(nb);
       }
-      if (clip.mode === "cut") clip.block = null;
-      insertAfter(container.blocks, b.id, nb);
+      if (clip.mode === "cut") clip.block = clip.list = null;
+      let at = b.id;
+      for (const nb of made) {
+        insertAfter(container.blocks, at, nb);
+        at = nb.id;
+      }
       save();
-      redraw({ id: focusable(nb) ? nb.id : b.id });
+      redraw({ id: focusable(made[0]) ? made[0].id : b.id });
     },
     async moveToPage(b, pageId) {
       const target = await ctx.ws.getPage(pageId);
@@ -1038,7 +1199,7 @@ export function createBlockEditor(container, ctx) {
       return el && row.contains(el) && el.closest(".blk-row") === row ? el : null;
     };
     row.addEventListener("dragover", (e) => {
-      if (!drag || drag.id === b.id) return;
+      if (!drag || drag.id === b.id || drag.ids?.includes(b.id)) return;
       e.preventDefault();
       e.stopPropagation();
       const col = colAt(e);
@@ -1063,6 +1224,7 @@ export function createBlockEditor(container, ctx) {
   }
   /** Drop at a block's side: the two sit in columns (or the block gets a new column next to the one it is in). */
   function dropBeside(from, target, side) {
+    if (from.ids?.length > 1) return dropBlock(from, target, side === "left" ? "before" : "after");
     const srcList = from.inst.container.blocks;
     const src = find(srcList, from.id);
     if (!src || src.block.type === "column" || src.block.id === target.id) return;
@@ -1082,7 +1244,24 @@ export function createBlockEditor(container, ctx) {
     save();
     redraw();
   }
+  /** Move the selected blocks together (kept in their order) to `pos` of `target`. */
+  function moveMany(ids, target, pos) {
+    const blocks = ids.map((id) => find(container.blocks, id)?.block).filter(Boolean);
+    if (!blocks.length || blocks.some((x) => x.id === target.id || x.children && find(x.children, target.id))) return;
+    let at = target.id;
+    let n = 0;
+    for (const x of blocks) {
+      if (!move(container.blocks, x.id, at, pos)) continue;
+      n++;
+      if (pos === "after") at = x.id;
+    }
+    if (!n) return;
+    save();
+    redraw();
+    paintSel();
+  }
   function dropBlock(from, target, pos) {
+    if (from.inst === inst && from.ids?.length > 1) return moveMany(from.ids, target, pos);
     if (from.inst === inst) {
       if (move(container.blocks, from.id, target.id, pos)) {
         save();
@@ -1103,6 +1282,7 @@ export function createBlockEditor(container, ctx) {
     save();
     redraw();
   }
+  wireMulti();
   wireSelection();
   wireBlockContextMenu();
   /** The row of this editor that holds `t` (a block inside a synced block belongs to the synced block's own editor). */
@@ -1114,6 +1294,64 @@ export function createBlockEditor(container, ctx) {
   function blockOfRow(row) {
     const id = row?.closest(".blk-wrap")?.dataset.id;
     return id ? find(container.blocks, id)?.block ?? null : null;
+  }
+  /**
+   * Multi-select input. Shift+click extends from the current line, Ctrl/Cmd+click toggles one block, and in selection mode (from
+   * the block menu's Select, for touch) a plain tap toggles. Text being edited keeps its own Shift / Ctrl behaviour. Delete,
+   * Ctrl+C / X / D and Esc work while blocks are selected and no field has focus.
+   */
+  function wireMulti() {
+    const NATIVE = "textarea,input,select,[contenteditable],a[href]";
+    const hit = (e) => {
+      if (ctx.locked || e.button > 0 || e.target.closest?.(".blocks") !== root) return null;
+      const row = ownRow(e.target);
+      const b = blockOfRow(row);
+      if (!b || b.type === "column") return null;
+      const gut = !!e.target.closest(".gutter");
+      const mod = e.shiftKey || e.ctrlKey || e.metaKey;
+      if (!mod && !selMode) return null;
+      if (!gut && !selMode && e.target.closest(NATIVE)) return null;
+      return { b, gut, mod };
+    };
+    root.addEventListener("pointerdown", () => {
+      lastLine = selId;
+    }, true);
+    root.addEventListener("mousedown", (e) => {
+      const t = hit(e);
+      if (!t || t.gut && !t.mod) return; // a plain press on a handle may start a drag
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+    root.addEventListener("click", (e) => {
+      const t = hit(e);
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      window.getSelection?.()?.removeAllRanges();
+      document.activeElement?.blur?.();
+      if (e.shiftKey) extendSel(t.b);
+      else toggleSel(t.b);
+    }, true);
+    const onKey = (e) => {
+      if (!root.isConnected) return document.removeEventListener("keydown", onKey, true);
+      if (!multi.size || e.defaultPrevented || e.isComposing) return;
+      if (e.target.closest?.("textarea,input,select,[contenteditable]") || document.querySelector(".menu, .modal-overlay, .color-pop")) return;
+      const key = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      const run = (fn) => {
+        e.preventDefault();
+        e.stopPropagation();
+        fn(selectedList());
+      };
+      if (key === "escape") run(clearSel);
+      else if (key === "delete" || key === "backspace") run(actions.removeMany);
+      else if (mod && key === "d") run(actions.duplicateMany);
+      else if (mod && (key === "c" || key === "x")) {
+        if (key === "c" && window.getSelection?.()?.toString()) return;
+        run((l) => actions.copyMany(l, key === "x"));
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
   }
   /** Track the selected line: focus or a press inside a block selects it; a press outside the editor (and its menus) clears it. */
   function wireSelection() {
@@ -1162,7 +1400,7 @@ export function createBlockEditor(container, ctx) {
     const open = (row, anchor, target = null) => {
       const b = blockOf(row);
       if (!b) return false;
-      return !!openBlockMenu(anchor, b, inst, actions, { target });
+      return !!openMenuFor(anchor, b, { target });
     };
     // native menu stays on text fields, edit mode, links and selected text (the handle always gets the block menu)
     const native = (t, touch) => {
