@@ -6,6 +6,7 @@
 // usage: PORT=8093 node -r ./work/test/e2e/csp-watch.cjs work/test/e2e/storage-switch.cjs   (Playwright, dev-only)
 const { chromium } = require("playwright");
 const fs = require("fs");
+const { seedIdb } = require("./seed-idb.cjs");
 const path = require("path");
 
 const root = path.resolve(__dirname, "../../..");
@@ -77,6 +78,16 @@ async function toFulfill(res) {
     page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errs.push(`console: ${m.text()}`));
     await page.goto(APP);
     await page.waitForSelector(".side-item");
+    // a small own workspace instead of the ~108-record starter: the first Drive copy then ends within seconds
+    const T0 = 1_700_000_000_000;
+    await seedIdb(page, { pages: [
+      { id: "repo1", type: "repo", title: "Notes", name: "notes", parentId: null, createdAt: T0, updatedAt: T0, blocks: [] },
+      { id: "doc1", type: "doc", title: "First", parentId: "repo1", order: 1, createdAt: T0, updatedAt: T0, blocks: [] },
+      { id: "doc2", type: "doc", title: "Second", parentId: "repo1", order: 2, createdAt: T0, updatedAt: T0, blocks: [] }
+    ] });
+    await page.goto(APP + "#page-doc1");
+    await page.reload();
+    await page.waitForSelector('.side-item[data-id="doc1"]');
 
     const ensureDialog = async () => {
       if (!(await page.locator(".storage-dialog").count())) {

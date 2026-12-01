@@ -67,15 +67,16 @@ const tree = (page) => page.evaluate(async () => {
     await page.locator(".menu-item", { hasText: "Folder as main" }).click();
     await page.waitForSelector(".loc-row.main", { timeout: 8000 });
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(500);
-    let t = await tree(page);
+    let t = {};
+    for (let i = 0; i < 20; i++) { await page.waitForTimeout(500); t = await tree(page); if (Object.keys(t).some((k) => /\/files\/img-[0-9a-f]{32}\.png$/.test(k))) break; }
     const keys = Object.keys(t);
     const manifest = JSON.parse(t["denotation.json"]?.text ?? "{}");
     if (manifest.layout !== 2) fail(`manifest layout is ${manifest.layout}`);
     if (keys.some((k) => /^(pages|rows|tombstones)\//.test(k))) fail(`flat folders written: ${keys.filter((k) => /^(pages|rows)\//.test(k)).join(", ")}`);
     const repoFiles = keys.filter((k) => /^[^/]+\/repo\.json$/.test(k));
     if (!repoFiles.length) fail("no <repository>/repo.json");
-    const pageFile = keys.find((k) => /\/pages\/.+\.json$/.test(k) && /Gallery/.test(t[k].text ?? ""));
+    const isGallery = (k) => /\/pages\/.+\.json$/.test(k) && (() => { try { return JSON.parse(t[k].text).title === "Gallery"; } catch { return false; } })();
+    const pageFile = keys.find(isGallery);
     if (!pageFile) fail("the Gallery page is not in a repository folder");
     const legacyPng = keys.find((k) => /\/files\/img-[0-9a-f]{32}\.png$/.test(k));
     if (!legacyPng) fail("the embedded picture did not move into files/");
@@ -98,7 +99,7 @@ const tree = (page) => page.evaluate(async () => {
       const k = Object.keys(t).find((x) => x.endsWith(`/files/${side.id}.png`));
       if (!k) fail("uploaded original bytes missing");
       else if (!t[k].b64 || Buffer.compare(Buffer.from(t[k].b64, "base64"), PNG) !== 0) fail("uploaded original is not byte-identical");
-      const pageJson = JSON.parse(t[Object.keys(t).find((x) => /\/pages\/.+\.json$/.test(x) && /Gallery/.test(t[x].text ?? ""))].text);
+      const pageJson = JSON.parse(t[Object.keys(t).find((x) => /\/pages\/.+\.json$/.test(x) && JSON.parse(t[x].text).title === "Gallery")].text);
       if (!pageJson.blocks.some((b) => b.file === `file:${side.id}`)) fail("page does not refer to the uploaded file");
     }
     // unchanged files are not rewritten by another sync

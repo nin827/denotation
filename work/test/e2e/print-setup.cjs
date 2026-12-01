@@ -110,7 +110,7 @@ const url = `http://127.0.0.1:${PORT}/source/app/index.html`;
 
   // 6. Print Mode prints with the repository's page size and paper colour
   await page.locator(".act-more").click();
-  await page.locator(".menu-item", { hasText: "Show:" }).hover();
+  await page.locator(".menu-item", { hasText: "Show:" }).click();
   await page.locator(".menu-item", { hasText: "Print mode" }).click();
   await page.waitForFunction(() => document.documentElement.dataset.print === "1");
   const sheets = await page.evaluate(() => [...document.adoptedStyleSheets].map((s) => [...s.cssRules].map((r) => r.cssText).join(" ")).join(" "));

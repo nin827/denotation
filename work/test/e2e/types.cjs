@@ -14,7 +14,7 @@ const server = require("./serve.cjs")(root, PORT);
   const check = (ok, msg) => { if (!ok) fails.push(msg); };
   page.on("pageerror", (e) => fails.push(`pageerror: ${e.message}`));
   await page.goto(`http://127.0.0.1:${PORT}/source/app/index.html`);
-  await page.waitForSelector(".side-item");
+  await page.waitForSelector(".side-item", { state: "attached" });
   // an in-page fake repository: types + two json columns + the changes the panel asks to save
   await page.evaluate(async () => {
     const lib = await import("/source/app/js/typeLibrary.js");
@@ -97,8 +97,10 @@ const server = require("./serve.cjs")(root, PORT);
   check(/name/.test(out.formText) && !out.idKeys.some((k) => out.formText.includes(k)), "the form shows names, never ids");
   // ---- the real wiring: sidebar menu -> Types dialog, column editor type source, cell editing, rename keeps values ----
   await page.reload();
-  await page.waitForSelector(".side-item");
+  await page.waitForSelector(".side-item", { state: "attached" });
+  const openSide = async () => { if (await page.locator("#side-open").isVisible().catch(() => false)) await page.locator("#side-open").click(); };
   const openTypes = async () => {
+    await openSide();
     await page.locator(".act-more").click();
     await page.locator(".menu-item", { hasText: "Repository:" }).click();
     await page.locator(".menu-item", { hasText: "Other:" }).click();
@@ -117,18 +119,19 @@ const server = require("./serve.cjs")(root, PORT);
   await page.locator(".ty-card[data-type='Unit'] button.primary").click();
   await page.waitForSelector(".toast");
   await page.locator(".modal-actions button", { hasText: "Close" }).click();
+  await openSide();
   await page.locator(".side-item", { hasText: "Column type demo" }).first().click();
   await page.waitForSelector(".db-table", { timeout: 8000 }).catch(async () => { await page.screenshot({ path: "/tmp/claude-0/s/types-debug.png" }); throw new Error("database did not open"); });
   await page.locator(".db-table .add-col").click();
   await page.waitForSelector(".modal");
-  await page.locator(".modal input.col-name").fill("Stats");
+  await page.locator(".modal input.col-name").fill("stats"); // column names are lowercase identifiers now
   await page.locator(".modal select.col-type").first().selectOption("json");
   await page.waitForSelector(".modal select.col-type-source");
   check(await page.locator(".modal select.col-type-source option", { hasText: "Linked: Unit" }).count() === 1, "the column editor lists the library type");
   await page.locator(".modal select.col-type-source").selectOption({ label: "Linked: Unit" });
   await page.locator(".modal-actions .primary").click();
   await page.waitForSelector(".modal", { state: "detached" });
-  const idx = await page.evaluate(() => [...document.querySelectorAll(".db-table th.col-head")].findIndex((th) => th.textContent.includes("Stats")));
+  const idx = await page.evaluate(() => [...document.querySelectorAll(".db-table th.col-head")].findIndex((th) => th.textContent.startsWith("stats")));
   const cell = () => page.locator(".db-table tbody tr").first().locator("td").nth(idx);
   await cell().click();
   await cell().locator("button").first().click().catch(() => {});
@@ -154,7 +157,7 @@ const server = require("./serve.cjs")(root, PORT);
   const live = await page.locator(".db-table").innerText();
   check(/title: Ava/.test(live), `the open table follows the rename without a reload (${live.slice(-80)})`);
   // unlink: the column keeps its own copy of the type, values unchanged
-  await page.locator(".db-table th.col-head", { hasText: "Stats" }).click({ button: "right" });
+  await page.locator(".db-table th.col-head", { hasText: /^stats/ }).click({ button: "right" });
   await page.locator(".menu-item", { hasText: "Edit column\u2026" }).click();
   await page.waitForSelector(".modal select.col-type-source");
   await page.locator(".modal select.col-type-source").selectOption("own");

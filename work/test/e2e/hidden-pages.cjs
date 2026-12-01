@@ -40,6 +40,7 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
 
     // hide via the sidebar right-click menu
     await row(title).first().click({ button: "right" });
+    await page.locator(".menu-item", { hasText: "Other:" }).click();
     await page.locator(".menu-item", { hasText: "Hide from sidebar" }).click();
     await page.waitForFunction((t) => ![...document.querySelectorAll(".side-list .side-item .side-text")].some((e) => e.textContent === t), title);
     ok(await row(title).count() === 0, "hidden page still in the sidebar");
@@ -50,12 +51,10 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     ok(await page.locator(".page-title").inputValue() === title, "hidden page did not open by URL");
     await shot(page, "hidden-badge");
 
-    // Show: Hidden Files (hover opens it, click works too) shows it dimmed
+    // Show: Hidden Files shows it dimmed
     await page.locator(".act-more").click();
-    const show = page.locator(".menu-item", { hasText: "Show:" });
-    await show.hover();
-    await page.waitForSelector(".menu-item[role=menuitemcheckbox]", { timeout: 2000 }).catch(() => fails.push("Show: did not open on hover"));
-    if (!(await page.locator(".menu-item[role=menuitemcheckbox]").count())) await show.click();
+    await page.locator(".menu-item", { hasText: "Show:" }).click(); // opens by click (hover-open is no longer used here)
+    await page.waitForSelector(".menu-item[role=menuitemcheckbox]", { timeout: 2000 });
     await page.locator(".menu-item", { hasText: "Hidden files" }).click();
     ok(await page.locator(".menu-item[aria-checked='true']", { hasText: "Hidden files" }).count() === 1, "Hidden Files has no checkmark");
     await page.keyboard.press("Escape");

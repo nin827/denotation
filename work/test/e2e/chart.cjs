@@ -289,7 +289,9 @@ async function run(browser, { phone = false } = {}) {
   if (!phone) await check("desktop: the editor is a popover next to the chip, not centred; Esc closes it", async () => {
     await dismissToasts();
     const chip = page.locator(".ichip-chart").first();
-    const cb = await chip.boundingBox();
+    await chip.waitFor({ state: "visible" });
+    let cb = null; // the chip may be mid re-render right after the previous check: retry until it has a box
+    for (let i = 0; i < 20 && !cb; i++) { cb = await chip.boundingBox(); if (!cb) await page.waitForTimeout(150); }
     await chip.click();
     await page.waitForSelector(".aed .chart-ed");
     await page.waitForTimeout(300);
