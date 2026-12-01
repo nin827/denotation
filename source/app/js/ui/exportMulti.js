@@ -153,13 +153,23 @@ export function itemsEditor(src, state, onChange, opts, onPreview = () => {}) {
     fill();
     setTimeout(() => search.focus(), 0);
   }
-  return h("div", { class: "ex-items-box" },
+  const box = h("div", { class: "ex-items-box" },
     h("div", { class: "ex-items-head" }, h("strong", {}, "Items"), h("button", { type: "button", "aria-expanded": String(!!state.adding), onClick: () => {
       state.adding = !state.adding;
       onChange();
     } }, ico("plus"), " Add")),
-    state.items.length ? h("ul", { class: "ex-items", role: "list" }, rows) : h("p", { class: "hint" }, "Nothing selected yet. Use Add to choose pages and databases."),
+    state.items.length ? h("ul", { class: "ex-items", role: "list" }, rows) : h("p", { class: "hint ex-empty", role: "status" }, "Nothing selected yet. Use Add to choose a page or database to export."),
     panel);
+  // The window's Export button belongs to the caller: with nothing to export it is disabled and says why.
+  setTimeout(() => {
+    const go = box.closest(".modal")?.querySelector(".modal-actions button.primary");
+    if (!go || !/^Export/.test(go.textContent)) return;
+    const none = !state.items.length;
+    go.disabled = none;
+    if (none) go.title = "Add a page or database first";
+    else go.removeAttribute("title");
+  }, 0);
+  return box;
 }
 
 /** Thrown when the PDF writer module cannot be loaded. */

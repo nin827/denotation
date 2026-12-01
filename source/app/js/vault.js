@@ -477,6 +477,19 @@ async function importMarkdown(ws, input, { name, parentId }) {
   const order = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
   if (![...byPath.keys()].some((p) => /^(md|markdown|csv|tsv)$/.test(extOf(p)))) {
+    const jsons = files.filter((f) => extOf(f.path) === "json");
+    if (jsons.length) {
+      let valid = false;
+      for (const f of jsons) {
+        try {
+          JSON.parse(asText(f.data));
+          valid = true;
+        } catch {
+          // not JSON
+        }
+      }
+      throw new Error(valid ? "This file isn't a Denotation backup." : "This file isn't a Denotation backup (it isn't valid JSON).");
+    }
     throw new Error("Nothing to import: no Markdown, CSV or Denotation files found.");
   }
   const rootId = parentId ?? (await ws.createPage({ type: "repo", title: name })).id;

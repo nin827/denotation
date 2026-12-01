@@ -116,6 +116,7 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: calc(var(--ra
 #side-open {
   position: fixed; z-index: 15; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
   top: max(10px, env(safe-area-inset-top, 0px)); left: max(10px, env(safe-area-inset-left, 0px));
+  background: var(--bg); border: 1px solid var(--border); box-shadow: var(--shadow-float); /* stays readable over text that scrolls beneath it */
 }
 @media (max-width: 700px) { #main { padding-block: 24px; } #app:not([data-side="pinned"]) #main { padding-top: 56px; } }
 
@@ -175,6 +176,11 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: calc(var(--ra
 .page-icon.empty { color: var(--muted); opacity: .6; display: inline-flex; align-items: center; justify-content: center; width: calc(1em + 8px); height: calc(1em + 4px); }
 .page-icon.empty .row-icon-ph { font-size: 0; display: block; width: 14px; height: 2px; border-radius: 1px; background: currentColor; } /* a centred bar: the "—" glyph sits low in some fonts */
 .page-icon.empty:hover, .page-icon.empty:focus-visible { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { /* with a mouse the placeholder only shows near the title; touch always shows it */
+  .page-icon.empty { opacity: 0; }
+  .title-row:hover .page-icon.empty, .title-row:focus-within .page-icon.empty { opacity: .6; }
+  .page-icon.empty:hover, .page-icon.empty:focus-visible { opacity: 1; }
+}
 .page-title { flex: 1; min-width: 0; border: 0; background: transparent; font-size: clamp(1.45rem, 6.2vw, 2rem); font-weight: 700; padding: 0; margin-bottom: 12px; text-overflow: ellipsis; }
 .page-title:focus { outline: none; }
 .hint { color: var(--muted); font-size: var(--fs-md); margin: 4px 0 12px; }
@@ -271,6 +277,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .tbl input.cell.head { font-weight: 650; }
 
 .cols { display: flex; gap: var(--sp-16); align-items: stretch; }
+/* columns stay visible while editing: a faint dashed outline, and a hint in a column that holds only an empty line */
+.cols > .col { outline: 1px dashed color-mix(in srgb, var(--muted) 50%, transparent); outline-offset: 2px; border-radius: var(--r-xs); }
+.cols > .col:focus-within, .cols:hover > .col { outline-color: var(--accent); }
+.col > .blk-wrap:only-child > .blk-row.t-p .rendered:empty::before { content: "Drop blocks here"; color: var(--muted); }
 .col.drop-into { box-shadow: inset 0 -2px 0 var(--accent); }
 .col { flex: 1 1 0; min-width: 0; padding-left: 26px; margin-left: -26px; }
 .col:first-child { padding-left: 0; margin-left: 0; }
@@ -1573,3 +1583,7 @@ td.cell-key-bad .key-flag svg { width: 14px; height: 14px; }
 .side-footer .sync-status { display: flex; align-items: flex-start; gap: var(--sp-6); width: 100%; text-align: left; background: var(--bg-hover); border-color: transparent; }
 .side-footer .sync-status .icon-svg { flex: none; margin-top: .2em; }
 .side-footer .sync-status-text { min-width: 0; overflow-wrap: anywhere; }
+
+/* Settings: no sticky hover on touch; Reset Appearance spacing */
+@media (hover: none) { .set-nav-item:hover { background: transparent; } }
+.set-reset-appearance { margin-top: var(--sp-8); }

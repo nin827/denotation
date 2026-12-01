@@ -86,6 +86,7 @@ const applyHues = (el, { c, bg }) => {
 const PLACEHOLDER = { h1: "Heading 1", h2: "Heading 2", h3: "Heading 3", h4: "Heading 4", quote: "Quote", callout: "Type something\u2026", code: "Code", bullet: "List", numbered: "List", todo: "To-do", toggle: "Toggle" };
 // the check shows instead of the \u2261 while the block is part of a multi-selection (see .msel in style.css)
 const handleIcon = () => h("span", { class: "handle-icon" }, h("span", { class: "hi-menu" }, ico("menu")), h("span", { class: "hi-check" }, ico("square-check")));
+let undoSlot = null; // the last delete / cut: { owner: editor instance, u }
 export function createBlockEditor(container, ctx) {
   container.blocks = normalizeBlocks(container.blocks);
   const root = h("div", { class: "blocks" });
@@ -189,6 +190,39 @@ export function createBlockEditor(container, ctx) {
   function save() {
     ctx.persist(container);
     ctx.changed();
+  }
+  // Undo for deleted / cut blocks: each removed block remembers its parent and index. Undo puts it back there (and
+  // un-trashes its sub-pages) without touching any other edit. Ctrl/Cmd+Z does the same until you type again.
+  function captureRemoval(list, verb) {
+    const entries = list.map((b) => {
+      const r = find(container.blocks, b.id);
+      return r ? { block: JSON.parse(JSON.stringify(b)), parentId: r.parent?.id ?? null, index: r.index } : null;
+    }).filter(Boolean);
+    return { entries, verb, used: false };
+  }
+  async function undoRemoval(u) {
+    if (u.used) return;
+    u.used = true;
+    if (undoSlot?.u === u) undoSlot = null;
+    const back = [];
+    for (const e of u.entries) {
+      const parent = e.parentId ? find(container.blocks, e.parentId)?.block : null;
+      const list = parent ? (parent.children ?? (parent.children = [])) : container.blocks;
+      const idx = Math.min(e.index, list.length);
+      const lone = list.length === 1 && list[0].type === "p" && !list[0].text && !list[0].children?.length;
+      if (lone && idx === 0) list.splice(0, 1, e.block);
+      else list.splice(idx, 0, e.block);
+      back.push(e.block);
+    }
+    for (const b of back) for (const pb of subtreeRefs(b)) await ctx.restoreRef(pb.ref);
+    save();
+    redraw();
+  }
+  function offerUndo(u) {
+    if (!u.entries.length) return;
+    undoSlot = { owner: inst, u };
+    const n = u.entries.length;
+    toast(n === 1 ? `Block ${u.verb}.` : `${n} blocks ${u.verb}.`, "info", { action: { label: "Undo", run: () => undoRemoval(u) }, sticky: false });
   }
   /** The block menu; on a selected block of a multi-selection it acts on all the selected blocks. */
   function openMenuFor(anchor, b, extra = {}) {
@@ -1025,10 +1059,11 @@ export function createBlockEditor(container, ctx) {
       paintSel();
     },
     clearSelect: clearSel,
-    async removeMany(list) {
+    async removeMany(list, verb = "deleted") {
       if (!list.length) return;
       const o = order();
       const first = o.indexOf(list[0]);
+      const undo = captureRemoval(list, verb);
       for (const b of list) {
         for (const pb of subtreeRefs(b)) await ctx.trashRef(pb.ref);
         remove(container.blocks, b.id);
@@ -1038,6 +1073,7 @@ export function createBlockEditor(container, ctx) {
       const prev = o.slice(0, first).reverse().find((x) => find(container.blocks, x.id) && focusable(x));
       redraw(prev ? { id: prev.id, pos: "end" } : null);
       paintSel();
+      offerUndo(undo);
     },
     async duplicateMany(list) {
       const copies = [];
@@ -1065,8 +1101,8 @@ export function createBlockEditor(container, ctx) {
       } catch {
       }
       if (cut) {
-        if (list.length === 1) await actions.remove(list[0]);
-        else await actions.removeMany(list);
+        if (list.length === 1) await actions.remove(list[0], "cut");
+        else await actions.removeMany(list, "cut");
       } else toast(list.length === 1 ? "Block copied." : `${list.length} blocks copied.`);
     },
     async duplicate(b) {
@@ -1081,13 +1117,15 @@ export function createBlockEditor(container, ctx) {
       save();
       redraw({ id: b.id, pos: "end" });
     },
-    async remove(b) {
+    async remove(b, verb = "deleted") {
+      const undo = captureRemoval([b], verb);
       for (const pb of subtreeRefs(b)) await ctx.trashRef(pb.ref);
       const o = order();
       const prev = o[o.indexOf(b) - 1] ?? o[o.indexOf(b) + 1];
       remove(container.blocks, b.id);
       save();
       redraw(prev && prev.id !== b.id ? { id: prev.id, pos: "end" } : null);
+      offerUndo(undo);
     },
     copy(b, cut = false) {
       return actions.copyMany([b], cut);
@@ -1479,6 +1517,21 @@ export function createBlockEditor(container, ctx) {
       }, true);
     }
   }
+  root.addEventListener("input", () => {
+    if (undoSlot?.owner === inst) undoSlot = null;
+  }, true);
+  const onUndoKey = (e) => {
+    if (!root.isConnected) return document.removeEventListener("keydown", onUndoKey, true);
+    if (undoSlot?.owner !== inst || e.defaultPrevented || e.isComposing || e.shiftKey || e.altKey) return;
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
+    const t = e.target;
+    if (t.closest?.("textarea,input,select,[contenteditable]") && !root.contains(t)) return;
+    if (document.querySelector(".menu, .modal-overlay, .color-pop")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    undoRemoval(undoSlot.u);
+  };
+  document.addEventListener("keydown", onUndoKey, true);
   redraw();
   return { el: root, root, redraw, focusBlock, container, inst };
 }

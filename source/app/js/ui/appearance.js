@@ -2,6 +2,7 @@ import { h, debounce } from "./dom.js";
 import { ico } from "../icons/index.js";
 import { config } from "../config.js";
 import { openModal } from "./modal.js";
+import { toast } from "./dialogs.js";
 import { currentInstallMode, onInstallChange, promptInstall, checkForUpdate } from "../pwa.js";
 import { setRemoteImageMode } from "./remoteImage.js";
 import {
@@ -119,6 +120,13 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
     if (redraw) draw();
   };
   const body = h("div", { class: "settings" });
+  // Only the Appearance tab's settings; privacy, the sidebar lock and the folds stay as they are. Undo restores the snapshot.
+  const APPEARANCE_KEYS = ["mode", "font", "customFont", "fontSize", "headingStep", "headingIntercept", "headingSpace", "accent", "longTitles", "titleLines"];
+  const resetAppearance = () => {
+    const before = Object.fromEntries(APPEARANCE_KEYS.map((k) => [k, cur[k]]));
+    set(Object.fromEntries(APPEARANCE_KEYS.map((k) => [k, DEFAULTS[k]])));
+    toast("Appearance reset to the defaults.", "info", { action: { label: "Undo", run: () => set(before) }, sticky: false });
+  };
   const modeControl = () => h(
     "div",
     { class: "seg", role: "group", "aria-label": "Theme value" },
@@ -360,7 +368,8 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
           cur.longTitles === "wrap" ? h("label", { class: "set-lines" }, "Up to ", h("select", { "aria-label": "Most lines", onChange: (e) => set({ titleLines: e.target.value }) },
             [1, 2, 3, 4].map((n) => h("option", { value: String(n), selected: cur.titleLines === n }, String(n)))), cur.titleLines === 1 ? " line" : " lines") : null),
         h("p", { class: "hint" }, cur.longTitles === "wrap" ? "Text beyond the last line is cut off with \u2026" : "A title too long for one line scrolls sideways (it stays still when reduced motion is on).")
-      )
+      ),
+      h("section", {}, h("button", { type: "button", class: "set-reset-appearance", title: "Put theme, font, sizes, accent and sidebar titles back to the defaults", onClick: resetAppearance }, ico("rotate-ccw"), " Reset Appearance"))
     ];
     if (id === "privacy") return [
       h(
@@ -399,7 +408,7 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
         type: "button",
         class: "set-nav-item",
         "data-tab": id,
-        "aria-current": id === tab ? "page" : null,
+        "aria-current": id === tab && (!phone() || drilled) ? "page" : null, // phone list: no pre-selected row, the drilled pane shows where you are
         tabindex: id === tab ? "0" : "-1",
         onClick: () => pick(id),
         onKeydown: (e) => {
@@ -431,10 +440,6 @@ export function openSettings({ prefs: prefs, onChange, extra = null, links = [] 
     title: "Settings",
     content: body,
     actions: [
-      { label: "Reset All", run: () => {
-        set({ ...DEFAULTS, sidebarLocked: cur.sidebarLocked, favOpen: cur.favOpen, tplOpen: cur.tplOpen, settingsTab: cur.settingsTab });
-        return false;
-      } },
       { label: "Done", class: "primary" }
     ]
   });

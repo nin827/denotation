@@ -72,6 +72,10 @@ const five = () => ["A", "B", "C", "D", "E"].map((t) => p(t.toLowerCase(), t));
     got = await texts();
     check(got === "A,E", `bar delete: ${got}`);
     check((await bar.count()) === 0, "bar gone after delete");
+    check(/3 blocks deleted/.test(await page.locator(".toast").innerText()), "delete shows a toast");
+    await page.locator(".toast button", { hasText: "Undo" }).click();
+    got = await texts();
+    check(got === "A,B,C,D,E", `toast Undo restores in place: ${got}`);
 
     // keyboard delete
     await load(five());
@@ -79,6 +83,9 @@ const five = () => ["A", "B", "C", "D", "E"].map((t) => p(t.toLowerCase(), t));
     await page.keyboard.press("Delete");
     got = await texts();
     check(got === "C,D,E", `Delete key: ${got}`);
+    await page.keyboard.press("Control+z");
+    got = await texts();
+    check(got === "A,B,C,D,E", `Ctrl+Z restores after Delete key: ${got}`);
 
     // drag a 2-block selection below E
     await load(five());
@@ -103,6 +110,18 @@ const five = () => ["A", "B", "C", "D", "E"].map((t) => p(t.toLowerCase(), t));
     await page.locator(".menu-item", { hasText: "Delete" }).click();
     got = await texts();
     check(got === "A,D,E", `menu delete: ${got}`);
+    await page.locator(".toast button", { hasText: "Undo" }).click();
+    got = await texts();
+    check(got === "A,B,C,D,E", `menu delete Undo: ${got}`);
+
+    // single block: menu Delete, then Ctrl+Z from inside a text field, and typing drops the shortcut
+    await load(five());
+    await row("C").locator(":scope > .gutter").click({ force: true });
+    await page.locator(".menu-item", { hasText: /^Delete/ }).click();
+    check(/Block deleted/.test(await page.locator(".toast").innerText()), "single delete toast");
+    await page.keyboard.press("Control+z");
+    got = await texts();
+    check(got === "A,B,C,D,E", `Ctrl+Z restores a single block: ${got}`);
 
     // the Select menu item starts selection mode; taps toggle
     await load(five());
@@ -125,6 +144,9 @@ const five = () => ["A", "B", "C", "D", "E"].map((t) => p(t.toLowerCase(), t));
     await page.keyboard.press("Enter");
     await page.waitForSelector(".col");
     check((await page.locator(".col").count()) === 2, "Columns inserts 2 columns");
+    const cb = await page.locator(".col").first().boundingBox();
+    check(cb.height > 20 && cb.width > 50, "empty column has a visible size");
+    check((await page.locator(".col").first().evaluate((el) => getComputedStyle(el).outlineStyle)) === "dashed", "empty column has a dashed outline");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(900); // let the page save before it is replaced
 
