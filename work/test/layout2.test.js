@@ -541,6 +541,26 @@ test("a backup in layout 2 is copy-only: foreign records stay, renames and files
   assert.equal(bak.exists("Notes/pages/d1.json"), false);
 });
 
+test("Back Up Now with nothing changed rewrites no record files; an edit rewrites only that record", async () => {
+  const main = fakeFs("Main");
+  const bak = fakeFs("Backup");
+  const a = device();
+  for (const p of WORKSPACE.pages) await a.cache.set("pages", p.id, p);
+  for (const r of WORKSPACE.rows) await a.cache.set("rows", r.id, r);
+  await a.adapter.connect(main);
+  await a.adapter.addLocation(bak, { role: "backup" });
+  const recWrites = () => bak.stats.writes;
+  const before = recWrites();
+  await a.adapter.backupNow();
+  await a.adapter.backupNow();
+  assert.equal(recWrites(), before, "an unchanged backup is not rewritten");
+  await a.cache.set("pages", "d1", { ...(await a.cache.get("pages", "d1")), title: "Intro 2", updatedAt: T0 + 50 });
+  const mid = recWrites();
+  await a.adapter.backupNow();
+  assert.equal(recWrites() - mid, 1, "only the edited record is written");
+  assert.equal(readJson(bak, "Notes/pages/d1.json").title, "Intro 2");
+});
+
 test("manual mode: connecting only reads (a flat location is not touched); Push migrates it", async () => {
   const dir = fakeFs("Vault");
   seedFlat(dir, WORKSPACE);

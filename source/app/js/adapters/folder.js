@@ -1292,6 +1292,7 @@ export function createFolderAdapter(cache, {
   }
   async function backupOnce(l) {
     if (l.role !== "backup" || !ready(l) || paused()) return;
+    if (l.state === "synced" || l.state === "error") setLoc(l, "syncing"); // shown as "Copying…" until it ends
     // Backups follow this device's setting (which follows the main); resume or start a job first.
     await inspect(l, await readManifestFile(l.provider));
     if (keyring && l.mode !== wantedMode()) {
@@ -1306,13 +1307,13 @@ export function createFolderAdapter(cache, {
     const now = Date.now();
     if (!l.known) {
       const records = new Map();
-      for (const col of COLS) for (const r of (await readRecords(l.provider, col, dek())).values()) records.set(keyOf(col, r.id), { collection: col, id: r.id, at: stamp(r) });
+      for (const col of COLS) for (const r of (await readRecords(l.provider, col, dek())).values()) records.set(keyOf(col, r.id), { collection: col, id: r.id, at: stamp(r), rec: r });
       const tombs = new Map((await readTombs(l.provider, now, dek())).tombs.map((t) => [keyOf(t.collection, t.id), t]));
       l.known = { records, tombs };
     }
     if (!main()) for (const t of await localTombs()) if (t.deletedAt < now - TOMBSTONE_TTL_MS) await cache.remove(TOMBS, t.id);
     const remote = { pages: [], rows: [] };
-    for (const r of l.known.records.values()) remote[r.collection].push({ id: r.id, updatedAt: r.at });
+    for (const r of l.known.records.values()) remote[r.collection].push(r.rec ?? { id: r.id, updatedAt: r.at });
     const local = {};
     for (const col of COLS) local[col] = await cache.list(col);
     const plan = planSync({ local, remote, localTombstones: (await localTombs()).map(fromCacheTomb), remoteTombstones: [...l.known.tombs.values()], direction: "push", now });
@@ -1325,7 +1326,7 @@ export function createFolderAdapter(cache, {
       getLocal: (c, id) => cache.get(c, id),
       putRemote: async (c, id, r) => {
         await writeRec(l, c, r);
-        l.known.records.set(keyOf(c, id), { collection: c, id, at: stamp(r) });
+        l.known.records.set(keyOf(c, id), { collection: c, id, at: stamp(r), rec: r });
       },
       removeRemote: async (c, id) => {
         await removeFile(l, recPath(c, id));
@@ -1363,7 +1364,8 @@ export function createFolderAdapter(cache, {
     const local = { pages: await cache.list("pages"), rows: await cache.list("rows") };
     if (files) await linkEmbeddedImages(cache, files, local);
     const remote = { pages: [], rows: [] };
-    for (const col of COLS) for (const e of loc.recs[col].values()) remote[col].push({ id: e.rec.id, updatedAt: stamp(e.rec) });
+    // the records themselves (not just stamps): "push" rewrites a same-stamp copy only when its content differs
+    for (const col of COLS) for (const e of loc.recs[col].values()) remote[col].push(e.rec);
     const remoteTombstones = [...loc.tombs.values()].map((t) => ({ collection: t.collection, id: t.id, deletedAt: t.deletedAt }));
     const plan = planSync({ local, remote, localTombstones: (await localTombs()).map(fromCacheTomb), remoteTombstones, direction: "push", now });
     // Copy-only: never delete a record file this device has no delete for.
@@ -1639,6 +1641,8 @@ export function createFolderAdapter(cache, {
       if (!l) throw new Error("That storage location no longer exists. Reload the page and try again.");
       if (l.role === "main") return { id };
       await adapter.flush();
+      await l.busy?.catch(() => {}); // a copy to it still running finishes first
+      if (l.role === "main") return { id };
       const old = main();
       if (old) {
         clearTimers();

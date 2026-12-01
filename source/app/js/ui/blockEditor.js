@@ -1019,7 +1019,7 @@ export function createBlockEditor(container, ctx) {
       redraw();
     }
   };
-  const DROP_CLASSES = ["drop-before", "drop-after", "drop-left", "drop-right"];
+  const DROP_CLASSES = ["drop-before", "drop-after", "drop-left", "drop-right", "drop-into"];
   const clearDrop = () => document.querySelectorAll(DROP_CLASSES.map((c) => "." + c).join(", ")).forEach((n) => n.classList.remove(...DROP_CLASSES));
   /** Where a drag over `row` lands: the left / right edge makes columns (when there is room), otherwise above / below. */
   function dropPos(e, row, b) {
@@ -1031,23 +1031,33 @@ export function createBlockEditor(container, ctx) {
     return e.clientY < r.top + r.height / 2 ? "before" : "after";
   }
   function wireDrop(row, b) {
+    // Columns: a drag over a column's empty space (below its last block) lands at the end of that column.
+    const colAt = (e) => {
+      if (b.type !== "columns") return null;
+      const el = e.target.closest?.(".col");
+      return el && row.contains(el) && el.closest(".blk-row") === row ? el : null;
+    };
     row.addEventListener("dragover", (e) => {
       if (!drag || drag.id === b.id) return;
       e.preventDefault();
       e.stopPropagation();
-      const pos = dropPos(e, row, b);
+      const col = colAt(e);
       clearDrop();
-      row.classList.add(`drop-${pos}`);
+      if (col) col.classList.add("drop-into");
+      else row.classList.add(`drop-${dropPos(e, row, b)}`);
     });
     row.addEventListener("drop", (e) => {
       if (!drag) return;
       e.preventDefault();
       e.stopPropagation();
+      const into = row.querySelector(":scope .col.drop-into");
       const pos = DROP_CLASSES.find((c) => row.classList.contains(c))?.slice(5) ?? "after";
       const from = drag;
       drag = null;
       clearDrop();
-      if (pos === "left" || pos === "right") dropBeside(from, b, pos);
+      const colBlock = into?.dataset.id ? find(container.blocks, into.dataset.id)?.block : null;
+      if (colBlock?.type === "column") dropBlock(from, colBlock, "inside");
+      else if (pos === "left" || pos === "right") dropBeside(from, b, pos);
       else dropBlock(from, b, pos);
     });
   }
@@ -1086,7 +1096,8 @@ export function createBlockEditor(container, ctx) {
     if (src.block.type === "column") return;
     remove(from.inst.container.blocks, from.id);
     const r = find(container.blocks, target.id);
-    r.list.splice(r.index + (pos === "after" ? 1 : 0), 0, src.block);
+    if (pos === "inside") (r.block.children ??= []).push(src.block);
+    else r.list.splice(r.index + (pos === "after" ? 1 : 0), 0, src.block);
     from.inst.save();
     from.inst.redraw();
     save();

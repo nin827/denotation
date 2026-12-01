@@ -766,9 +766,13 @@ export function createVaultUi(ctx) {
     const ok = await confirmDialog(`Make "${loc.name}" the main location? It syncs both ways from now on${mainLoc() ? ` and "${mainLoc().name}" becomes a backup` : ""}. ${store.mode === "manual" ? "Manual mode: nothing changes until you Pull or Push." : "The first sync keeps the newest version of each item."}`, { title: "Make main", confirmLabel: "Make Main", danger: false });
     if (!ok) return;
     await ctx.flush();
+    toast(`Switching the main location to "${loc.name}"…`);
     const r = await store.makeMain(loc.id);
-    if (r.needsPermission) arm();
-    else if (r.counts && !r.counts.manual) summaryToast("merge", r.counts);
+    if (r.needsPermission) {
+      arm();
+      toast(`"${loc.name}" is now the main location. ${CLOUD[loc.type] ? "Sign in" : "Reconnect"} to start syncing.`);
+    } else if (r.counts && !r.counts.manual) summaryToast("merge", r.counts);
+    else toast(`"${loc.name}" is now the main location.`);
   });
   const removeLoc = (loc) => run("Remove", async () => {
     const ok = await confirmDialog(`Stop using "${loc.name}"? Its files stay where they are, and your pages stay in this browser.`, { title: loc.role === "main" ? "Remove main location" : "Remove backup", confirmLabel: "Remove", danger: false });
@@ -778,6 +782,7 @@ export function createVaultUi(ctx) {
     toast(`Removed "${loc.name}".`);
   });
   const backupNowTo = (loc) => run("Back up", async () => {
+    toast(`Copying to "${loc.name}"…`);
     await ctx.flush();
     await store.backupNow(loc.id);
     toast(`Copied to "${loc.name}".`);
@@ -824,7 +829,7 @@ export function createVaultUi(ctx) {
       "li",
       { class: `loc-row${isMain ? " main" : ""}` },
       h("div", { class: "loc-head" }, ico(locIcon(loc.type)), h("strong", { class: "loc-name" }, loc.name || type), h("span", { class: "chip" }, isMain ? "Main" : "Backup"), loc.encrypted ? h("span", { class: "chip enc-chip" }, ico("lock-keyhole"), " Encrypted") : null),
-      h("div", { class: "hint loc-meta" }, `${type} · ${(CLOUD[loc.type] && loc.state === "needs-permission" ? "Signed out" : STATE_LABEL[loc.state]) ?? loc.state}${loc.error ? `: ${loc.error}` : ""} · last ${isMain ? "synced" : "copied"} ${when(loc.lastSyncAt)}`),
+      h("div", { class: "hint loc-meta" }, `${type} · ${(CLOUD[loc.type] && loc.state === "needs-permission" ? "Signed out" : !isMain && loc.state === "syncing" ? "Copying…" : STATE_LABEL[loc.state]) ?? loc.state}${loc.error ? `: ${loc.error}` : ""} · last ${isMain ? "synced" : "copied"} ${when(loc.lastSyncAt)}`),
       isMain && !needs
         ? h(
           "div",
