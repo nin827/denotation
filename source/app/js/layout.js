@@ -3,7 +3,7 @@
 //
 //   <location>/
 //     denotation.json  keys.json  permissions.json     workspace-wide files, unchanged (the manifest says `layout: 2`)
-//     <Repository title>/                              one folder per repository (found by the id in repo.json)
+//     <repository name>/                               one folder per repository (found by the id in repo.json)
 //       repo.json                                      the repository page record
 //       pages/<id>.json  rows/<id>.json  tombstones/<id>.json
 //       files/<fileId>.<ext>  files/<fileId>.<ext>.json
@@ -13,6 +13,11 @@
 // Layout 1 (the flat layout of versions before 0.3) had pages/, rows/ and tombstones/ directly in the location.
 // Where a record lives is derived data, never trusted: a record is found by its id wherever it is, its expected place
 // follows its parent chain (pages) or its database's chain (rows), and a copy in the wrong place is moved at the next sync.
+//
+// A repository folder is named after the repository's identifier `name` (repoNames.js), not its label (title): locations
+// written before 0.4 used the title, and those folders move to the name at the next sync (a case-only difference keeps
+// the folder). Renaming the label never moves a folder; changing the name does.
+import { isRepoName, withRepoNames } from "./repoNames.js";
 
 export const LAYOUT_VERSION = 2;
 export const WORKSPACE_DIR = "_workspace";
@@ -42,16 +47,24 @@ export function sanitizeFolderName(title, max = MAX_NAME) {
   if (ROOT_RESERVED.has(s.toLowerCase())) s = `${s} (repository)`;
   return s;
 }
+/**
+ * The base folder name of a repository: its identifier `name`, or its sanitised title when the name is missing or not
+ * valid (an older record). Still passed through sanitizeFolderName (device and reserved names).
+ */
+export const repoFolderBase = (r) => sanitizeFolderName(isRepoName(r?.name) ? r.name : r?.title);
 /** The last 6 letters / digits of an id: a short, stable tag to tell apart repositories with the same title. */
 export const shortId = (id) => String(id ?? "").replace(/[^A-Za-z0-9]/g, "").slice(-6) || "x";
 const fold = (n) => String(n).normalize("NFC").toLowerCase();
 const isRepo = (p) => !!p && typeof p === "object" && p.type === "repo" && typeof p.id === "string";
 
 /**
- * Folder names for repositories. Two repositories may have the same title (or titles that differ only by case, which
+ * Folder names for repositories, from their identifier `name` (repoFolderBase). A repository without a valid, unique
+ * name gets the one the name migration will give it (repoNames.withRepoNames over the same list), so its folder does
+ * not move a second time once the name is saved, and every device agrees whichever copy of the record it holds.
+ * Two repositories may still want the same folder (a reserved or foreign name, or names that differ only by case, which
  * file systems treat as the same): the one that already owns the name in `current` (repoId -> its folder now) keeps it,
- * else the oldest; the others get "<title> (<short id>)". Deterministic, so every device agrees.
- *   opts.opaque: name folders by repository id instead of title (encrypted locations: titles must not show).
+ * else the oldest; the others get "<name> (<short id>)". Deterministic, so every device agrees.
+ *   opts.opaque: name folders by repository id instead of name (encrypted locations: names must not show).
  *   opts.reserved: names of other folders already in the location (not repositories): never used.
  * -> Map(repoId -> folder name)
  */
@@ -65,7 +78,8 @@ export function assignFolders(repos, { current = new Map(), opaque = false, rese
   const ordered = list.slice().sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const taken = new Set([...reserved].map((x) => String(x).toLowerCase())); // folders in the location that aren't repositories
   const heldBy = new Map([...current].map(([id, name]) => [String(name).toLowerCase(), id])); // a folder's repo.json says who is in it now
-  const base = new Map(ordered.map((r) => [r.id, sanitizeFolderName(r.title)]));
+  const named = new Map(withRepoNames(ordered).map((r) => [r.id, r]));
+  const base = new Map(ordered.map((r) => [r.id, repoFolderBase(named.get(r.id))]));
   const claim = (r, name) => {
     out.set(r.id, name);
     taken.add(name.toLowerCase());
@@ -73,13 +87,14 @@ export function assignFolders(repos, { current = new Map(), opaque = false, rese
   // names already held by their own repository first (a rename never moves a folder somebody else sits in)
   for (const r of ordered) {
     const have = current.get(r.id);
-    // a title that differs from the folder only by case (or Unicode form) keeps the folder as it is: on a case-insensitive
+    // a name that differs from the folder only by case (or Unicode form) keeps the folder as it is: on a case-insensitive
     // storage "Notes" and "notes" are the same folder, so a rename would be a write onto itself followed by a delete
+    // (a location written with titles keeps "Notes/" for the repository named "notes")
     if (have && fold(have) === fold(base.get(r.id)) && !taken.has(have.toLowerCase())) claim(r, have);
   }
   for (const r of ordered) {
     if (out.has(r.id)) continue;
-    // not free: another repository's folder (even one about to be renamed: a swap of two titles must never write one repo.json over the other)
+    // not free: another repository's folder (even one about to be renamed: a swap of two names must never write one repo.json over the other)
     const blocked = (n) => taken.has(n.toLowerCase()) || (heldBy.has(n.toLowerCase()) && heldBy.get(n.toLowerCase()) !== r.id);
     let name = base.get(r.id);
     if (blocked(name)) {

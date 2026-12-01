@@ -99,13 +99,13 @@ test("sync over Drive: a flat Drive folder is migrated, files are sent once by c
   off();
   const tree = drive.tree(ROOT);
   assert.equal(JSON.parse(tree["denotation.json"]).layout, 2);
-  assert.equal(JSON.parse(tree["Notes/repo.json"]).id, "r1");
-  assert.ok(tree["Notes/pages/d1.json"], JSON.stringify(tree["Notes/pages/d1.json"]));
+  assert.equal(JSON.parse(tree["notes/repo.json"]).id, "r1");
+  assert.ok(tree["notes/pages/d1.json"], JSON.stringify(tree["notes/pages/d1.json"]));
   assert.equal(tree["pages/d1.json"], undefined, "the flat copy is gone (trashed)");
-  assert.ok(same(drive.read(ROOT, "Notes/files/small.png"), bytes(5000)));
-  assert.equal(JSON.parse(tree["Notes/files/small.png.json"]).name, "a.png");
-  assert.equal(tree["Notes/files/huge.mp4"], undefined);
-  assert.equal(tree["Notes/files/huge.mp4.json"], undefined, "no sidecar without bytes");
+  assert.ok(same(drive.read(ROOT, "notes/files/small.png"), bytes(5000)));
+  assert.equal(JSON.parse(tree["notes/files/small.png.json"]).name, "a.png");
+  assert.equal(tree["notes/files/huge.mp4"], undefined);
+  assert.equal(tree["notes/files/huge.mp4.json"], undefined, "no sidecar without bytes");
   assert.ok(warnings.some((w) => w.type === "too-large" && w.size === 26 * 1048576));
   assert.ok(await files.hasBytes("huge"), "kept in this browser");
   // nothing is sent twice

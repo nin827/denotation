@@ -555,13 +555,13 @@ test("layout 2: writes land in the folder the manifest records; a user's copy is
   const rid = repo.data.created?.id ?? repo.data.id;
   const m = read("denotation.json");
   const folder = m.folders[rid];
-  assert.equal(folder, "Work", JSON.stringify(m.folders));
+  assert.equal(folder, "work", JSON.stringify(m.folders)); // the repository name, not its label
   assert.equal(read(`${folder}/repo.json`).id, rid);
   assert.equal(m.folders["repo-open"], "Notes");
   assert.ok(m.rev >= 2);
   assert.equal(m.layout, 2);
   assert.ok((await s.call("list_pages", {})).data.pages.some((p) => p.id === rid), "the new repository is read back");
-  assert.equal(read(`${folder}/.denotation-folder`).folder, "Work", "the new folder names itself");
+  assert.equal(read(`${folder}/.denotation-folder`).folder, "work", "the new folder names itself");
 });
 
 test("layout 2: folder markers and deleted repositories follow the app's rule", async (t) => {

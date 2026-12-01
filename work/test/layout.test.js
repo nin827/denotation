@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizeFolderName, assignFolders, repoIdOf, repoIdOfPage, recordPath, placer, ownerOf, manifestLayout, WORKSPACE_DIR } from "../../source/app/js/layout.js";
+import { sanitizeFolderName, assignFolders, repoFolderBase, repoIdOf, repoIdOfPage, recordPath, placer, ownerOf, manifestLayout, WORKSPACE_DIR } from "../../source/app/js/layout.js";
 import { parseFileName, cleanSidecar, extFor, attachmentNamer, collectFileRefs, sha256Hex, dataUrlBytes, legacyFileId, parseFileRef } from "../../source/app/js/fileMeta.js";
 import { createMemoryFileStore, addFile } from "../../source/app/js/fileStore.js";
 
@@ -16,20 +16,32 @@ test("sanitizeFolderName: illegal characters, dots, reserved names, length, empt
   assert.equal(sanitizeFolderName("C# notes %20"), "C notes 20");
   assert.equal(sanitizeFolderName("Café"), "Café"); // NFC
 });
-test("assignFolders: titles, clashes (case-insensitive), current owner keeps, foreign names reserved, opaque", () => {
-  const rs = [repo("aaa111", "Notes", 1), repo("bbb222", "notes", 2), repo("ccc333", "Notes", 3)];
-  const m = assignFolders(rs);
-  assert.deepEqual([...m.values()], ["Notes", "notes (bbb222)", "Notes (ccc333)"]);
-  // the one that already sits in the folder keeps it, even when younger
-  const m2 = assignFolders(rs, { current: new Map([["ccc333", "Notes"]]) });
-  assert.equal(m2.get("ccc333"), "Notes");
-  assert.equal(m2.get("aaa111"), "Notes (aaa111)");
-  assert.equal(assignFolders([repo("r", "Mine")], { reserved: ["mine"] }).get("r"), "Mine (r)");
-  assert.deepEqual([...assignFolders(rs, { opaque: true }).values()], ["aaa111", "bbb222", "ccc333"]);
-  // a title swap never hands a repository the folder another one is still in
-  const swap = assignFolders([repo("x1", "B", 1), repo("y2", "A", 2)], { current: new Map([["x1", "A"], ["y2", "B"]]) });
-  assert.notEqual(swap.get("x1"), "A");
-  assert.notEqual(swap.get("y2"), "B");
+test("assignFolders: names, clashes (case-insensitive), current owner keeps, foreign names reserved, opaque", () => {
+  const named = (id, title, name, createdAt) => ({ ...repo(id, title, createdAt), name });
+  // folders follow the identifier name, not the label; a repository without a valid name gets the one the migration gives it (valid names first, then lowercased ones, then derived)
+  const m = assignFolders([named("aaa111", "My Repo", "my_repo", 1), named("bbb222", "Notes", undefined, 2), named("ccc333", "Notes", "Notes", 3), named("ddd444", "x", "pages", 4)]);
+  assert.deepEqual([...m.values()], ["my_repo", "notes_2", "notes", "pages (repository)"]);
+  assert.equal(repoFolderBase({ name: "con" }), "_con");
+  assert.equal(repoFolderBase({ name: "Bad name", title: "T: x" }), "T x", "an invalid name falls back to the sanitised title");
+  // names that clash (an older device) get distinct folders
+  const rs = [named("aaa111", "Notes", "notes", 1), named("bbb222", "Notes", "notes", 2)];
+  assert.deepEqual([...assignFolders(rs).values()], ["notes", "notes_2"]);
+  // a location written with titles: a folder that differs from the name only by case is kept; any other title folder moves
+  const cur = assignFolders([named("r1", "Notes", "notes", 1), named("r2", "My Repo", "my_repo", 2)], { current: new Map([["r1", "Notes"], ["r2", "My Repo"]]) });
+  assert.equal(cur.get("r1"), "Notes");
+  assert.equal(cur.get("r2"), "my_repo");
+  // the label alone never moves a folder
+  assert.equal(assignFolders([named("r1", "Renamed", "notes", 1)], { current: new Map([["r1", "notes"]]) }).get("r1"), "notes");
+  // the one that already sits in the folder keeps it, even when younger (another repository's title folder)
+  const m2 = assignFolders([named("aaa111", "x", "work", 1), named("ccc333", "work", "other", 3)], { current: new Map([["ccc333", "work"]]) });
+  assert.equal(m2.get("aaa111"), "work (aaa111)");
+  assert.equal(m2.get("ccc333"), "other");
+  assert.equal(assignFolders([named("r", "Mine", "mine")], { reserved: ["Mine"] }).get("r"), "mine (r)");
+  assert.deepEqual([...assignFolders(rs, { opaque: true }).values()], ["aaa111", "bbb222"]);
+  // a swap of two names never hands a repository the folder another one is still in
+  const swap = assignFolders([named("x1", "B", "b", 1), named("y2", "A", "a", 2)], { current: new Map([["x1", "a"], ["y2", "b"]]) });
+  assert.notEqual(swap.get("x1"), "a");
+  assert.notEqual(swap.get("y2"), "b");
   assert.equal(new Set([...swap.values()].map((v) => v.toLowerCase())).size, 2);
 });
 test("repo of a record: parent chain, rows via their database, cycles and orphans", () => {

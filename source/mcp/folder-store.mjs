@@ -19,7 +19,7 @@ import { validPage, validRow } from "../app/js/vault.js";
 import { sanitize, PERMISSIONS_FILE } from "../app/js/permissions.js";
 import { bumpManifest, stableJson, stamp } from "../app/js/sync.js";
 import { manifestEncrypted, isEnvelope } from "../app/js/crypto.js";
-import { LAYOUT_VERSION, WORKSPACE_DIR, TEMP_DIR, REPO_FILE, LEGACY_DIRS, manifestLayout, sanitizeFolderName, repoIdOfPage } from "../app/js/layout.js";
+import { LAYOUT_VERSION, WORKSPACE_DIR, TEMP_DIR, REPO_FILE, LEGACY_DIRS, manifestLayout, repoFolderBase, repoIdOfPage } from "../app/js/layout.js";
 import { cleanSidecar, parseFileName } from "../app/js/fileMeta.js";
 import { recordedFolders, liveClaims, unionFolderRecords, markOf, markerText, FOLDERS_KEY, MARKER_FILE } from "../app/js/adapters/layoutIo.js";
 
@@ -312,9 +312,9 @@ export class FolderStore {
     await fs.rm(copy.path, { force: true });
     return true;
   }
-  /** The folder name a new repository gets: its sanitised title, made unique among everything in the root (case-insensitively). */
-  #newFolderName(title, names) {
-    const base = sanitizeFolderName(title);
+  /** The folder name a new repository gets: its name (else its sanitised title, layout.repoFolderBase), made unique among everything in the root (case-insensitively). */
+  #newFolderName(rec, names) {
+    const base = repoFolderBase(rec);
     let name = base;
     for (let n = 2; names.has(name.toLowerCase()); n++) name = `${base} (${n})`;
     return name;
@@ -339,7 +339,7 @@ export class FolderStore {
     if (col === "pages") byId.set(rec.id, rec);
     const rid = col === "pages" ? repoIdOfPage(byId, rec.id) : repoIdOfPage(byId, rec.dbId);
     let folder = WORKSPACE_DIR;
-    if (rid) folder = repoFolders.get(rid) ?? (col === "pages" && rec.type === "repo" && rec.id === rid ? this.#newFolderName(rec.title, names) : WORKSPACE_DIR);
+    if (rid) folder = repoFolders.get(rid) ?? (col === "pages" && rec.type === "repo" && rec.id === rid ? this.#newFolderName(rec, names) : WORKSPACE_DIR);
     const isRepo = col === "pages" && rec.type === "repo";
     if (isRepo && rid && !repoFolders.has(rid)) {
       await this.recordFolder(rid, folder); // the manifest names a new folder before it exists
