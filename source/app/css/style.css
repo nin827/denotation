@@ -1209,7 +1209,7 @@ button.icon.pick-x { padding: 0 2px; line-height: 1; }
 .blk-hit { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
 
 /* export dialog */
-.export-dialog { display: grid; gap: var(--sp-8); }
+.export-dialog { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
 .export-dialog label { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
 .export-dialog label.set-check { color: var(--text); }
 .ex-presets, .ex-save { display: flex; gap: var(--sp-6); align-items: flex-end; }
@@ -1474,12 +1474,12 @@ span.row-icon-cell { display: inline-flex; max-width: 100%; }
 .ex-custom-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-12); }
 .export-dialog .ex-custom-row label.set-check { display: flex; align-items: center; color: var(--text); }
 @media (max-width: 520px) {
-  .ex-item { display: grid; grid-template-columns: 104px 100px minmax(0, 1fr) 32px; gap: var(--sp-4); padding: var(--sp-2) var(--sp-4); font-size: 14px; }
+  .ex-item { display: grid; grid-template-columns: minmax(0, 104px) minmax(0, 100px) minmax(0, 1fr) 32px; gap: var(--sp-4); padding: var(--sp-2) var(--sp-4); font-size: 14px; }
   .ex-item-name { grid-column: 1 / 4; grid-row: 1; }
-  .ex-item .ex-item-x { grid-column: 4; grid-row: 1; width: 32px; height: 32px; }
-  .ex-item .ex-item-view { grid-column: 1; grid-row: 2; width: 104px; }
-  .ex-item .ex-item-fmt { grid-column: 2; grid-row: 2; width: 100px; }
-  .ex-item .ex-item-rename { grid-column: 3 / 5; grid-row: 2; width: auto; height: 32px; justify-content: center; font-size: 14px; }
+  .ex-item .ex-item-x { grid-column: 4; grid-row: 1; width: 32px; min-width: 0; height: 32px; }
+  .ex-item .ex-item-view { grid-column: 1; grid-row: 2; width: 100%; }
+  .ex-item .ex-item-fmt { grid-column: 2; grid-row: 2; width: 100%; }
+  .ex-item .ex-item-rename { grid-column: 3 / 5; grid-row: 2; width: auto; min-width: 0; height: 32px; justify-content: center; font-size: 14px; }
   .ex-item select, .ex-item input { height: 32px; }
   .ex-item select, .ex-item input { font-size: 16px; }
 }
