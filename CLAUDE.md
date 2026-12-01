@@ -48,6 +48,10 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
     otherwise top-low); on **Sonnet**, top-low only (no mid agents); on **Haiku**, the top agent cannot employ agents and
     does the work itself.
   - Parallel agents must never own the same files.
+  - **Enforced from the first message of every session, not only when reminded.** On Opus / Fable / Sonnet the top
+    agent does not write product code or tests itself (a one-line fix or a temporary debug line is the limit). Reading,
+    reproducing, planning, reviewing, testing and docs are the top agent's job; coding goes to low (or mid) agents.
+    Before the first edit in a session, check: "should a low agent be doing this?"
 - **Agent models, by task:**
   - **Sonnet:** most coding work and basic research (the default).
   - **Opus** (or **Fable**): critical or sensitive code (storage, sync, auth, data migration), mid agents, deeper research.
@@ -57,6 +61,9 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
   and pause to let them switch models.
 - **Don't block on questions.** Put open questions in `work/ticket/NNN-slug.md` (see `work/ticket/README.md`), carry on with a
   sensible default, and walk through them when the owner says "clear tickets".
+- **QA/QC before every push:** `npm test`, the smoke test and every e2e script touching the changed flows (run with the
+  CSP watcher), plus a browser check of each changed flow (repro first, then confirm the fix). Report what ran and what
+  failed. Don't push untested work.
 - **Commits:** group related, tested work into one commit (e.g. a feature with its docs, tests and follow-up fixes)
   instead of many small ones, so history stays readable. Push after each. Never commit files an agent still owns.
 - **Delivery** is the repo and GitHub Pages. Don't publish Claude artifacts.

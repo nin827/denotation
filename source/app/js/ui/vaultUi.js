@@ -347,6 +347,12 @@ export function createVaultUi(ctx) {
     return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
   };
   const coolLabel = (label) => (coolLeft() ? `${label} (${coolLeft()}s)` : label);
+  /** Menu Pull / Push during the cooldown: say how long is left instead of doing nothing. */
+  const coolWait = (label) => {
+    const left = coolLeft();
+    if (left) toast(`${label} is available in ${left}s: syncs are spaced out to stay within the storage service's limits.${st().unpushed ? ` ${plural(st().unpushed, "change")} waiting.` : ""}`);
+    return !!left;
+  };
   let coolTick = null;
   const watchCooldown = () => {
     if (coolTick || !coolLeft()) return;
@@ -962,8 +968,9 @@ export function createVaultUi(ctx) {
     const s = live ? st() : {};
     return [
       { label: "Manage:", icon: ico("arrow-left-right"), items: [ctx.openExport ? { label: "Export\u2026", icon: ico("file-down"), hint: "PDF, Markdown, CSV", onSelect: () => ctx.openExport() } : null, ctx.openExport ? { separator: true } : null, ...exportItems(), { separator: true }, ...importItems()].filter(Boolean) },
-      ok ? { label: coolLabel("Pull"), icon: ico("download"), hint: s.incoming ? "new" : "", disabled: !!coolLeft(), onSelect: () => transfer("pull") } : null,
-      ok ? { label: coolLabel("Push"), icon: ico("upload"), hint: s.unpushed ? String(s.unpushed) : "", disabled: !!coolLeft(), onSelect: () => transfer("push") } : null,
+      // During the cooldown the items stay clickable and say how long is left (a disabled item said nothing).
+      ok ? { label: "Pull", icon: ico("download"), hint: coolLeft() ? `wait ${coolLeft()}s` : s.incoming ? "new" : "", onSelect: () => coolWait("Pull") || transfer("pull") } : null,
+      ok ? { label: "Push", icon: ico("upload"), hint: coolLeft() ? `wait ${coolLeft()}s` : s.unpushed ? `${s.unpushed} pending` : "", onSelect: () => coolWait("Push") || transfer("push") } : null,
       m && m.state === "needs-permission" ? { label: "Reconnect storage", icon: ico("refresh-cw"), onSelect: reconnectAll } : null,
       m && m.state === "locked" ? { label: "Unlock storage…", icon: ico("lock-keyhole-open"), onSelect: () => unlockLoc(m) } : null
     ].filter(Boolean);
