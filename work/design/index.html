@@ -59,6 +59,13 @@
     <h2>Modal</h2><div class="demo" id="modal"></div>
     <h2>Toasts</h2><div class="demo col" id="toasts" style="align-items:flex-start"></div>
     <h2>Sidebar</h2><div class="demo" id="side"></div>
+    <h2>Selection bars and sync status</h2>
+    <div class="demo col" id="selection" style="align-items:flex-start;gap:12px">
+      <div class="side-selbar" role="toolbar" aria-label="Selected pages" style="position:static;max-width:260px"><span class="side-selcount">2 selected</span><button type="button" class="side-selbtn"><span>Archive</span></button><button type="button" class="side-selbtn danger"><span>Move to Trash</span></button><button type="button" class="side-selbtn"><span>Clear</span></button></div>
+      <div class="blk-selbar" role="toolbar" aria-label="Selected blocks" style="position:static;transform:none"><span class="sb-n">3 selected</span><button type="button" class="sb-btn danger"><span>Delete</span></button><button type="button" class="sb-btn"><span>Duplicate</span></button><button type="button" class="sb-btn"><span>Clear</span></button></div>
+      <div class="side-footer" style="width:260px"><button type="button" class="sync-status"><span class="sync-status-text">All changes saved to my_vault · just now</span></button></div>
+      <div class="cols" style="width:100%;max-width:420px"><div class="col"><p>Column with a dashed outline while editing</p></div><div class="col"><p>Second column</p></div></div>
+    </div>
     <h2>Chips, badge, banner</h2><div class="demo" id="chips"></div>
     <h2>Cards</h2><div class="demo grid" id="cards"></div>
     <h2>Table</h2><div class="demo" id="tables"></div>

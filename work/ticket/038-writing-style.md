@@ -173,7 +173,7 @@ Overall the code is already close to the house style: all `confirmDialog` calls 
 | `label: "Layout settings"` vs `"Layout…"` | `Layout…` | Consistency |
 | `label: "Export this view as CSV"` | `Export view as CSV…` | Shorter; opens a save dialog |
 | `label: "Reset widths"` | `Reset column widths` | Clearer |
-| `label: "Reset all"` (Settings button, appearance.js) | `Reset All` | Settings buttons are Title Case |
+| `label: "Reset all"` (Settings button, appearance.js) | `Reset Appearance` (Appearance tab only, done in 0.4.1) | Settings buttons are Title Case |
 | `title: "Move to..."` | `Move to…` | Single "…" |
 
 ### Patterns (for "Known breaks")

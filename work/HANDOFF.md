@@ -5,7 +5,7 @@ tickets in `work/ticket/`.
 
 ## Where things are
 
-- Version **0.3.1** (`config.version`, `package.json`); work since the v0.3.1 tag is **0.4 (in progress)** in CHANGELOG, version not bumped until the owner finalizes. `main` = the work branch, deployed to GitHub Pages from `main`
+- Version **0.4.1** (`config.version`, `package.json`); CHANGELOG has **0.4.1 (2026-12-01)** (0.4 was never released on its own). `main` = the work branch, deployed to GitHub Pages from `main`
   (the root `index.html` forwards to `source/app/`).
 - Tests: `npm test` (unit, built-in runner, ~1100 tests incl. seeded fuzz; on Windows 4 fail that also failed before (symlink permissions, root redirect hash, path traversal)), browser e2e in `work/test/e2e/*.cjs`
   (Playwright, `PORT=809x`, never 8080). Run any e2e with the CSP watcher:
@@ -14,6 +14,7 @@ tickets in `work/ticket/`.
 
 ## Built recently (newest first)
 
+- **0.4.1 batch** (see CHANGELOG, ticket 040): repository folders named by the identifier `name` (`layout.js` `repoFolderBase`; old title folders move once on the next sync, case-only differences kept, user copies untouched; upgrade all devices together), sidebar footer sync status plus backups line, Make Main / Back Up Now / Restore Backup fixes (`vaultUi.js`, `adapters/locations.js`: no-op copies write nothing, explicit copies re-read, Make Main checks reachability and waits for the copy), 60 s cloud request timeouts (`timedFetch` in `gdrive.js`), multi-select for pages (`pageSelect.js`) and blocks (`blockEditor.js`), one trash path with Undo, Undo for deleted / cut blocks, Columns changes, Reset Appearance, Export disabled when empty, heading space 8px (`prefsV: 1`), Board **Choose a Group…**. Known limits: token renewal calls have no timeout; block selection is one editor at a time, has no Ctrl+A / Shift+Arrow, and dragging to another page moves only the dragged block; Turn into and block moves have no undo. Timing / perf unit tests (formula-refs, perf 1500 pages, `{{img:` openers, IDB shim, `tan(x)`) can fail on a busy machine: re-run alone.
 - **Sub-items** (ticket 039, `subItems.js`): database ⋯ → Database: → Sub-items adds a Parent item self-relation; table / sheet / list nest rows with fold arrows, board / gallery cards get an "N sub-items" toggle (`ui/subTree.js`); row menu Add sub-item. Not yet: a loop guard in the relation cell editor (loops just show flat), saved fold state.
 - **Columns, headings, Terms panel** (a162f47): columns 2–4 with 1 = back to blocks, Random order, drop on a block's side makes columns; Settings heading space (default 4px); Terms panel full descriptions following Long titles (`ui/marquee.js`, shared with backlinks), foldable categories, type-to-filter Branch of.
 - **Table scrolling + Refresh** (0.4): a full-page Table / Sheet view scrolls inside `.db-wrap.fill` (`fitToMain` in `ui/dbView.js` sizes it to the bottom of `#main`; `data-vscroll` so row windowing follows it; sticky `thead th`; a view switch starts at the top). Sideways scrollers now use `overscroll-behavior-x: contain` only, which fixes the wheel being swallowed over tables. Sidebar footer **Refresh** (`refreshNow` in `app.js`: flush, `syncNow` when a main location is connected, redraw). MCP tool `refresh` (bump the stamp; `ids` re-stamp records edited on disk). The running MCP server must be restarted to offer the new tool. `mobile-02.cjs` fails at a structured cell click with or without this change (pre-existing).
@@ -56,6 +57,8 @@ tickets in `work/ticket/`.
 
 ## Open / waiting on the owner
 
+- **Ticket 040** (repository folder names) is open: the identifier name is the default, to be confirmed with the owner.
+- **UX audit 0.4.1 areas not covered:** PIN lock and encryption flows, OneDrive, the update toast and Install, tabs, math / chart / flowchart / function-graph editors, formulas, relations, sub-items, filters, sheet editing, calendar / feed / chart / dashboard views, Pull / Push conflict warnings, keyboard-only use. Rerun these when agents are free.
 - **Known limits:** Google Drive `removeDir` has no conditional delete (a file written at that moment goes with the folder; trash in drive/full spaces, permanent in appdata). The encrypt / decrypt job also rewrites files in a user's copy of a repository folder.
 - **033 defaults taken:** databases got an identifier name; `#column` ignores view filters. Confirm with the owner.
 - **020 cloud:** Google client ID is in; sign-in and sync work against real Drive (drive.file). Still to try with the real service: full access, folder browser, Change folder. Azure app ID still missing. Follow-ups listed in the ticket.

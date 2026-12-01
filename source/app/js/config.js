@@ -1,5 +1,5 @@
 export const config = {
-  version: "0.3.1", // app version shown in Settings; keep in step with package.json
+  version: "0.4.1", // app version shown in Settings; keep in step with package.json
   adapter: "auto",
   // adapter 'artifact-db' (or 'auto' inside a Claude artifact).
   //   scope: 'private'  your workspace lives in your own private subtree; nobody else can read it,

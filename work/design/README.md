@@ -123,6 +123,7 @@ Default size `1.1em` (`.icon-svg`). Scale: `--ico-xs` 12px (sidebar twist), `--i
 - **Modal:** `.modal-overlay > .modal` with `h3`, content, `.modal-error`, `.modal-actions` (right-aligned; primary last). Overlay uses `--scrim`; Esc and backdrop close.
 - **Toasts:** `.toasts > .toast` (inverted: `--text` on `--bg`), `.toast.error` (danger, role alert, 8s; info 3.5s).
 - **Sidebar:** `.side-item` (`.active` = accent-soft + ink + 600), `.twist`/`.twist-gap`, `.side-icon`, `.side-title`, `.side-section`, `.side-tools .tool`, `.brand`, `.side-footer`. 260px wide; overlay below the pinned layout.
+- **Selection and status (0.4.1):** `.side-selbar` with `.side-selbtn` (`.danger`) above the sidebar list and `.side-check` on selected rows; `.blk-selbar` with `.sb-n` / `.sb-btn` fixed at the bottom of the page for blocks; `.side-footer .sync-status` (a button with icon and words, tinted `--bg-hover`) for the sync state. While editing, `.cols > .col` has a dashed `--muted` outline (accent on hover or focus). `#side-open` has a `--bg` background, border and `--shadow-float` so it stays readable over scrolling text.
 - **Segmented control:** `.seg` with `button[aria-pressed]`; pressed = accent fill and weight 600 (and an icon where the markup adds one). Used for theme mode.
 - **Swatches:** `.swatch-grid > .swatch[aria-pressed]` (30px circle, check icon when selected), `.swatch-random` conic gradient.
 - **Chips:** `.chip` (muted pill), `.chip-btn` (clickable), `.badge` (accent count), `.banner` (warning strip).

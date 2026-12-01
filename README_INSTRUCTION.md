@@ -68,16 +68,29 @@ The sidebar is on the left. From top to bottom:
 | **New** button | Opens a menu to create a page, database, sheet, or a database from a CSV file |
 | Search icon | Opens quick find |
 | Pin icon | Keeps the sidebar open on a wide screen. When it is already pinned, the icon hides the sidebar instead. On a phone it closes the sidebar |
-| **⋯** (workspace menu) | Everything for the whole workspace: **Repository:** (pick a repository, or **New repository…**; for the current one: **Open**, **Rename…**, **Constants…**, **Statuses…**, **Terms…**, **Types…**, **Icons…**, **New group…**, **Repository graph**, **AI access…**), **Show:**, **Sort:**, **Settings**, **Graph**, **Archive**, **Trash**, **Manage:** (export and import), **Pull** / **Push** (with a main storage location), **Feedback**, **Install app** and **Lock now** (with a PIN set). The repository itself is not a row: its pages and databases sit at the top level |
+| **⋯** (workspace menu) | Everything for the whole workspace: **Repository:** (pick a repository, or **New repository…**; for the current one: **Open**, **Rename…**, **Constants…**, **Statuses…**, **Terms…**, **Types…**, **Icons…**, **New group…**, **Repository graph**, **AI access…**), **Show:**, **Sort:**, **Settings**, **Graph**, **Archive**, **Trash**, **Manage:** (export and import), **Storage…** (opens the Storage dialog), **Pull** / **Push** (with a main storage location), **Feedback**, **Install app** and **Lock now** (with a PIN set). The repository itself is not a row: its pages and databases sit at the top level |
 | **Favourites** | Pages you starred (only shown when you have some). Folds; the fold is remembered |
 | The repository | The repository you picked (**⋯ → Repository:**), with its pages nested underneath. Opening a page in another repository switches to it |
-| Footer | Where your data is stored (this browser, or the connected folder) |
+| Footer | Whether your changes are saved, and where (see [The footer](#the-footer)). Tap it to open Storage |
 
 On a wide screen the sidebar is pinned open. Click the pin icon to hide it. It then slides in when you point at the left edge of the window, and away when you leave. Click the small button at the top left (or the pin icon while the sidebar shows) to pin it again. On a phone or tablet that button slides the sidebar in over the page. Tap outside it or pick a page to close it. **Ctrl/Cmd + \\** also shows and hides it.
 
+**Select several pages.** Ctrl/Cmd+click a page to start selecting and toggle more, or Shift+click to pick a range. On a touch screen use **Select** in the page menu, then tap pages. Selected rows show a check, and a bar above the list says "N selected" with **Move to…**, **Archive**, **Move to Trash** and **Clear**. Esc clears. While pages are selected, clicking a page toggles it instead of opening it, and the page menu on a selected row acts on all of them. Repositories can be selected but are skipped (the confirmation says so). If you select a page and one of its sub-pages, only the page is acted on, and the confirmation counts the sub-pages.
+
+### The footer
+
+The footer at the bottom of the sidebar always says whether your changes are saved, with an icon and words, and opens Storage when you click it:
+
+- **All changes saved to <name>** with when (just now, N min ago, N h ago or a date).
+- **3 changes waiting** and when the next push is (auto), or **3 changes not pushed** (manual).
+- **Folder has newer changes**, **Syncing…**, **Pushing…** or **Pulling…**.
+- **Paused: reconnect to sync with <name>**, **Locked: unlock to sync with <name>** or **Sync with <name> stopped** (open Storage to try again).
+- **Pages are saved in this browser only** when there is no main location.
+- A second line covers backups: **Backups: N up to date**, **Copying to "X"…**, **Backup to "X" failed**, paused or locked, or **Not copied to "X" yet**.
+
 ### Export (PDF, Markdown, CSV)
 
-There is one **Export** window. **Page options (⋯) → Export…** opens it with the open page, row or database. **⋯ → Manage: → Export…** opens it empty.
+There is one **Export** window. **Export** stays disabled until you add a page or database with **Add**. **Page options (⋯) → Export…** opens it with the open page, row or database. **⋯ → Manage: → Export…** opens it empty.
 
 - **Items** (top): **+ Add** pages and databases (several allowed, the same database twice too); for each database pick a view (its filters, sort and visible columns) or *(All rows and columns)*; × removes an item. Items whose page was deleted are skipped with a note.
 - Items are compact rows; long titles scroll, and the view, format and Rename controls keep a fixed width. **Rename** opens a small prompt for that item's file name (the grey placeholder shows an example such as `Intro_{date}`; tokens `{title}`, `{view}`, `{date}`, `{time}` work; the extension is added for you): **Confirm** (Enter) or **Cancel** (Esc). Confirming an empty name goes back to the File name pattern. A renamed item shows an accent **Renamed** button with a check; hover it to see the name. Each item also has its own **format** (*Default* = the export-wide choice, or PDF / MD / CSV / PNG; CSV only for databases).
@@ -207,13 +220,13 @@ A menu entry that opens a further list ends with ":" (for example **Show:**, **M
 
 ### Trash
 
-**Move to trash** hides a page everywhere else, but nothing is gone yet. Open **⋯ → Trash** to:
+**Move to trash** hides a page everywhere else, but nothing is gone yet. Wherever you do it (the sidebar menu, the page ⋯ menu or an archived page's banner) a toast says the page was moved to trash and offers **Undo**. Several pages ask once, then say "N pages moved to trash." with **Undo**. Open **⋯ → Trash** to:
 
 - **Restore** a page, or
 - **Delete Forever** (it asks first), or
 - **Empty Trash** to clear everything.
 
-Trashing a page also hides the pages inside it. Deleting a database row from its page asks for confirmation and removes it permanently, with no trash step.
+Trashing a page also hides the pages inside it. Deleting a database row from its page asks for confirmation ("This can't be undone.", button **Delete Row**) and removes it permanently, with no trash step. Deleting a column asks the same.
 
 ### Archive
 
@@ -235,7 +248,7 @@ Renaming a shared property, changing its type or editing its options on any page
 
 **Name, label and icon.** A property's **Name** is an identifier, like a column's: lowercase letters, digits and `_`, not starting with a digit (capitals become lowercase as you type). The optional **Label** is free text shown instead of the name; references, automatic callouts and templates use the name. When you type a label first, the name follows it until you edit the name. Older properties were converted once: `Due date` became the name `due_date` with the label "Due date", and rules followed. **Edit property** also has an **Icon** with a colour. With no icon, the type's icon shows. Two page properties with the same name (ignoring case), or two shared ones, get a red warning sign. A page property named like a shared one is fine.
 
-**Page icon.** A page with no icon shows a faint **—** in front of its title. Click it to choose one.
+**Page icon.** A page with no icon shows a faint **—** in front of its title when you point at it or focus it (always on a touch screen). Click it to choose one.
 
 ### Groups
 
@@ -281,12 +294,14 @@ A page is a stack of **blocks**: paragraphs, headings, lists and so on. Click an
 
 - **Click the handle** for the block menu, or right-click any block (long-press on a touch screen, Shift+F10 / the Menu key while it's focused), including tables, images, code, pivot tables and database views. Every block's settings live in this menu instead of a bar on the page. While you're editing text, on links or on selected text, right-click still shows your browser's own menu. On a locked page the menu offers only view options, such as Copy code and the graph's Graph/List switch.
 - **Drag the handle** to move the block, even into a column or another position in a list.
+- **Select several blocks.** Shift+click a block's handle or row for a range, or Ctrl/Cmd+click to toggle one. On a touch screen choose **Select** in the block menu, then tap blocks. Selected blocks show a tick in the left margin, and a bar at the bottom says "N selected" with **Delete**, **Duplicate**, **Copy**, **Cut** and **Clear**. The keys Delete / Backspace, Ctrl/Cmd+C, X and D do the same, and Esc clears. The block menu on a selected block offers Turn into, Colour…, Duplicate, Copy, Cut, **Clear selection** and Delete for all of them, and dragging one selected handle moves them all in order. Limits: selection works in one editor at a time, dragging to another page moves only the dragged block, there is no Ctrl+A, and a Shift range skips the children of folded blocks.
+- **Deleted or cut blocks can be brought back:** **Delete** and **Cut** show "Block deleted." / "N blocks deleted." / "Block cut." with **Undo**, and Ctrl/Cmd+Z restores them until you type (then it undoes text again). **Turn into** and moving blocks have no undo.
 
 The block menu has:
 
 - **Turn into:** changes the type of the block.
 - **Colour…**: a text colour (Default or one of 12 hues) and a background (Default, 12 hues or Grey). Grey is background only. The current choice has a check mark, and colours adapt to Light, Neutral and Dark.
-- **Make foldable (toggle heading)** on headings, **Column count:** on a columns block, **Callout style:** on a callout.
+- **Make foldable (toggle heading)** on headings, **Column count:** (2, 3 or 4) and **Remove columns…** on a columns block (it asks first: the blocks stay, in reading order, as regular blocks, and nothing is deleted), **Callout style:** on a callout.
 - **Duplicate**, **Move up**, **Move down**, **Move to page:** (sends the block to another page).
 - **Clipboard:** with **Copy**, **Cut** and **Paste below**.
 - **Other:** with **Copy link**, **ID: …** (shows the block's alias or ID; click it to see the ID, copy it with **Copy ID** or set an alias) and **Turn into synced block**.
@@ -308,7 +323,7 @@ At the very end of a page there is an empty strip: click it to add one more bloc
 
 In an empty line, or after a space, type **/** and a menu of blocks appears. Keep typing to narrow it down ("/head", "/todo"). Use the arrow keys and **Enter**, or click an item.
 
-Some blocks take a size: type `/table 4x5` for a four-row, five-column table, or `/columns 3` for three columns.
+Some blocks take a size: type `/table 4x5` for a four-row, five-column table, or `/columns 3` for three columns (the slash menu has one **Columns** entry, which makes two).
 
 | Group | Blocks |
 |---|---|
@@ -363,7 +378,7 @@ You can also **paste markdown** with several lines and it becomes proper blocks.
 
 **Tables.** Right-click or long-press a cell (or press Shift+F10 in it, or use the handle) for the table menu: **Header row**, **Header column**, **Row N** (add above, add below, delete, height…, reset height), **Column N** (add left, add right, delete, width…, reset width), **Table size:** (**Rows…** and **Columns…** for an exact size, **Reset column widths and row heights**) and **Data source:** (**Set as data source** / **Unset data source**). Row and column actions apply to the cell you opened the menu on. Headers are bold with a heavier line. Drag the right edge of a top-row cell to change a column's width, or the bottom edge of a first-column cell to change a row's height (double-click to reset). Sizes use px, em or rem; a bare number means px. A table used as a data source always reads its first row as column names.
 
-**Columns.** Two to four side-by-side columns. Each is a mini-page of its own: drag blocks into and between them with the handle. To make columns from blocks you already have, drag a block by its handle onto the left or right edge of another block (a vertical bar shows where); dropping on the edge of a block inside columns adds a column there, up to four. In the block's handle menu, **Column count:** changes the count; **1 column** turns the columns back into regular blocks (after asking), keeping their content in column order. **Random order** shows the columns in a random order each time you open the app; the saved order stays as it is.
+**Columns.** Two to four side-by-side columns. Each is a mini-page of its own: drag blocks into and between them with the handle. To make columns from blocks you already have, drag a block by its handle onto the left or right edge of another block (a vertical bar shows where); dropping on the edge of a block inside columns adds a column there, up to four. In the block's handle menu, **Column count:** (2, 3 or 4) changes the count; **Remove columns…** turns the columns back into regular blocks after asking ("The blocks in the columns stay, in reading order, as regular blocks. Nothing is deleted."). While you edit, columns show a dashed outline, and an empty column says "Drop blocks here". Dropping a block in a column's empty space puts it at the end of that column. **Random order** shows the columns in a random order each time you open the app; the saved order stays as it is.
 
 **Image.** Choose **Upload Image** (pictures are shrunk to fit), or paste a link with **Embed Link**. Add a caption underneath. You can also paste an image straight in. If an image from another website won't load, upload the file instead.
 
@@ -554,7 +569,7 @@ One database can be shown in many ways at once. The tabs above the data are **vi
 |---|---|
 | **Table** | The classic grid. Click a cell to edit; open icon on each row opens it as a page |
 | **Sheet** | Spreadsheet feel. Arrow keys move, Shift extends a selection, Enter, F2 or just typing edits a cell, Delete clears it, **Ctrl/Cmd + C / V** copy and paste (including to and from Excel or Google Sheets). A footer row can total each column (Count, Sum, Average, Min, Max…) |
-| **Board** | Cards in columns by a field (a select or checkbox by default). Drag cards between columns to change the value |
+| **Board** | Cards in columns by a field (a select or checkbox by default). Drag cards between columns to change the value. An empty Board offers **Choose a Group…** |
 | **List** | A compact list, one row per line |
 | **Gallery** | Cards in a grid |
 | **Calendar** | Rows on a month grid, based on a date column. Choose which date column with the **Date** button; use the arrows to change month. Rows with no date wait underneath |
@@ -780,6 +795,7 @@ Names are tidied so they work on every computer, and links between pages become 
 - **Folder…** (Chrome or Edge on a computer): read a whole folder, for example an Obsidian vault.
 
 What happens depends on the format:
+- A file that isn't a Denotation backup is refused with "This file isn't a Denotation backup."
 - **Denotation JSON** (a ZIP or JSON export) **restores**: pages and rows with the same identity are overwritten, new ones are added, nothing is deleted.
 - **Markdown** never overwrites anything. A ZIP or folder becomes a **new repository** named after it, so importing twice gives two copies. Folders become sub-pages, `.csv` files become databases, front-matter `title:` or the first `# Heading` becomes the page title, pictures next to the notes are embedded (up to 200 KB each), and `[[wiki links]]` become page links. Hidden folders like `.obsidian` are skipped.
 
@@ -793,15 +809,15 @@ Smaller exports are available too: **Export…** for a page, row or database (**
 
 In Chrome or Edge on a computer, **⋯ → Settings → Storage & sync → Storage** lets you choose where your workspace is kept besides this browser.
 
-**Add a location.** **Add location… → Folder as main…** or **Folder as backup…**, then pick a folder. (Google Drive and OneDrive are listed as *coming soon*. Until then, pick a folder inside the Google Drive, OneDrive or Dropbox folder on your computer and it syncs through them.) Denotation only writes its own files there: `denotation.json`, `pages/`, `rows/`, `tombstones/` and `permissions.json`. Anything else in the folder is left alone. See *Folder layout* below for what goes where. A folder named `_temporary` is yours for local-only things (backups, scratch notes, exports): Denotation never reads, writes, syncs or deletes anything inside it, on a computer folder or in the cloud.
+**Add a location.** **Add location… → Folder as main…** or **Folder as backup…**, then pick a folder. (Google Drive and OneDrive are also available, see *Adding Google Drive or OneDrive* below. You can still pick a folder inside a Dropbox or similar folder on your computer.) Denotation only writes its own files there: `denotation.json`, `pages/`, `rows/`, `tombstones/` and `permissions.json`. Anything else in the folder is left alone. See *Folder layout* below for what goes where. A folder named `_temporary` is yours for local-only things (backups, scratch notes, exports): Denotation never reads, writes, syncs or deletes anything inside it, on a computer folder or in the cloud.
 
-**Folder layout.** Each repository gets its own folder, named by its title (renaming it, even only in capitals, is safe: the folder follows at the next sync):
+**Folder layout.** Each repository gets its own folder, named after the repository's name (for example `my_notes/`), not its label. Changing the label never moves the folder; changing the name moves it at the next sync. Folders written by earlier versions with the label are moved to the name automatically on the first sync; a folder that differs only in capitals is kept as it is. Copies you made yourself are left alone. Update Denotation on every device together: an older version would move folders back.
 
 ```
 <your folder>/
   denotation.json          the manifest (it says layout 2)
   permissions.json         AI access settings
-  <Repository title>/
+  <repository name>/
     repo.json              the repository page
     pages/  rows/  tombstones/
     files/                 <id>.<ext> original files, each with <id>.<ext>.json (name, type, size, checksum)
@@ -810,20 +826,22 @@ In Chrome or Edge on a computer, **⋯ → Settings → Storage & sync → Stora
 ```
 
 - **Older folders.** A folder written by an earlier version has `pages/`, `rows/` and `tombstones/` directly in it. Denotation moves it to the new layout on the first sync: every record is written in its new place and read back before the old copy is removed, and anything it can't read is left alone. A folder with a newer layout than your Denotation understands is refused, so update the app first.
-- **Encrypted locations** name the repository folders by opaque ids instead of titles, so titles are not exposed.
+- **Encrypted locations** name the repository folders by opaque ids instead of names, so names are not exposed.
 - **Files.** Images are stored once as their original bytes. Google Drive takes files up to 25 MB (resumable upload); bigger ones stay in this browser and a warning says so. OneDrive does not store files yet.
 - The assistant connector reads both layouts and writes into the repository folders (see [source/mcp/README.md](source/mcp/README.md)).
 
 **Main** (at most one): your workspace syncs with it both ways.
 - **Auto** (default): Denotation pulls the main's changes when you connect, and whenever the folder has a newer version (checked when you come back to the window and every 30 seconds). Your edits are pushed every 5 minutes (choose 5, 10, 15, 30 or 60 under **Auto push every** in Storage), and right away when you close or leave the tab. The footer shows how many changes are waiting and when the next push is. When both sides changed the same page, the newest version wins.
-- **Manual:** nothing happens on its own. Use **Pull** (main → this browser) and **Push** (this browser → main) from the ⋯ menu, the Storage dialog or the footer. Pulls and pushes (including automatic pulls) share a **30-second cooldown**: after one runs, the buttons wait and show the seconds left. The footer tells you about *changes not pushed* and when *the folder has newer changes*.
+- **Manual:** nothing happens on its own. Use **Pull** (main → this browser) and **Push** (this browser → main) from the ⋯ menu, the Storage dialog or the footer. Pulls and pushes (including automatic pulls) share a **30-second cooldown**: after one runs, the buttons stay clickable but say "wait Ns", and clicking says "Push is available in Ns…". The footer tells you about *changes not pushed* and when *the folder has newer changes*.
 - **Warnings:** **Push** warns you when the folder has newer copies than yours ("The folder has newer changes"), and **Pull** warns you when the folder's copies are older than yours ("This browser has newer changes"). The warning lists the pages with both dates. Choose **Cancel**, **Merge (keep newest)**, or **Push anyway** / **Pull anyway** to overwrite.
 - Deleting a page on one computer also deletes it on the others (unless someone edits it again afterwards).
 
 **Backups** (any number) are **copy-only**: Denotation copies your workspace into them after each sync, but never reads them on its own. Each backup has:
-- **Back up now**, which copies this browser to that backup right away instead of waiting for the next sync.
-- **Restore from this backup…**, which brings the backup's pages and rows back (after a warning). Pages created since the backup are kept.
-- **Make main**, which turns it into the main; the old main becomes a backup.
+- **Back Up Now**, which copies this browser to that backup right away instead of waiting for the next sync. A toast says "Copying to "X"…" until it is done, then "Copied to "X"." Back Up Now also re-reads the whole backup, so files changed outside Denotation are repaired. Ordinary copies only write what changed.
+- **Restore Backup**, which brings the backup's pages and rows back (after a warning; the button reads "Reading…" while the backup is read). Pages created since the backup are kept.
+- **Make Main**, which turns it into the main; the old main becomes a backup. Denotation checks first that the location can be reached: if not, it says "Could not reach "X", so nothing was changed." and changes nothing. The new main shows "last synced never" until it really syncs.
+
+**Make Main** and **Restore Backup** are disabled ("Wait for the copy to finish") while a copy is running. A location in error shows **Try Again** (for a backup it runs the copy, for the main it reconnects), and retries show as "Retrying…". Adding a main says how much was loaded and saved, for example "Connected "vault". 5 items saved."
 
 **Remove** stops using a location; its files stay where they are. After a restart, your browser may need your permission again: the footer says so, and your first click anywhere asks for all locations at once (Chrome can offer **Allow on every visit**).
 
@@ -836,7 +854,7 @@ Other browsers (Firefox, Safari, phones) can't use folders. Use Google Drive, On
 
 Press **Sign in…** and allow access in the window that opens. With **Full Access (Existing Files)** you don't type a folder name: after you sign in, a folder browser opens on My Drive. Click a folder to open it, use the path at the top to go back up, and press **Use this folder**; Denotation's files (denotation.json, pages/, rows/ …) go inside it. Nested folders work (for example Work › Notes › folder_a); My Drive itself can't be the workspace folder. **New folder…** creates one inside the folder you're viewing, and **Cancel** adds nothing and forgets the sign-in. Pick the same folder on every device. Denotation remembers the folder itself, not its name, so renaming or moving it keeps sync working. If the folder is deleted or trashed, the location shows an error: remove it and add it again. Only My Drive can be browsed, not *Shared with me* or shared drives. **Change Folder** on a Google Drive location points it at another folder and keeps it as the main or backup with the same sync settings, so you don't need to remove and re-add it. A *Folder in My Drive* or *Hidden App Folder* location first switches to full access (Google asks for access to your whole Drive; Denotation still only touches the folder you choose). A main merges with the new folder the way a newly added main does (nothing in this browser is deleted because the new folder lacks it); a backup gets a full copy. Nothing in the old folder is moved or deleted. Folders on this computer have **Change Folder** too (Chrome or Edge): pick another folder and the location keeps its role and sync settings, merging the same way. If pop-ups are blocked, you can sign in in the same tab; the page reloads and adds the location.
 
-Google sign-ins last about an hour and OneDrive sign-ins about a day. When one runs out, the location shows **Signed out**: press **Sign in…** to resume; your edits stay in this browser meanwhile. Encryption, Pull / Push, auto sync and restoring from a backup work as they do for folders. Records over 4 MB stay in this browser only (a warning says so); files follow the limits above. If the menu says **Not configured**, the site owner hasn't added a client ID yet.
+Google sign-ins last about an hour and OneDrive sign-ins about a day. When one runs out, the location shows **Signed out**: press **Sign in…** to resume; your edits stay in this browser meanwhile. Encryption, Pull / Push, auto sync and restoring from a backup work as they do for folders. Requests to Google Drive or OneDrive give up after about a minute (a bit longer for big files) with "Google Drive didn't answer in time. Check your connection and try again." Records over 4 MB stay in this browser only (a warning says so); files follow the limits above. If an entry says **not available yet**, the site owner hasn't added a client ID for it yet.
 
 ### Let an AI assistant use your workspace
 
@@ -907,11 +925,11 @@ Open **⋯ → Settings**. It has five sections: **Appearance**, **Privacy** (li
 - **Heading sizes**: three numbers.
   - **Font size steps** is the size added for each heading level. `0` keeps the default heading sizes.
   - **Font size intercept** is added to every heading.
-  - **Space above and below** is the gap in px above and below every heading (default 4).
+  - **Space above and below** is the gap in px above and below every heading (default 8).
   - A preview line shows the resulting H4 to H1 sizes.
 - **Accent**: pick one of 24 hues (every 15° round the colour wheel, at 80% saturation and brightness) or grey. Text on accent buttons turns dark on light hues such as yellow. Grey shows as dark grey in Neutral and Light, and light grey in Dark. By default the accent is **Random**: a different hue each time you open the app, never grey. Choose Random again to go back to it.
 - **Sidebar → Long titles**: **Marquee** (the default: a title too long for one line scrolls sideways, still with reduced motion) or **Wrap** onto up to 1–4 lines (pick the number); text beyond the last line is cut off with `…`. Term descriptions in the Terms panel follow the same choice (hover one to read it all).
-- **Reset All**: puts every setting back to the defaults (except the sidebar lock, the Favourites and Templates folds, and the section you were in).
+- **Reset Appearance** (bottom of this tab only): puts theme, font, sizes, accent and sidebar titles back to the defaults, then offers Undo. Privacy settings, the sidebar lock and the folds are not touched.
 
 ---
 

@@ -1,6 +1,45 @@
 # Changelog
 
-## 0.4 (in progress)
+## 0.4.1 (2026-12-01)
+
+0.4 was never released on its own, so everything since 0.3.1 is in this version.
+
+**Storage and sync**
+
+- **Sidebar footer** always says whether your changes are saved: saved (with when), changes waiting (and when the next push is), pushing, pulling, paused, locked or stopped, plus a backups line. Tap it to open Storage. With no main location it says pages are saved in this browser only.
+- **Repository folders are named by the repository's name** (for example `my_notes/`), not its title. Changing the label never moves the folder. Folders written by earlier versions move once, automatically, on the first sync; your own copies are left alone. Update every device together.
+- **Make Main** checks the location first and changes nothing if it can't be reached, waits for a running copy, and the new main shows "last synced never" until it really syncs.
+- **Back Up Now** shows "Copying to "X"…" until done and then "Copied to "X"."; backups no longer rewrite every record on each copy, and a backup changed outside the app is repaired by Back Up Now. **Restore Backup** says it is reading the backup first.
+- **Try Again** on a location in error; retries are visible in the row and the footer.
+- **Cloud requests** (Google Drive, OneDrive) give up after about a minute with a clear message instead of waiting forever.
+- **Pull** and **Push** stay clickable during the 30-second cooldown and say how long is left. Connecting a main says how many items were loaded and saved.
+- **⋯ → Storage…** opens the Storage dialog directly.
+
+**Pages**
+
+- **Select several pages:** Ctrl/Cmd+click toggles, Shift+click picks a range, and on touch use **Select** in the page menu. A bar offers **Move to…**, **Archive**, **Move to Trash** and **Clear**.
+- **Move to trash** is the same everywhere and always offers **Undo**. Several pages ask once and count sub-pages.
+- The page menu item is **Rename…**.
+
+**Blocks**
+
+- **Select several blocks:** Shift+click or Ctrl/Cmd+click a handle (or **Select** in the block menu). A bar offers **Delete**, **Duplicate**, **Copy**, **Cut** and **Clear**; dragging one handle moves them all.
+- **Undo for deleted and cut blocks:** a toast with **Undo**, or Ctrl/Cmd+Z.
+- **Columns:** one **Columns** entry in the slash menu (`/columns 3` for three), **Column count:** and **Remove columns…** in the block menu (the blocks stay), a dashed outline while editing, and a block dropped into a column's empty space goes to its end.
+
+**Settings and databases**
+
+- **Heading space** now defaults to 8 px (a saved 4 moves to 8 once).
+- **Reset Appearance** (Appearance tab) replaces **Reset All** and offers Undo.
+- **Export** stays disabled until you add something. Importing a file that isn't a Denotation backup says so.
+- An empty Board offers **Choose a Group…**; deleting a row or column says it can't be undone.
+- The empty page icon **—** shows on hover or focus (always on touch); the sidebar open button has a background.
+
+**Fixes**
+
+- Settings → About now shows the right version.
+
+### Earlier in 0.4
 
 - **Sidebar page menu** (right-click) is shorter: Add sub-page, then Rename / Duplicate / favourite, a **Move:** submenu (up, down, **Move to:**), rarely used items under **Other:** (ID, Hide from sidebar, Archive, AI access…, repository settings, Data source) and Move to trash last. **Open in new tab** in the installed app.
 - **Tabs in the installed app:** an installed window gets its own tab strip (Ctrl/Cmd+click or middle-click opens a new tab, Ctrl+Page Down / Up switches, tabs are remembered). Nothing changes in a browser tab.

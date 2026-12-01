@@ -131,10 +131,10 @@ Repositories carry `name` (identifier) and `label` (the title) in `list_pages`, 
 
 The server reads two layouts of the connected folder:
 
-- **Layout 2** (`denotation.json` says `"layout": 2`): one folder per repository, named by its title, with `repo.json`, `pages/`, `rows/`, `tombstones/` and `files/`; pages outside any repository live in `_workspace/`. A folder counts as a repository only when it holds a real `repo.json`. `_temporary/` is ignored.
+- **Layout 2** (`denotation.json` says `"layout": 2`): one folder per repository, named by its repository name, with `repo.json`, `pages/`, `rows/`, `tombstones/` and `files/`; pages outside any repository live in `_workspace/`. A folder counts as a repository only when it holds a real `repo.json`. `_temporary/` is ignored.
 - **Layout 1** (flat `pages/`, `rows/`, `tombstones/` at the root): read and written as before, until the app moves the folder to layout 2 on its next sync.
 
-Writes go where the app would put them: a new or changed page or row goes into its repository's folder (a row follows its database), and a new repository gets a new folder (named from its title, made unique) with `repo.json` written first. A folder with a newer layout than this server knows is refused with a message to update. Files (`files/<id>.<ext>` plus a `.json` sidecar) are listed with `list_files` and never read or written; `file:<id>` references in a page are kept when you rewrite it. Encrypted folders (the app uses opaque folder names there) are refused, see below.
+Writes go where the app would put them: a new or changed page or row goes into its repository's folder (a row follows its database), and a new repository gets a new folder (named from its repository name, made unique) with `repo.json` written first. A folder with a newer layout than this server knows is refused with a message to update. Files (`files/<id>.<ext>` plus a `.json` sidecar) are listed with `list_files` and never read or written; `file:<id>` references in a page are kept when you rewrite it. Encrypted folders (the app uses opaque folder names there) are refused, see below.
 
 ## Permissions
 
