@@ -118,9 +118,16 @@ async function patchOwned(context) {
   const docs = page.locator(".side-item:not(.repo)");
   await docs.first().click();
   await page.waitForSelector(".rendered", { state: "attached" });
+  // Saving terms / the repository makes the app redraw the open page a moment after the dialog closes, which can swap the
+  // block DOM between our click and the edit state (focus lost, or the clicked node detached). So retry the click until a
+  // textarea is really editing, instead of clicking once and waiting 30 s.
   const addPara = async () => {
-    if (!await page.locator(".blk-content.editing textarea.blk-ta").count()) await page.locator(".rendered").last().click({ force: true });
     const ta = page.locator(".blk-content.editing textarea.blk-ta");
+    for (let i = 0; i < 8; i++) {
+      if (await ta.isVisible()) { await page.waitForTimeout(150); if (await ta.isVisible() && await ta.evaluate((el) => el === document.activeElement)) return ta; }
+      else await page.locator(".rendered:visible").last().click({ timeout: 2000 }).catch(() => {});
+      await page.waitForTimeout(150);
+    }
     await ta.waitFor();
     return ta;
   };
