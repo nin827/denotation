@@ -206,7 +206,7 @@ function openMultiDialog(prop, onSave) {
 
 /** The value editor of one property. `commit(value, patch?)` saves; `patch` may carry new options. */
 function valueEditor(prop, { locked, pages, commit, openPage }) {
-  const col = { id: prop.id, name: prop.name, type: prop.type, config: { options: prop.options ?? [] } };
+  const col = { id: prop.id, name: prop.name, label: propLabel(prop), type: prop.type, config: { options: prop.options ?? [] } }; // label: the accessible name of the input
   if (locked) {
     const text = prop.type === "checkbox" ? (prop.value ? "Yes" : "No") : prop.type === "multi" ? (prop.value ?? []).join(", ") : prop.type === "page" ? pages.find((p) => p.id === prop.value)?.title || (prop.value ? "Untitled" : "") : String(prop.value ?? "");
     if (prop.type === "url" && safeUrl(prop.value)) return h("a", { class: "prop-ro", href: safeUrl(prop.value), target: "_blank", rel: "noopener noreferrer" }, prop.value);

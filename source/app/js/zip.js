@@ -247,7 +247,14 @@ export async function readZip(input, { password = null, listOnly = false } = {})
     } else {
       if (!canDecompress()) throw new Error("DecompressionStream is not available in this environment");
       // stop at the declared size, so a small entry can't inflate to hundreds of MB before the size check
-      data = await pipe(body, new DecompressionStream("deflate-raw"), e.usize, `Corrupt ZIP (entry too large for its declared size): ${e.rawName}`);
+      const tooLarge = `Corrupt ZIP (entry too large for its declared size): ${e.rawName}`;
+      try {
+        data = await pipe(body, new DecompressionStream("deflate-raw"), e.usize, tooLarge);
+      } catch (err) {
+        // the stream's own error is a bare TypeError (often with no message): name the entry instead
+        if (err?.message === tooLarge) throw err;
+        throw new Error(`Corrupt ZIP (damaged compressed data): ${e.rawName}`);
+      }
     }
     if (data.length !== e.usize) throw new Error(`Corrupt ZIP (size mismatch): ${e.rawName}`);
     // AE-2 entries store CRC 0 (the AES auth code covers them); AE-1 and plain entries are checked.

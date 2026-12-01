@@ -53,12 +53,25 @@ async function readTree(dir, prefix = "", out = [], budget = { left: READ_MAX })
   }
   return out;
 }
-function summary(r) {
+/** "a.json (reason); b.md (reason) and 3 more": the first `max` files of a [{ path, reason }] list. */
+export function fileList(list, max = 5) {
+  const items = (Array.isArray(list) ? list : []).filter((x) => x && x.path);
+  const shown = items.slice(0, max).map((x) => (x.reason ? `${x.path} (${x.reason})` : x.path)).join("; ");
+  return items.length > max ? `${shown} and ${items.length - max} more` : shown;
+}
+export function summary(r) {
   const extra = [r.skipped ? `${r.skipped} skipped` : "", r.ignored ? `${r.ignored} other files ignored` : ""].filter(Boolean).join(", ");
   const main = r.format === "json"
     ? `Restored ${r.pages} pages and ${r.rows} rows.`
     : `Imported ${r.pages} page${r.pages === 1 ? "" : "s"} and ${r.databases} database${r.databases === 1 ? "" : "s"} (${r.rows} rows)${r.images ? `, ${r.images} images` : ""}.`;
-  return extra ? `${main} (${extra})` : main;
+  const files = fileList(r.skippedFiles);
+  return `${extra ? `${main} (${extra})` : main}${files ? ` Skipped: ${files}.` : ""}`;
+}
+/** The note under a storage location that has files it couldn't read (left as they are), or "". */
+export function readProblemsText(list) {
+  const n = Array.isArray(list) ? list.filter((x) => x && x.path).length : 0;
+  if (!n) return "";
+  return `${n === 1 ? "1 file couldn't be read and was left as it is" : `${n} files couldn't be read and were left as they are`}: ${fileList(list, 3)}. Fix or remove ${n === 1 ? "it; it syncs" : "them; they sync"} again after that.`;
 }
 
 /** Ask for a ZIP password. Resolves the text, or null when cancelled. `check(pw)` throws to keep the dialog open. */
@@ -938,6 +951,8 @@ export function createVaultUi(ctx) {
       { class: `loc-row${isMain ? " main" : ""}` },
       h("div", { class: "loc-head" }, ico(locIcon(loc.type)), h("strong", { class: "loc-name" }, loc.name || type), h("span", { class: "chip" }, isMain ? "Main" : "Backup"), loc.encrypted ? h("span", { class: "chip enc-chip" }, ico("lock-keyhole"), " Encrypted") : null),
       h("div", { class: "hint loc-meta" }, `${type} · ${(CLOUD[loc.type] && loc.state === "needs-permission" ? "Signed out" : retrying(loc) ? "Retrying…" : copying ? "Copying…" : STATE_LABEL[loc.state]) ?? loc.state}${loc.error ? `: ${noStop(loc.error)}` : ""} · last ${isMain ? "synced" : "copied"} ${when(loc.lastSyncAt)}`),
+      readProblemsText(loc.readProblems) ? h("div", { class: "hint loc-problems", role: "note" }, ico("info"), ` ${readProblemsText(loc.readProblems)}`) : null,
+      loc.fileProblems?.length ? h("div", { class: "hint loc-problems", role: "note" }, ico("info"), ` ${plural(loc.fileProblems.length, "file")} couldn't be copied: ${loc.fileProblems.slice(0, 3).join("; ")}${loc.fileProblems.length > 3 ? ` and ${loc.fileProblems.length - 3} more` : ""}. They are tried again at the next sync.`) : null,
       isMain && !needs
         ? h(
           "div",

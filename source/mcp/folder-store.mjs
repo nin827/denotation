@@ -69,8 +69,7 @@ export class FolderStore {
 
   /** True when the folder is encrypted (or being encrypted / decrypted). Checked again on every call. */
   async isEncrypted() {
-    const manifest = await this.readJson(path.join(this.root, MANIFEST_FILE));
-    return manifestEncrypted(manifest);
+    return manifestEncrypted(await this.readManifest());
   }
   async assertPlain() {
     if (await this.isEncrypted()) throw new Error(ENCRYPTED_MESSAGE);
@@ -102,15 +101,28 @@ export class FolderStore {
     const st = await fs.lstat(file).catch(() => null);
     if (!st || !st.isFile() || st.size > READ_MAX) return null;
     try {
-      return JSON.parse(await fs.readFile(file, "utf8"));
+      return JSON.parse((await fs.readFile(file, "utf8")).replace(/^\uFEFF/, "")); // a BOM (Windows editors) is fine
     } catch {
       return null;
     }
   }
+  /**
+   * denotation.json, or null when there is none. A damaged one (not JSON, not an object, too big) throws: it holds the
+   * layout, the encryption fields and the folder record, and guessing could write plain records into an encrypted
+   * folder or into the wrong layout.
+   */
+  async readManifest() {
+    const file = path.join(this.root, MANIFEST_FILE);
+    const st = await fs.lstat(file).catch(() => null);
+    if (!st) return null;
+    const m = await this.readJson(file);
+    if (m && typeof m === "object" && !Array.isArray(m)) return m;
+    throw new Error("Denotation: denotation.json can't be read (the file is damaged). Nothing was changed; fix or remove it (the app shows the same problem when it syncs).");
+  }
 
   /** The layout number in denotation.json (1 = flat). Throws for a layout newer than this server knows. */
   async layout() {
-    const n = manifestLayout(await this.readJson(path.join(this.root, MANIFEST_FILE)));
+    const n = manifestLayout(await this.readManifest());
     if (n > LAYOUT_VERSION) throw new Error(NEWER_MESSAGE(n));
     return n;
   }
@@ -386,7 +398,7 @@ export class FolderStore {
     if (path.dirname(file) !== this.root) throw new Error("Denotation: refused unsafe path.");
     const st = await fs.lstat(file).catch(() => null);
     if (st && (st.isSymbolicLink() || !st.isFile())) throw new Error("Denotation: denotation.json is not a plain file; refusing to use it.");
-    const prev = st ? await this.readJson(file) : null;
+    const prev = st ? await this.readManifest() : null; // a damaged one throws: never rewritten
     if (manifestEncrypted(prev)) throw new Error(ENCRYPTED_MESSAGE);
     const next = bumpManifest(prev, this.writer, Date.now());
     // the folders this server recorded during the call, in case a concurrent writer dropped them

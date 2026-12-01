@@ -278,7 +278,12 @@ export function propsFromFrontMatter(text) {
   const out = [];
   const taken = new Set();
   for (const line of String(text ?? "").split("\n")) {
-    const m = /^("(?:[^"\\]|\\.)*"|[A-Za-z_][\w -]*?)\s*:\s*(.*)$/.exec(line);
+    // key: a quoted name, or plain text up to the first ":" (checked in linear time: the former lazy key pattern
+    // backtracked quadratically on a long key-like line)
+    const q = /^("(?:[^"\\]|\\.)*")\s*:\s*(.*)$/.exec(line);
+    const at = q ? -1 : line.indexOf(":");
+    const plain = q ? null : line.slice(0, at).trimEnd();
+    const m = q ?? (at > 0 && /^[A-Za-z_][\w -]*$/.test(plain) ? [line, plain, line.slice(at + 1).trimStart()] : null);
     if (!m) continue;
     let name = m[1];
     if (name.startsWith('"')) {

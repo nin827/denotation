@@ -11,6 +11,7 @@ import { gdriveProvider } from "../../source/app/js/adapters/gdrive.js";
 import { onedriveProvider } from "../../source/app/js/adapters/onedrive.js";
 import { config } from "../../source/app/js/config.js";
 import { fakeFs } from "./fixtures/fake-fs.js";
+import { makeFetch, fakeDrive } from "./fixtures/cloud-fakes.js";
 
 const memStorage = () => {
   const m = new Map();
@@ -285,4 +286,40 @@ test("cloud requests report retries (the UI shows Retrying…)", async () => {
   off();
   assert.equal(res.status, 200);
   assert.deepEqual(seen.map((w) => [w.label, w.attempt]), [["Google Drive", 1], ["Google Drive", 2]]);
+});
+
+test("Google Drive backup of a starter-sized workspace: a fresh adapter's explicit Back Up Now uploads nothing when nothing changed", async () => {
+  config.oauth.google.clientId = "google-client-id-123.apps.googleusercontent.com";
+  const TK = "tok:google:0123456789abcdef0123";
+  const drive = fakeDrive();
+  const desc = { cloud: "gdrive", v: 1, tokenKey: TK, folder: "Denotation", space: "drive", account: { id: "perm-1", hint: "" } };
+  const provider = async () => {
+    const handles = memoryHandles();
+    await handles.put(TK, { provider: "google", accessToken: "gtoken", expiresAt: Date.now() + 3600_000, scope: "https://www.googleapis.com/auth/drive.file", account: { id: "perm-1", hint: "" } });
+    return gdriveProvider(desc, { fetch: makeFetch(drive), handles, sleep: async () => {}, silent: false });
+  };
+  const pages = [repo("r1", "Notes"), ...Array.from({ length: 60 }, (_, i) => doc(`d${i}`, `Page ${i}`, "r1", { blocks: [{ id: `b${i}`, type: "p", text: `\ufeffText ${i}` }] }))];
+  const rows = Array.from({ length: 60 }, (_, i) => ({ id: `row${i}`, dbId: "db1", values: { c1: `v${i}` }, createdAt: T0 + i, updatedAt: T0 + i }));
+  pages.push({ id: "db1", type: "database", title: "Tasks", parentId: "r1", createdAt: T0, updatedAt: T0, blocks: [], columns: [{ id: "c1", name: "name", type: "text" }], views: [] });
+  const mk = async () => {
+    const d = device();
+    for (const p of pages) await d.cache.set("pages", p.id, p);
+    for (const r of rows) await d.cache.set("rows", r.id, r);
+    return d;
+  };
+  const a = await mk();
+  await a.adapter.connect(fakeFs("Main"));
+  const { id } = await a.adapter.addLocation(await provider(), { role: "backup" });
+  await a.adapter.backupNow(id);
+  const writes = () => drive.stats.upload + drive.stats.update + drive.stats.delete + drive.stats.trash;
+  const w0 = writes();
+  assert.ok(w0 >= pages.length + rows.length, "the first copy wrote every record");
+  await a.adapter.backupNow(id); // explicit: re-reads the whole backup
+  assert.equal(writes(), w0, "an explicit Back Up Now with nothing changed uploads nothing");
+  assert.deepEqual(locOf(a.adapter, id).readProblems, [], "every file read back");
+  const b = await mk();
+  await b.adapter.connect(fakeFs("Main 2"));
+  const loc = await b.adapter.addLocation(await provider(), { role: "backup" });
+  await b.adapter.backupNow(loc.id);
+  assert.equal(writes(), w0, "a fresh adapter re-reading the backup uploads nothing (the manifest stamp aside)");
 });

@@ -22,14 +22,25 @@
 //     the folder itself; written before its repo.json. A copy made by hand carries the original's marker, which names
 //     another folder that claims the same repository: it is the user's whatever the record or the timestamps say. No
 //     marker (an earlier build), or one naming a folder that is gone (renamed by hand): the record decides.
-import { validPage, validRow } from "../vault.js";
+import { validPage, recordProblem, parseProblem } from "../vault.js";
 import { stableJson, stamp, keyOf } from "../sync.js";
 import { WORKSPACE_DIR, TEMP_DIR, REPO_FILE, FILES_DIR, SUBDIRS, LEGACY_DIRS, recordPath, tombstonePath, filePath, assignFolders, placer } from "../layout.js";
 import { parseFileName, cleanSidecar, sidecarName, bytesName } from "../fileMeta.js";
 
 export const COLS = ["pages", "rows"];
 const FILE_RE = /^([A-Za-z0-9-]{1,100})\.json$/;
-const valid = (col, r) => (col === "pages" ? validPage(r) : validRow(r));
+const stripBom = (t) => (typeof t === "string" && t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
+/** Why a file read as `text` didn't decode: damaged JSON, or an encrypted file that can't be opened. */
+const decodeProblem = (text) => {
+  const t = stripBom(String(text ?? "")).trim();
+  if (/^\{\s*"denotation-enc"/.test(t)) return "it couldn't be decrypted (another key, or the file is damaged)";
+  return parseProblem(t);
+};
+/**
+ * Is `path` a file readLocation couldn't read or parse (ctx.unreadable, a Set of normalised paths)? Such a file is never
+ * overwritten: it may hold another device's newer work that was cut off, or a file the user is fixing by hand.
+ */
+export const isUnreadable = (ctx, path) => !!ctx?.unreadable?.size && ctx.unreadable.has(norm(path));
 const isPermission = (e) => e?.name === "NotAllowedError" || e?.name === "SecurityError";
 const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 /** Is copy a better than copy b? Newest stamp, then the larger stable JSON (the tie rule of sync.js), then the smaller path. */
@@ -100,7 +111,7 @@ export const markerText = (folder) => JSON.stringify({ app: "denotation", folder
 /** The folder name a marker holds, or null when it can't be read as one. */
 export function parseMarker(text) {
   try {
-    const m = JSON.parse(text);
+    const m = JSON.parse(stripBom(text));
     return m && typeof m === "object" && typeof m.folder === "string" && m.folder.length > 0 && m.folder.length <= 255 ? m.folder : null;
   } catch {
     return null;
@@ -214,7 +225,7 @@ export function unionFolderRecords(a, b) {
 const readManifestJson = async (ctx) => {
   try {
     const text = await ctx.readText("denotation.json");
-    const m = text == null ? null : JSON.parse(text);
+    const m = text == null ? null : JSON.parse(stripBom(text));
     return m && typeof m === "object" && !Array.isArray(m) ? m : null;
   } catch (e) {
     if (isPermission(e) || e?.code === "locked") throw e;
@@ -227,13 +238,22 @@ const readManifestJson = async (ctx) => {
  * -> { recs: { pages: Map(id -> Entry), rows }, tombs: Map("<col>/<id>" -> { collection, id, deletedAt, paths }),
  *      repos: Map(repoId -> folder name of its winning repo.json), folderRepo: Map(folder -> repoId it holds),
  *      claimed: Set(folder), foreign: Set(folder), userCopies: Set(folder), recorded: Map | null,
- *      files: Map(id -> { meta, path, folder, bytes: [{ name, path, folder }] }), skipped: [path], strays: n }
+ *      files: Map(id -> { meta, path, folder, bytes: [{ name, path, folder }] }), skipped: [path], strays: n,
+ *      problems: [{ path, reason }] (the skipped files and why), unreadable: Set(normalised path) }
+ * Sets ctx.unreadable too: settleRecord / settleTombstone never write over those files.
  *   Entry = { rec, path, folder, copies: [{ path, folder, rec }] }   (rec/path/folder = the winning copy; folder null = flat)
  * userCopies: folders with a repo.json that are not live (liveClaims): their tombstones and files are read, nothing else;
  * they are also in `foreign` (their names are never given to a repository).
  */
 export async function readLocation(ctx, { withFiles = true } = {}) {
-  const snap = { recs: { pages: new Map(), rows: new Map() }, tombs: new Map(), repos: new Map(), folderRepo: new Map(), claimed: new Set(), unclaimed: new Set(), foreign: new Set(), userCopies: new Set(), shells: new Set(), repoCopies: new Map(), files: new Map(), skipped: [], strays: 0, recorded: null, markers: new Map() };
+  const snap = { recs: { pages: new Map(), rows: new Map() }, tombs: new Map(), repos: new Map(), folderRepo: new Map(), claimed: new Set(), unclaimed: new Set(), foreign: new Set(), userCopies: new Set(), shells: new Set(), repoCopies: new Map(), files: new Map(), skipped: [], problems: [], unreadable: new Set(), strays: 0, recorded: null, markers: new Map() };
+  // an empty file holds nothing to lose (an interrupted write of our own leaves one: the file is created before its bytes
+  // arrive), so it may be written over; anything else that didn't parse is protected
+  const skip = (path, reason, text = null) => {
+    snap.skipped.push(path);
+    snap.problems.push({ path, reason });
+    if (text == null || String(text).trim() !== "") snap.unreadable.add(norm(path));
+  };
   const addRec = (col, rec, path, folder, text) => {
     const copy = { path, folder, rec, text };
     const cur = snap.recs[col].get(rec.id);
@@ -259,12 +279,14 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
       const path = `${dir}/${ent.name}`;
       try {
         const text = await ctx.readText(path);
-        const rec = text == null ? null : await ctx.decode(text, col, m[1]);
-        if (rec && valid(col, rec) && rec.id === m[1]) addRec(col, rec, path, folder, text);
-        else snap.skipped.push(path);
+        if (text == null) continue; // gone since the listing
+        const rec = await ctx.decode(text, col, m[1]);
+        const why = rec ? recordProblem(col, rec, m[1]) : decodeProblem(text);
+        if (!why) addRec(col, rec, path, folder, text);
+        else skip(path, why, text);
       } catch (e) {
         if (isPermission(e) || e?.code === "locked") throw e;
-        snap.skipped.push(path);
+        skip(path, `it couldn't be read (${e?.message ?? e})`);
       }
     }
   };
@@ -275,12 +297,13 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
       const path = `${dir}/${ent.name}`;
       try {
         const text = await ctx.readText(path);
-        const t = text == null ? null : await ctx.decode(text, "tombstones", m[1]);
+        if (text == null) continue;
+        const t = await ctx.decode(text, "tombstones", m[1]);
         if (t?.id === m[1] && COLS.includes(t.collection) && Number(t.deletedAt) > 0) addTomb({ collection: t.collection, id: t.id, deletedAt: Number(t.deletedAt) }, path);
-        else snap.skipped.push(path);
+        else skip(path, t ? "it is not a valid delete mark (tombstone)" : decodeProblem(text), text);
       } catch (e) {
         if (isPermission(e) || e?.code === "locked") throw e;
-        snap.skipped.push(path);
+        skip(path, `it couldn't be read (${e?.message ?? e})`);
       }
     }
   };
@@ -298,9 +321,11 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
       const path = `${dir}/${e.name}`;
       try {
         const text = await ctx.readText(path);
-        const meta = text == null ? null : cleanSidecar(await ctx.decode(text, "files", p.id));
+        if (text == null) continue;
+        const raw = await ctx.decode(text, "files", p.id);
+        const meta = cleanSidecar(raw);
         if (!meta || meta.id !== p.id || meta.ext !== p.ext) {
-          snap.skipped.push(path);
+          skip(path, !raw ? decodeProblem(text) : !meta ? "it is not a valid file description (sidecar)" : "its id or extension doesn't match its file name", text);
           continue;
         }
         const copy = { meta, path, folder, bytes: (bytes.get(p.id) ?? []).filter((b) => b.name === bytesName(p.id, p.ext)) };
@@ -313,7 +338,7 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
         }
       } catch (e) {
         if (isPermission(e) || e?.code === "locked") throw e;
-        snap.skipped.push(path);
+        skip(path, `it couldn't be read (${e?.message ?? e})`);
       }
     }
   };
@@ -413,6 +438,7 @@ export async function readLocation(ctx, { withFiles = true } = {}) {
   // flat strays (layout 1 files an older app version wrote, or a migration that was stopped)
   for (const col of COLS) if (rootNames.has(col)) await readRecDir(col, col, null);
   for (const col of COLS) for (const e of snap.recs[col].values()) snap.strays += e.copies.filter((c) => c.folder === null).length;
+  ctx.unreadable = snap.unreadable;
   return snap;
 }
 
@@ -426,12 +452,14 @@ export function planFolders(pages, snap, { opaque = false } = {}) {
 /**
  * Write `rec` at its place in `folder`, check it, then remove every other copy. The repository's repo.json must already
  * exist (`claimed`), or this throws before writing: records in an unclaimed folder would be invisible to every reader.
+ * -> the path written, or null when a file there couldn't be read (isUnreadable): nothing is written or removed.
  */
 export async function settleRecord(ctx, col, rec, folder, copies = [], claimed = null, kept = null) {
   if (claimed && folder !== WORKSPACE_DIR && !claimed.has(folder) && !(col === "pages" && rec.type === "repo")) {
     throw new Error(`The folder "${folder}" has no repo.json yet; not writing into it.`);
   }
   const path = recordPath(folder, col, rec);
+  if (isUnreadable(ctx, path)) return null; // a damaged file is there: never overwritten (the caller keeps the record where it is)
   if (col === "pages" && rec.type === "repo") await ensureMarker(ctx, folder); // the folder names itself before it is claimed
   await ctx.writeText(path, await ctx.encode(col, rec.id, rec));
   // never "stale" when the path is the same one spelled differently (a case-only rename on a case-insensitive storage)
@@ -484,13 +512,15 @@ export async function moveTombstones(ctx, loc, folders) {
     const stray = homes.some((h) => h === null || (h !== WORKSPACE_DIR && !live.has(norm(h))));
     if (!stray) continue;
     const path = await settleTombstone(ctx, t, WORKSPACE_DIR, t.paths);
+    if (path == null) continue;
     loc.tombs.set(keyOf(t.collection, t.id), { ...t, paths: [path, ...t.paths.filter((p) => isKept(ctx, p))] });
   }
 }
 
-/** Write a tombstone at `folder`, drop its other copies. */
+/** Write a tombstone at `folder`, drop its other copies. -> the path, or null when a damaged file is there (nothing changed). */
 export async function settleTombstone(ctx, t, folder, paths = []) {
   const path = tombstonePath(folder, t.id);
+  if (isUnreadable(ctx, path)) return null;
   await ctx.writeText(path, await ctx.encode("tombstones", t.id, { id: t.id, collection: t.collection, deletedAt: t.deletedAt }));
   for (const p of paths) {
     if (samePath(p, path) || isKept(ctx, p)) continue;
@@ -548,6 +578,7 @@ export async function migrateFlat(ctx, { verified = async () => {}, now = Date.n
   const place = placer(pages, folders);
   const claimed = new Set(snap.claimed);
   const written = []; // { col, rec, path }
+  const blocked = new Set(); // entries and tombstones whose new place holds a damaged file
   const jobs = [];
   for (const col of COLS) for (const e of snap.recs[col].values()) jobs.push({ col, e });
   jobs.sort((a, b) => (a.col === "pages" && a.e.rec.type === "repo" ? 0 : 1) - (b.col === "pages" && b.e.rec.type === "repo" ? 0 : 1));
@@ -558,7 +589,10 @@ export async function migrateFlat(ctx, { verified = async () => {}, now = Date.n
       if (col === "pages" && e.rec.type === "repo") claimed.add(folder);
       continue; // already in place
     }
-    await settleRecord(ctx, col, e.rec, folder, [], claimed);
+    if ((await settleRecord(ctx, col, e.rec, folder, [], claimed)) == null) {
+      blocked.add(e); // a damaged file at its new place: the flat copy stays
+      continue;
+    }
     written.push({ col, rec: e.rec, path });
   }
   // tombstones: flat ones go to _workspace/tombstones (the record is gone, so there is no place to derive)
@@ -566,7 +600,11 @@ export async function migrateFlat(ctx, { verified = async () => {}, now = Date.n
   for (const t of snap.tombs.values()) {
     if (t.paths.every((p) => !p.startsWith("tombstones/"))) continue;
     const path = tombstonePath(WORKSPACE_DIR, t.id);
-    await settleTombstone(ctx, t, WORKSPACE_DIR, []); // always: the newest deletedAt of every copy is written
+    // always: the newest deletedAt of every copy is written (a damaged file there: the flat mark stays)
+    if ((await settleTombstone(ctx, t, WORKSPACE_DIR, [])) == null) {
+      blocked.add(t);
+      continue;
+    }
     tombWritten.push({ t, path });
   }
   // verify: read everything written back
@@ -588,6 +626,7 @@ export async function migrateFlat(ctx, { verified = async () => {}, now = Date.n
   let removed = 0;
   for (const col of COLS) {
     for (const e of snap.recs[col].values()) {
+      if (blocked.has(e)) continue;
       const target = recordPath(place.folderOf(col, e.rec), col, e.rec);
       for (const c of e.copies) {
         if (c.folder !== null) continue;
@@ -599,6 +638,7 @@ export async function migrateFlat(ctx, { verified = async () => {}, now = Date.n
     }
   }
   for (const t of snap.tombs.values()) {
+    if (blocked.has(t)) continue;
     for (const p of t.paths) {
       if (!p.startsWith("tombstones/")) continue;
       const text = await ctx.readText(p);

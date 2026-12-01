@@ -88,16 +88,41 @@ export function relPath(fromDir, to) {
 }
 
 // ---------- validation ----------
+/**
+ * Deepest JSON nesting a record may have. Real records stay far below (blocks nest at most MAX_DEPTH = 100 levels); a
+ * deeper one (a damaged or hostile file: JSON.parse accepts it) would overflow the stack of JSON.stringify, structuredClone
+ * and the sync's stableJson, so every save and sync would fail.
+ */
+export const MAX_JSON_DEPTH = 512;
+/** True when `v` nests no deeper than `max` (iterative, so any depth is safe to check). */
+export function depthOk(v, max = MAX_JSON_DEPTH) {
+  const stack = [v];
+  const depths = [0];
+  while (stack.length) {
+    const x = stack.pop();
+    const d = depths.pop();
+    if (!x || typeof x !== "object") continue;
+    if (d >= max) return false;
+    for (const k in x) {
+      const c = x[k];
+      if (c && typeof c === "object") {
+        stack.push(c);
+        depths.push(d + 1);
+      }
+    }
+  }
+  return true;
+}
 export function validPage(p) {
   return isObj(p) && ID_RE.test(p.id) && PAGE_TYPES.has(p.type) &&
     (p.parentId == null || typeof p.parentId === "string") &&
     (p.title == null || typeof p.title === "string") &&
     (p.blocks == null || Array.isArray(p.blocks)) &&
     (p.type !== "database" || Array.isArray(p.columns)) &&
-    (p.views == null || Array.isArray(p.views));
+    (p.views == null || Array.isArray(p.views)) && depthOk(p);
 }
 export function validRow(r) {
-  return isObj(r) && ID_RE.test(r.id) && typeof r.dbId === "string" && isObj(r.values) && (r.blocks == null || Array.isArray(r.blocks));
+  return isObj(r) && ID_RE.test(r.id) && typeof r.dbId === "string" && isObj(r.values) && (r.blocks == null || Array.isArray(r.blocks)) && depthOk(r);
 }
 /** Both spellings of the app name count on import: "denotation" (current) and "denotion" (older exports). */
 export const isAppName = (v) => v === "denotation" || v === "denotion";
@@ -118,30 +143,45 @@ export function toJsonFiles({ pages, rows }, now = new Date()) {
     ...rows.filter((r) => ID_RE.test(r.id)).map((r) => ({ path: `rows/${r.id}.json`, data: JSON.stringify(r, null, 2) }))
   ];
 }
-/** Read pages/<id>.json and rows/<id>.json (paths relative to the manifest). Invalid records are skipped. */
+/** Why a parsed record file can't be used (null = it can). `id` is the id its file name gives. */
+export function recordProblem(col, rec, id) {
+  if (!isObj(rec)) return `it is not a ${col === "pages" ? "page" : "row"} record`;
+  if (!depthOk(rec)) return "it is nested too deeply";
+  if (!(col === "pages" ? validPage(rec) : validRow(rec))) return `it is not a valid ${col === "pages" ? "page" : "row"} record`;
+  if (id != null && rec.id !== id) return "its id doesn't match its file name";
+  return null;
+}
+/** A short reason for a JSON text that didn't parse. */
+export const parseProblem = (text) => (String(text ?? "").trim() === "" ? "the file is empty" : "it is not valid JSON (the file is damaged or cut off)");
+/**
+ * Read pages/<id>.json and rows/<id>.json (paths relative to the manifest). Invalid records are skipped and listed in
+ * `skippedFiles` ({ path, reason }). Two files with the same id (a ZIP can hold duplicate names): the newest wins.
+ */
 export function fromJsonFiles(files) {
-  const pages = [];
-  const rows = [];
-  let skipped = 0;
+  const byId = { pages: new Map(), rows: new Map() };
+  const skippedFiles = [];
   for (const f of files) {
     const m = /^(pages|rows)\/([^/]+)\.json$/.exec(f.path);
     if (!m) continue;
     let rec;
+    const text = asText(f.data);
     try {
-      rec = JSON.parse(asText(f.data));
+      rec = JSON.parse(text);
     } catch {
-      skipped++;
+      skippedFiles.push({ path: f.path, reason: parseProblem(text) });
       continue;
     }
-    const ok = m[1] === "pages" ? validPage(rec) : validRow(rec);
-    if (!ok || rec.id !== m[2]) {
-      skipped++;
+    const why = recordProblem(m[1], rec, m[2]);
+    if (why) {
+      skippedFiles.push({ path: f.path, reason: why });
       continue;
     }
-    (m[1] === "pages" ? pages : rows).push(rec);
+    const cur = byId[m[1]].get(rec.id);
+    if (!cur || stampOf(rec) >= stampOf(cur)) byId[m[1]].set(rec.id, rec);
   }
-  return { pages, rows, skipped };
+  return { pages: [...byId.pages.values()], rows: [...byId.rows.values()], skipped: skippedFiles.length, skippedFiles };
 }
+const stampOf = (r) => Number(r?.updatedAt ?? r?.createdAt ?? 0) || 0;
 const readManifest = (f) => {
   try {
     const m = JSON.parse(asText(f.data));
@@ -354,16 +394,18 @@ export function toMarkdownFiles({ pages, rows }, { attachments = null } = {}) {
 export function normaliseFiles(files) {
   const out = [];
   let rejected = 0;
+  const rejectedFiles = [];
   for (const f of files) {
     const path = cleanPath(f.path);
     if (!path) {
       rejected++;
+      rejectedFiles.push({ path: String(f.path ?? "").slice(0, 300), reason: "its name is not a safe path" });
       continue;
     }
     if (hiddenPath(path) || f.data == null) continue;
     out.push({ path, data: f.data });
   }
-  return { files: out, rejected };
+  return { files: out, rejected, rejectedFiles };
 }
 /** "json" (with prefix to the manifest's folder), "legacy" (old single-file export) or "markdown". */
 export function detectFormat(files) {
@@ -389,22 +431,24 @@ export function detectFormat(files) {
  * repository called `name` (or under `parentId` when given).
  */
 export async function importFiles(ws, rawFiles, { name = "Imported", parentId = null } = {}) {
-  const { files, rejected } = normaliseFiles(rawFiles);
+  const { files, rejected, rejectedFiles } = normaliseFiles(rawFiles);
   const fmt = detectFormat(files);
   if (fmt.format === "json") {
     const pre = fmt.prefix ? `${fmt.prefix}/` : "";
     const inside = files.filter((f) => f.path.startsWith(pre)).map((f) => ({ path: f.path.slice(pre.length), data: f.data }));
-    const { pages, rows, skipped } = fromJsonFiles(inside);
+    const { pages, rows, skipped, skippedFiles } = fromJsonFiles(inside);
     const r = await ws.importAll({ app: "denotation", pages, rows });
-    return { format: "json", ...r, skipped: skipped + rejected };
+    return { format: "json", ...r, skipped: skipped + rejected, skippedFiles: [...rejectedFiles, ...skippedFiles.map((s) => ({ ...s, path: pre + s.path }))] };
   }
   if (fmt.format === "legacy") {
     const data = checkLegacy(JSON.parse(asText(fmt.file.data)));
     const r = await ws.importAll(data);
-    return { format: "json", ...r, skipped: data.skipped + rejected };
+    const skippedFiles = data.skipped ? [{ path: fmt.file.path, reason: `${data.skipped} record${data.skipped === 1 ? " isn't" : "s aren't"} valid` }] : [];
+    return { format: "json", ...r, skipped: data.skipped + rejected, skippedFiles: [...rejectedFiles, ...skippedFiles] };
   }
   const r = await importMarkdown(ws, files, { name, parentId });
   r.skipped += rejected;
+  r.skippedFiles = [...rejectedFiles, ...r.skippedFiles];
   return r;
 }
 
@@ -433,18 +477,35 @@ const splitFrontMatter = (text) => {
   if (props.length) meta.props = props;
   return { meta, body: text.slice(m[0].length) };
 };
+/**
+ * A leading "# Title" line (after blank lines): { title, end } or null. Closing #s after a space are dropped ("# Title ##").
+ * Plain string work, linear: the former regex /^\s*# +(.+?)\s*#*\s*(?:\n|$)/ was cubic on a long run of spaces.
+ */
+function headingOne(body) {
+  const m = /^\s*# +([^\n]*)(?:\n|$)/.exec(body);
+  if (!m) return null;
+  let t = m[1].trim();
+  let k = t.length;
+  while (k > 0 && t[k - 1] === "#") k--;
+  if (k < t.length && (k === 0 || /\s/.test(t[k - 1]))) t = t.slice(0, k).trim();
+  return t ? { title: t, end: m[0].length } : null;
+}
 /** Title from front-matter `title`, else a leading "# H1" (removed from the body), else the file name. */
 export function readMarkdownFile(path, data) {
   const { meta, body } = splitFrontMatter(asText(data).replace(/\r\n?/g, "\n"));
   const props = { ...meta.props ? { props: meta.props } : {}, ...meta.hidden ? { hidden: true } : {} };
   if (meta.title) return { title: meta.title, body, ...props };
-  const h1 = /^\s*# +(.+?)\s*#*\s*(?:\n|$)/.exec(body);
-  if (h1) return { title: h1[1], body: body.slice(h1[0].length), ...props };
+  const h1 = headingOne(body);
+  if (h1) return { title: h1.title, body: body.slice(h1.end), ...props };
   return { title: baseOf(path), body, ...props };
 }
 
 async function importMarkdown(ws, input, { name, parentId }) {
-  const stats = { format: "markdown", pages: 0, databases: 0, rows: 0, images: 0, skipped: 0, ignored: 0 };
+  const stats = { format: "markdown", pages: 0, databases: 0, rows: 0, images: 0, skipped: 0, ignored: 0, skippedFiles: [] };
+  const skip = (path, reason) => {
+    stats.skipped++;
+    stats.skippedFiles.push({ path, reason });
+  };
   const files = input;
   const byPath = new Map();
   for (const f of files) {
@@ -502,7 +563,7 @@ async function importMarkdown(ws, input, { name, parentId }) {
     const f = byPath.get(path);
     used.add(path);
     if (sizeOf(f.data) > TEXT_MAX) {
-      stats.skipped++;
+      skip(path, `it is too large (over ${TEXT_MAX / 1048576} MB)`);
       return null;
     }
     const { title, body, props, hidden } = readMarkdownFile(path, f.data);
@@ -518,14 +579,14 @@ async function importMarkdown(ws, input, { name, parentId }) {
     used.add(path);
     try {
       const f = byPath.get(path);
-      if (sizeOf(f.data) > TEXT_MAX * 5) throw new Error("too large");
+      if (sizeOf(f.data) > TEXT_MAX * 5) throw new Error(`it is too large (over ${(TEXT_MAX * 5) / 1048576} MB)`);
       const { db, rows } = await ws.importCsv({ text: asText(f.data), title: baseOf(path).slice(0, 200), parentId: parent });
       stats.databases++;
       stats.rows += rows;
       targetOf.set(path, `#page-${db.id}`);
       return db;
-    } catch {
-      stats.skipped++;
+    } catch (e) {
+      skip(path, String(e?.message ?? e).replace(/\.$/, "") || "it couldn't be read");
       return null;
     }
   };
@@ -541,9 +602,10 @@ async function importMarkdown(ws, input, { name, parentId }) {
     }
     for (const p of [...dirs.get(dir).md].sort(order)) {
       const f = byPath.get(p);
+      if (sizeOf(f.data) > TEXT_MAX) continue; // walkDir skips it with its reason
       const { title, body } = readMarkdownFile(p, f.data);
       const hit = free.get(safeName(title).toLowerCase())?.shift() ?? free.get(safeName(baseOf(p)).toLowerCase())?.shift();
-      if (!hit || sizeOf(f.data) > TEXT_MAX) continue;
+      if (!hit) continue;
       used.add(p);
       targetOf.set(p, `#row-${hit.id}`);
       pending.push({ kind: "row", rec: hit, path: p, body });
@@ -631,24 +693,26 @@ async function importMarkdown(ws, input, { name, parentId }) {
   };
   for (const job of pending) {
     let body = job.body
-      .replace(/^[ \t]*!\[([^\]]*)\]\(([^)]+)\)[ \t]*$/gm, (m, alt, href) => {
+      // the character classes leave out "[", "(" and line ends, so each scan stops at the next candidate: linear time
+      // (the former ones crossed lines and other brackets, and a long run of "[" or "![" lines took minutes)
+      .replace(/^[ \t]*!\[((?:[^[\]\\\n]|\\.)*)\]\(([^()\n]+)\)[ \t]*$/gm, (m, alt, href) => {
         const p = resolve(job.path, href);
         const src = p && imageData(p);
         return src ? `![${alt}](${src})` : m;
       })
-      .replace(/^[ \t]*!\[\[([^\]|]+)(?:\|[^\]]*)?\]\][ \t]*$/gm, (m, file) => {
+      .replace(/^[ \t]*!\[\[([^\[\]|\n]+)(?:\|[^\[\]\n]*)?\]\][ \t]*$/gm, (m, file) => {
         const p = byBase.get(file.trim().slice(file.lastIndexOf("/") + 1).toLowerCase());
         const src = p && imageData(p);
         return src ? `![](${src})` : m;
       })
-      .replace(/(^|[^!])\[([^\]]*)\]\(([^)\s]+(?: [^)]*)?)\)/g, (m, pre, text, href) => {
+      .replace(/(^|[^!])\[([^\[\]\n]*)\]\(([^()[\]\s]+(?: [^()[\]\n]*)?)\)/g, (m, pre, text, href) => {
         const p = resolve(job.path, href.replace(/\s+"[^"]*"$/, ""));
         const to = p && targetOf.get(p);
         return to ? `${pre}[${text}](${to})` : m;
       })
       // [[Page]] / ![[Page]] / ![[Page#Heading]] -> a page link token (shown with the live title); x[[Page]] at a word
       // start -> a hidden link; links to rows stay markdown links (#row-); unknown targets become their text
-      .replace(/(x|!)?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (m, pre, file, alias, off, str) => {
+      .replace(/(x|!)?\[\[([^\[\]|#\n]+)(?:#[^\[\]|\n]*)?(?:\|([^\[\]\n]*))?\]\]/g, (m, pre, file, alias, off, str) => {
         const inWord = pre === "x" && off > 0 && /[\p{L}\p{N}_]/u.test(str[off - 1]);
         const lead = inWord ? "x" : "";
         const p = byBase.get(file.trim().replace(/\.md$/i, "").split("/").pop().toLowerCase());

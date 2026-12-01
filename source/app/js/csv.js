@@ -81,9 +81,13 @@ function guessType(values) {
 }
 const cleanNames = (headers) => {
   const seen = new Set();
+  const next = new Map(); // lower-case base -> the next suffix to try (so many equal headers stay linear)
   return headers.map((h, i) => {
-    let name = String(h ?? "").trim() || `Column ${i + 1}`;
-    for (let n = 2; seen.has(name.toLowerCase()); n++) name = `${String(h ?? "").trim() || `Column ${i + 1}`} ${n}`;
+    const base = String(h ?? "").trim() || `Column ${i + 1}`;
+    let name = base;
+    let n = next.get(base.toLowerCase()) ?? 2;
+    while (seen.has(name.toLowerCase())) name = `${base} ${n++}`;
+    next.set(base.toLowerCase(), n);
     seen.add(name.toLowerCase());
     return name;
   });
@@ -91,10 +95,13 @@ const cleanNames = (headers) => {
 const width = (grid) => grid.reduce((m, r) => Math.max(m, r.length), 0);
 const fit = (r, w) => Array.from({ length: w }, (_, i) => r[i] ?? "");
 const blank = (r) => r.every((c) => String(c).trim() === "");
+/** Most columns a CSV import makes (a database record holds every column; thousands would pass the ~250 KB record limit). */
+export const CSV_MAX_COLUMNS = 1000;
 export function tableFromCsv(grid) {
   const lines = grid.filter((r) => !blank(r));
   if (!lines.length) return { columns: [], rows: [] };
   const w = Math.max(1, width(lines));
+  if (w > CSV_MAX_COLUMNS) throw new Error(`Too many columns (${w}). The limit is ${CSV_MAX_COLUMNS}.`);
   const names = cleanNames(fit(lines[0], w));
   const body = lines.slice(1).map((r) => fit(r, w));
   const columns = names.map((name, i) => ({ name, type: guessType(body.map((r) => r[i])) }));

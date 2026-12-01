@@ -86,12 +86,13 @@ const tombKey = (col, id) => `${col}:${id}`;
 const fromCacheTomb = (t) => ({ collection: t.col, id: t.rid, deletedAt: Number(t.deletedAt) || 0 });
 const manifestText = (layout = 1) => JSON.stringify({ app: "denotation", format: "json", version: 1, ...(layout >= 2 ? { layout } : {}), exportedAt: new Date().toISOString() }, null, 2);
 const ENC_DIRS = [...COLS, TOMBS];
+const stripBom = (t) => (typeof t === "string" && t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
 const lockedError = (msg) => Object.assign(new Error(msg), { code: "locked" });
 /** Parse a record file: plain JSON, or an envelope decrypted with `dek`. null = unreadable / can't decrypt. A repo.json envelope carries its id (`id` hint) since its name doesn't. */
 async function decodeText(text, dir, id, dek) {
   let v;
   try {
-    v = JSON.parse(text);
+    v = JSON.parse(stripBom(text)); // a BOM (a file saved by a Windows editor) is fine
   } catch {
     return null;
   }
@@ -148,16 +149,22 @@ async function readTombs(p, now = Date.now(), dek = null, { flat = true } = {}) 
   }
   return { tombs: out, legacyOnly };
 }
-/** denotation.json parsed: null when missing, {} when unreadable; permission errors are thrown. */
+/**
+ * denotation.json parsed: null when missing or empty; permission errors are thrown. A damaged one (not JSON, or not an
+ * object) throws code "unreadable": it holds the layout, the encryption fields and the folder record, so syncing on as if
+ * it were empty could write plain records into an encrypted location, or forget which folders are the app's.
+ */
 async function readManifestFile(p) {
-  const text = await p.readText(MANIFEST);
-  if (text == null) return null;
+  const text = stripBom(await p.readText(MANIFEST));
+  if (text == null || !text.trim()) return text == null ? null : {};
+  let m;
   try {
-    const m = JSON.parse(text);
-    return m && typeof m === "object" ? m : {};
+    m = JSON.parse(text);
   } catch {
-    return {};
+    m = undefined;
   }
+  if (m && typeof m === "object" && !Array.isArray(m)) return m;
+  throw Object.assign(new Error(`${MANIFEST} can't be read (the file is damaged${m === undefined ? " or cut off" : ""}). Nothing was changed; fix or remove that file and sync again.`), { code: "unreadable" });
 }
 
 export function createFolderAdapter(cache, {
@@ -213,7 +220,7 @@ export function createFolderAdapter(cache, {
   let job = null; // { id, name, target, done, total } while an encryption job runs
   const hidden = () => win?.document?.visibilityState === "hidden";
   const pushMs = () => pushMinutes * MINUTE;
-  const publicLoc = (l) => ({ id: l.id, type: l.type, name: l.name, role: l.role, state: l.state, error: l.error, addedAt: l.addedAt, lastSyncAt: l.lastSyncAt, encrypted: !!l.mode && l.mode !== "plain", encMode: l.mode ?? null, fileProblems: l.fileProblems ?? [] });
+  const publicLoc = (l) => ({ id: l.id, type: l.type, name: l.name, role: l.role, state: l.state, error: l.error, addedAt: l.addedAt, lastSyncAt: l.lastSyncAt, encrypted: !!l.mode && l.mode !== "plain", encMode: l.mode ?? null, fileProblems: l.fileProblems ?? [], readProblems: l.readProblems ?? [] });
   const unpushedCount = () => (mode === "auto" ? dirty.size : new Set([...pending, ...planUnpushed]).size);
   const status = () => {
     const m = main();
@@ -653,6 +660,7 @@ export function createFolderAdapter(cache, {
         const folder = place.folderOf(c, r);
         const e = entryOf(c, id);
         const path = await settleRecord(ctx, c, r, folder, e?.copies ?? [], claimed, []);
+        if (path == null) return; // a damaged file is in the way: left as it is (listed in readProblems), tried again next sync
         loc.recs[c].set(id, { rec: r, path, folder, copies: [{ path, folder, rec: r }] });
         if (c === "pages" && r.type === "repo") noteRepo(loc, r.id, path, folder);
       },
@@ -672,6 +680,7 @@ export function createFolderAdapter(cache, {
         const k = keyOf(t.collection, t.id);
         const folder = tombFolder(t.collection, t.id) ?? WORKSPACE_DIR;
         const path = await settleTombstone(ctx, t, folder, loc.tombs.get(k)?.paths ?? []);
+        if (path == null) return; // a damaged file is in the way
         loc.tombs.set(k, { collection: t.collection, id: t.id, deletedAt: t.deletedAt, paths: [path] });
       },
       async removeTombstone(t, legacyOnly) {
@@ -695,6 +704,7 @@ export function createFolderAdapter(cache, {
         continue;
       }
       const path = await settleRecord(ctx, "pages", e.rec, want, e.copies, claimed, []);
+      if (path == null) continue;
       loc.recs.pages.set(repo.id, { rec: e.rec, path, folder: want, copies: [{ path, folder: want, rec: e.rec }] });
       loc.repos.set(repo.id, want);
       noteRepo(loc, repo.id, path, want);
@@ -712,6 +722,7 @@ export function createFolderAdapter(cache, {
         if (samePath(e.path, recordPath(folder, col, e.rec)) && e.copies.length === 1) continue;
         for (const cp of e.copies) if (cp.folder && cp.folder !== folder) touched.add(cp.folder);
         const path = await settleRecord(ctx, col, e.rec, folder, e.copies, claimed);
+        if (path == null) continue; // a damaged file is in the way: the record stays where it is
         loc.recs[col].set(id, { rec: e.rec, path, folder, copies: [{ path, folder, rec: e.rec }] });
         moved++;
       }
@@ -911,6 +922,7 @@ export function createFolderAdapter(cache, {
       await recordFolders(l, loc, folders, { reread: true }); // the old names whose repo.json is gone leave the record
     }
     l.v2 = { loc, folders };
+    l.readProblems = loc.problems ?? []; // files skipped because they couldn't be read: [{ path, reason }] (left as they are)
     l.fileProblems = fileCounts.errors ?? [];
     return { ...done, files: fileCounts, relocated: moved.moved };
   }
@@ -1121,6 +1133,7 @@ export function createFolderAdapter(cache, {
     ctx.own = new Set([...loc.repos.values(), WORKSPACE_DIR]);
     ctx.keep = loc.userCopies;
     ctx.markers = loc.markers;
+    ctx.unreadable = loc.unreadable; // damaged files the last read found: never overwritten
     // a repo.json goes into a folder only once the manifest records that folder for it
     const recordFolder = async (rid, folder) => {
       if (loc.recorded?.get(rid)?.some((n) => samePath(n, folder))) return;
@@ -1151,6 +1164,7 @@ export function createFolderAdapter(cache, {
           if (col !== "pages" || rec.id !== rid) {
             const e0 = loc.recs.pages.get(rid);
             const path0 = await settleRecord(ctx, "pages", repoRec, folder, e0?.copies ?? [], loc.claimed, []);
+            if (path0 == null) return; // a damaged file is in the way
             loc.recs.pages.set(rid, { rec: repoRec, path: path0, folder, copies: [{ path: path0, folder, rec: repoRec }] });
             loc.repos.set(rid, folder);
             noteRepo(loc, rid, path0, folder);
@@ -1164,6 +1178,7 @@ export function createFolderAdapter(cache, {
       if (e && e.folder !== folder && col === "pages") l.v2.needMerge = true; // a page moved to another repository: its subtree follows in a full merge
       if (e && col === "pages" && rec.type !== "repo" && e.rec.type === "repo") l.v2.needMerge = true;
       const path = await settleRecord(ctx, col, rec, folder, e?.copies ?? [], loc.claimed, []);
+      if (path == null) return; // a damaged file is in the way: left as it is (readProblems), tried again next sync
       loc.recs[col].set(id, { rec, path, folder, copies: [{ path, folder, rec }] });
       if (col === "pages" && rec.type === "repo") {
         loc.repos.set(rec.id, folder);
@@ -1185,6 +1200,7 @@ export function createFolderAdapter(cache, {
     }
     const old = loc.tombs.get(key);
     const path = await settleTombstone(ctx, fromCacheTomb(t), e?.folder ?? WORKSPACE_DIR, old?.paths ?? []);
+    if (path == null) return; // a damaged file is in the way
     loc.tombs.set(key, { collection: col, id, deletedAt: t.deletedAt, paths: [path] });
     await cache.set(TOMBS, t.id, { ...t, synced: true });
   }
@@ -1400,6 +1416,7 @@ export function createFolderAdapter(cache, {
       const read = await readLocation(ctx, { withFiles: !!files && bytesCapable(l) });
       if (ui.gone()) return;
       l.v2 = { loc: read };
+      l.readProblems = read.problems ?? [];
     }
     const loc = l.v2.loc;
     if (!main()) for (const t of await localTombs()) if (t.deletedAt < now - TOMBSTONE_TTL_MS) await cache.remove(TOMBS, t.id);
@@ -1899,14 +1916,19 @@ export function createFolderAdapter(cache, {
       if (bad) throw bad;
       return null;
     },
-    /** Read permissions.json from the main: parsed JSON, or null if missing/unreadable/not connected. */
+    /**
+     * Read permissions.json from the main: parsed JSON, or null if missing, empty or not connected. A damaged one throws
+     * (syncPermissions then keeps this browser's copy and doesn't write over the file the user may be fixing).
+     */
     async readPermissionsFile() {
       const m = main();
       if (!ready(m)) return null;
+      const text = stripBom(await m.provider.readText(PERMISSIONS_FILE));
+      if (text == null || !text.trim()) return null;
       try {
-        return JSON.parse((await m.provider.readText(PERMISSIONS_FILE)) ?? "null");
+        return JSON.parse(text);
       } catch {
-        return null;
+        throw Object.assign(new Error(`${PERMISSIONS_FILE} can't be read (the file is damaged).`), { code: "unreadable" });
       }
     },
     /** Write permissions.json to the main (and to backups that have access). Throws if no main. */
