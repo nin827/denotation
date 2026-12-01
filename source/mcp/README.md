@@ -148,7 +148,8 @@ Writes go where the app would put them: a new or changed page or row goes into i
   unreadable repository show only a generic word ("Constant", "Term"), and `get_reference` / `evaluate_formula`
   don't see them.
 - A blocked action returns an error such as `Denotation: permission denied: edit on "Meeting notes"`.
-- `permissions.json` is re-read on every call, so changes in the app apply immediately.
+- `permissions.json` is re-read on every call, so changes in the app apply immediately. A damaged `permissions.json` is never rewritten (the server never writes it anyway).
+- A damaged `denotation.json` stops the server with "Denotation: denotation.json can't be read (the file is damaged). Nothing was changed; fix or remove it (the app shows the same problem when it syncs)." Files may start with a byte order mark.
 
 ## When changes show up in the app
 

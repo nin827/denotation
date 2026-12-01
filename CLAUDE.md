@@ -84,6 +84,7 @@ installable PWA with optional Google Drive / OneDrive sync. Sibling project and 
 ```bash
 npm test                     # node --test work/test/*.test.js  (built-in runner only)
 node work/test/e2e/smoke.cjs      # Playwright smoke test on port 8099
+node work/test/e2e/starter.cjs    # Playwright check of the starter workspace and Add example pages
 ```
 - Playwright lives outside the repo (dev only, pinned 1.65.1, installed with `--ignore-scripts`): on the owner's machine in
   `D:/Programs/playwright` with Chromium in `D:/Programs/playwright/browsers`. Run e2e scripts with
@@ -96,7 +97,8 @@ node work/test/e2e/smoke.cjs      # Playwright smoke test on port 8099
 ## Architecture
 
 Full details in `README_TECHNICAL.md`. In short:
-- `source/app/index.html`, `css/style.css`, `js/app.js` (hash routing `#page-<id>`).
+- `source/app/index.html`, `css/style.css`, `js/app.js` (hash routing `#page-<id>`). `js/starter.js` builds the first-run
+  "Getting started" repository (pure; used by `app.js` `seed()` and `addExamples()`).
 - Storage behind `js/store.js` with adapters in `js/adapters/` (`local`, `memory`, `artifact-db`, `firebase` stub), all
   with the interface `list/get/set/remove(collection, id, data)`. Collections `pages` and `rows`; every record carries
   `updatedAt` or `createdAt`. Prefs in `localStorage["denotion:prefs"]`.

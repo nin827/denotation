@@ -130,7 +130,7 @@ An installed window has no browser tabs, so Denotation shows its own tab strip a
 
 ### Repositories, pages and databases
 
-- A **repository** is a top-level container, like a notebook or a project folder. A new workspace starts with one called "My repository", with a welcome page and a small example database.
+- A **repository** is a top-level container, like a notebook or a project folder. A new workspace starts with one called "Getting started": a **Welcome** page, a **Try this** checklist, four guide pages (Writing basics, Links and references, Maths, graphs and charts, Using databases) and three linked example databases (People, Projects and Tasks) to explore. Delete it whenever you like. **⋯ → Repository: → Add example pages** adds another copy as a new repository (`getting_started_2` and so on) and opens its Welcome page. It never changes pages you already have.
 - A **page** holds blocks of content. Pages can contain **sub-pages**, as deep as you like. Click the small arrow beside a name to fold or unfold what is inside.
 - A **database** holds rows of structured data. See [section 4](#4-databases).
 - Click a repository's name to open its **home page**. It is a normal page: write blocks at the top. Below them, **Contents** lists its pages and databases, with **New Page**, **New Database** and a **More** menu. Change how it shows with **Page options (⋯) → Contents:** (Cards, List or Hidden; Above or Below the page text).
@@ -292,7 +292,7 @@ For a database, **Page options (⋯) → Database: → New row template** makes 
 
 A page is a stack of **blocks**: paragraphs, headings, lists and so on. Click anywhere in a block to write in it. Each block has a **handle** (three lines) out in the left margin. It shows on the line you are editing or last tapped, and with a mouse also on the hovered block. Text keeps an equal margin on the left and right.
 
-- **Click the handle** for the block menu, or right-click any block (long-press on a touch screen, Shift+F10 / the Menu key while it's focused), including tables, images, code, pivot tables and database views. Every block's settings live in this menu instead of a bar on the page. While you're editing text, on links or on selected text, right-click still shows your browser's own menu. On a locked page the menu offers only view options, such as Copy code and the graph's Graph/List switch.
+- **Click the handle** for the block menu, or right-click any block (long-press on a touch screen, Shift+F10 / the Menu key while it's focused), including tables, images and their captions, code, pivot tables, tables of contents, breadcrumbs and database views. Every block's settings live in this menu instead of a bar on the page. While you're editing text, on links or on selected text, right-click still shows your browser's own menu. On a locked page the menu offers only view options, such as Copy code and the graph's Graph/List switch.
 - **Drag the handle** to move the block, even into a column or another position in a list.
 - **Select several blocks.** Shift+click a block's handle or row for a range, or Ctrl/Cmd+click to toggle one. On a touch screen choose **Select** in the block menu, then tap blocks. Selected blocks show a tick in the left margin, and a bar at the bottom says "N selected" with **Delete**, **Duplicate**, **Copy**, **Cut** and **Clear**. The keys Delete / Backspace, Ctrl/Cmd+C, X and D do the same, and Esc clears. The block menu on a selected block offers Turn into, Colour…, Duplicate, Copy, Cut, **Clear selection** and Delete for all of them, and dragging one selected handle moves them all in order. Limits: selection works in one editor at a time, dragging to another page moves only the dragged block, there is no Ctrl+A, and a Shift range skips the children of folded blocks.
 - **Deleted or cut blocks can be brought back:** **Delete** and **Cut** show "Block deleted." / "N blocks deleted." / "Block cut." with **Undo**, and Ctrl/Cmd+Z restores them until you type (then it undoes text again). **Turn into** and moving blocks have no undo.
@@ -306,6 +306,8 @@ The block menu has:
 - **Clipboard:** with **Copy**, **Cut** and **Paste below**.
 - **Other:** with **Copy link**, **ID: …** (shows the block's alias or ID; click it to see the ID, copy it with **Copy ID** or set an alias) and **Turn into synced block**.
 - **Delete**.
+
+On a columns block the menu also has **Random order** (a check mark shows when it is on). If a block's settings can't be loaded, the menu says "Block settings unavailable" and shows a message; the rest of the menu still works.
 
 **Block references.** Every block has an ID and can also have a short **alias**: a letter, then letters, digits, `-` or `_`, up to 32, unique on its page. Type `@<pageId>.<blockId or alias>` in any text and it becomes a link that opens the page, scrolls to the block and highlights it.
 
@@ -328,10 +330,13 @@ Some blocks take a size: type `/table 4x5` for a four-row, five-column table, or
 | Group | Blocks |
 |---|---|
 | **Basic** | Text, Heading 1 to 4, Bulleted list, Numbered list, To-do list, Toggle list, Toggle headings 1 to 4, Quote, Callout, Code, Divider |
-| **Layout** | Table, 2 to 5 columns |
+| **Layout** | Table (up to 100 rows and 12 columns), Columns (2 to 4) |
 | **Media** | Image, Web bookmark, Block icon |
-| **Advanced** | Table of contents, Breadcrumb, Pivot table, Synced block |
+| **Advanced** | Table of contents, Breadcrumb, Pivot table, Record preview, Database view, Synced block, Graph, Flowchart, Math block, Function graph, Chart block |
+| **Inline** | Database value, Date, Page chip, Checkbox, Status tag, Constant, Inline formula, Term, Link to page, Embed page, Inline icon, Inline image, Inline math, Inline function graph, Inline chart, and one **Preset:** entry for each saved preset |
 | **Pages** | Page, Database (a new sub-page or sub-database, linked right here) |
+
+An exact name comes first: `/table` lists **Table** before anything that only mentions tables. If you cancel a picker you opened from the slash menu (a database value, say), the `/query` you typed is removed again.
 
 **Icons in text.** `/icon` → **Inline icon** puts an icon at the cursor, sized like the text, in the colour you pick (or the text colour); click it later to change or remove it. **Block icon** adds one large icon on its own line: click it to change it, and use its block menu for **Colour:**, **Size:** (16 to 256 px) and **Align:**. Exports show the emoji or `[name]`.
 
@@ -354,9 +359,11 @@ At the start of an empty paragraph, type one of these and the block changes as s
 | `> ` | Toggle list |
 | `" ` | Quote |
 | `---`, `***` or `___` | Divider |
-| ` ```js ` (three backticks, optionally a language) | Code block |
+| ` ```js ` then Space or Enter (three backticks, optionally a language) | Code block in that language (plain text if you give none) |
 
 Inside text, markdown works too: `**bold**`, `*italic*` or `_italic_`, `~~strikethrough~~`, `` `code` `` and `[label](https://address)` links. While you are editing, you see the raw characters; click away and they turn into formatting. To type a special character literally, put a backslash in front of it.
+
+A link whose address is blocked (`javascript:`, `data:`) is never made clickable: it stays as the plain text you typed.
 
 You can also **paste markdown** with several lines and it becomes proper blocks. **Pasting an image** from the clipboard inserts an image block.
 
@@ -436,7 +443,7 @@ Missing keys say "No row with key …", and keys used by more than one row are m
 
 ### Inline chips: database values and dates
 
-In any text block, type `/` and choose **Database value** or **Date**, or type `{{`. For a value, pick a database, then the row's key (its primary key, the same one Record preview uses), then a column. The chip shows that cell's current value and updates when you edit the row; click it to open the row. If the database, row or column is gone, the chip says **Not found**. In edit mode you see the raw token, `{{value:<db>|<key>|<column>}}`; Backspace right after a token deletes it whole. Markdown export writes the current value as plain text; Denotation JSON keeps the token.
+In any text block, type `/` and choose **Database value** or **Date**, or type `{{` and pause for about half a second: the **Insert database value** picker opens. If you keep typing instead, you write a token by hand, so `{{= 1+2}}` (a formula) and `{{date:2026-12-01}}` (a date) work as typed. Esc on a chip you have just started discards it. For a value, pick a database, then the row's key (its primary key, the same one Record preview uses), then a column. The chip shows that cell's current value and updates when you edit the row; click it to open the row. If the database, row or column is gone, the chip says **Not found**. In edit mode you see the raw token, `{{value:<db>|<key>|<column>}}`; Backspace right after a token deletes it whole. Markdown export writes the current value as plain text; Denotation JSON keeps the token.
 
 **Preset chips.** A preset saves a database and column (and optionally a fixed key) so you can drop in the same kind of chip quickly. To make one, type `{{`, pick a database, row and column, then choose **Save as Preset…**, name it and optionally tick **Always use this key**. To use one, type `/` and pick **Preset: <name>** (then choose the key), or pick it from the Presets list after `{{`. Editing a preset (name, column, fixed key) updates every chip using it; press the pencil next to it in the `{{` picker. Deleting a preset shows how many chips use it, and those chips then show **Not found**.
 
@@ -456,7 +463,7 @@ Type `/` for:
 - **Checkbox:** click to tick; saved in the text.
 - **Status tag:** click to switch status. Edit the list with **⋯ → Repository: → Statuses…** (default Todo, Doing, Done).
 - **Constant.**
-- **Inline formula**, for example `{{= 2030 - foundedyear}}`. It can use constants, `value("Database","Key","Column")` and `preset("Preset name","Key")`. Mistakes show a red dashed chip; hover it for the message.
+- **Inline formula**, for example `{{= 2030 - foundedyear}}` (you can also type it straight in). It can use constants, `value("Database","Key","Column")` and `preset("Preset name","Key")`. Mistakes show a red dashed chip; hover it for the message.
 
 Markdown export writes the resulting text (a checkbox becomes `[x]` or `[ ]`).
 
@@ -624,7 +631,7 @@ Want the same data in two places? **New → Database view of:** or **Sheet view 
 
 ### Import and export CSV
 
-- **Create a new database from a CSV file:** **New → Database from CSV…** and choose a `.csv`, `.tsv` or `.txt` file. The first line becomes the column names. Denotation guesses each column's type (number, checkbox for true/false/yes/no, date for `YYYY-MM-DD`, otherwise text) and works out the separator (comma, semicolon, tab or `|`). Up to 5,000 rows.
+- **Create a new database from a CSV file:** **New → Database from CSV…** and choose a `.csv`, `.tsv` or `.txt` file. The first line becomes the column names. Denotation guesses each column's type (number, checkbox for true/false/yes/no, date for `YYYY-MM-DD`, otherwise text) and works out the separator (comma, semicolon, tab or `|`). Up to 5,000 rows and 1,000 columns ("Too many columns (N). The limit is 1000.").
 - **Add rows to an existing database:** **⋯ → CSV: → Import rows from CSV…** in the toolbar. Columns are matched by name; if no names match, the columns are matched by position instead.
 - **Export:** **⋯ → CSV: → Export view as CSV…** saves what the current view shows (so filters and sorts apply). Text cells that start with `=`, `+`, `-` or `@` get a leading `'` so a spreadsheet opens them as text, not formulas.
 
@@ -788,7 +795,15 @@ My repository/
 attachments/            pictures from your pages (the original files, under their own names)
 ```
 
-Names are tidied so they work on every computer, and links between pages become ordinary relative links. Images that were uploaded as files are written as their originals into `attachments/<name>`; older pictures are written from their stored copy.
+Names are tidied so they work on every computer, and links between pages become ordinary relative links.
+
+Blocks come out as plain Markdown where it has a form for them:
+- A **toggle** is `<details><summary>…</summary>`, and a heading with blocks inside is `<details><summary><h2>…</h2></summary>`. Both import back as toggles.
+- A **callout** is a `> [!NOTE]` quote. On import, the GitHub alert types (Note, Tip, Important, Warning, Caution) become callouts.
+- A **table of contents** is a nested list of the page's headings. Code fences are made longer than any run of backticks inside the code, and image captions are escaped.
+- A picture that has no stored file is written as `[image: caption]`. A bookmark with an unsafe link (for example `javascript:`) is written as plain text.
+- **Pivot tables, breadcrumbs and graphs** are not exported.
+- Blocks nested inside a plain paragraph or list item come back as ordinary blocks one after the other, not as children. Images that were uploaded as files are written as their originals into `attachments/<name>`; older pictures are written from their stored copy.
 
 **Import** offers:
 - **File…:** pick one or more `.zip`, `.json`, `.md` or `.csv` files.
@@ -797,7 +812,7 @@ Names are tidied so they work on every computer, and links between pages become 
 What happens depends on the format:
 - A file that isn't a Denotation backup is refused with "This file isn't a Denotation backup."
 - **Denotation JSON** (a ZIP or JSON export) **restores**: pages and rows with the same identity are overwritten, new ones are added, nothing is deleted.
-- **Markdown** never overwrites anything. A ZIP or folder becomes a **new repository** named after it, so importing twice gives two copies. Folders become sub-pages, `.csv` files become databases, front-matter `title:` or the first `# Heading` becomes the page title, pictures next to the notes are embedded (up to 200 KB each), and `[[wiki links]]` become page links. Hidden folders like `.obsidian` are skipped.
+- **Markdown** never overwrites anything. A ZIP or folder becomes a **new repository** named after it, so importing twice gives two copies. Folders become sub-pages, `.csv` files become databases, front-matter `title:` or the first `# Heading` becomes the page title, pictures next to the notes are embedded (up to 200 KB each), and `[[wiki links]]` become page links. Hidden folders like `.obsidian` are skipped. A file that can't be read (damaged, or not valid data) is skipped and the result lists it: "Skipped: path (reason); …". A ZIP with a damaged entry says which one: "Corrupt ZIP (damaged compressed data): <entry>". Files may start with a byte order mark.
 
 Exporting and re-importing is also how you move your workspace to another browser or computer.
 
@@ -842,6 +857,8 @@ In Chrome or Edge on a computer, **⋯ → Settings → Storage & sync → Stora
 - **Make Main**, which turns it into the main; the old main becomes a backup. Denotation checks first that the location can be reached: if not, it says "Could not reach "X", so nothing was changed." and changes nothing. The new main shows "last synced never" until it really syncs.
 
 **Make Main** and **Restore Backup** are disabled ("Wait for the copy to finish") while a copy is running. A location in error shows **Try Again** (for a backup it runs the copy, for the main it reconnects), and retries show as "Retrying…". Adding a main says how much was loaded and saved, for example "Connected "vault". 5 items saved."
+
+**Damaged files are never written over.** If a file in a location can't be read (it is cut off or not valid), Denotation leaves it exactly as it is, skips it and tells you in Storage: "1 file couldn't be read and was left as it is: … Fix or remove it; it syncs again after that." Files that couldn't be copied are listed the same way. If the location's main file, `denotation.json`, is damaged, sync stops with "denotation.json can't be read … Nothing was changed; fix or remove that file and sync again." The AI connector stops the same way, and a damaged `permissions.json` is never rewritten. Records nested deeper than 512 levels are refused.
 
 **Remove** stops using a location; its files stay where they are. After a restart, your browser may need your permission again: the footer says so, and your first click anywhere asks for all locations at once (Chrome can offer **Allow on every visit**).
 
@@ -1022,6 +1039,9 @@ Look in **Trash** and press **Restore**. Pages inside a trashed page are hidden 
 
 **A CSV import said there is no data, or too many rows.**
 The file needs at least one line, and the limit is 5,000 rows. For rows added to an existing database, at least one column name must match, otherwise columns are matched by position.
+
+**A location says a file couldn't be read.**
+That file is damaged or cut off, and Denotation has left it alone on purpose. Open the folder, fix or delete the file named in Storage, then sync again. Your pages in this browser are not affected: until the file is fixed or removed, that one item just isn't synced with the location.
 
 **Import failed: "Not a Denotation export file".**
 That `.json` file wasn't made by Denotation's own export. Use a file from **⋯ → Manage:**. Markdown and CSV files import too, as `.md` or `.csv` files or in a ZIP.

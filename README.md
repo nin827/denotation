@@ -15,6 +15,7 @@ Your workspace is saved in your browser. You can also sync it to a folder, Googl
 - **Keep data in databases.** Typed columns, relations and rollups, and every row is also a page you can write in.
 - **See it your way.** Table, spreadsheet, board, list, gallery, calendar, feed, chart, dashboard or graph, with filters, sorts and groups.
 - **Calculate.** Excel-like formulas, plus pivot tables right inside your pages.
+- **Start with examples.** A new workspace opens with a "Getting started" repository: guide pages, linked People, Projects and Tasks databases and templates to try. **⋯ → Repository: → Add example pages** brings the examples back any time.
 - **Bring data in and out.** Import CSV and Markdown, export CSV, Markdown, PDF or images, or back up the whole workspace.
 - **Keep it private.** Lock the app with a PIN and encrypt what you store.
 - **Make it yours.** Fonts, text sizes, four colour modes (neutral, light, dark or follow your device) and an accent colour from 24 hues or grey.

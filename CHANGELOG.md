@@ -35,6 +35,28 @@
 - An empty Board offers **Choose a Group…**; deleting a row or column says it can't be undone.
 - The empty page icon **—** shows on hover or focus (always on touch); the sidebar open button has a background.
 
+**Starter workspace**
+
+- A new workspace starts with a **Getting started** repository: **Welcome**, **Try this**, four guide pages (Writing basics, Links and references, Maths, graphs and charts, Using databases), People, Projects and Tasks databases (30 rows each, with relations, rollups, formulas and many views), a Column type demo, sample terms and statuses, page templates (Meeting notes, Weekly review, Project brief) and a Tasks row template, and the groups Start here and Reference.
+- **⋯ → Repository: → Add example pages** adds another copy as a new repository (`getting_started_2` and so on) and opens its Welcome page. It never changes existing pages.
+
+**Editor**
+
+- Typing `{{= 1+2}}` or `{{date:2026-12-01}}` just works. Typing `{{` and pausing for about half a second opens the **Insert database value** picker.
+- ```` ```js ```` then Space or Enter makes a code block in that language. Exact slash names come first in the menu.
+- Esc on a new inline chip (including a function graph, whose button now reads **Insert**) discards it. Cancelling a picker opened from the slash menu removes the typed `/query`.
+- A blocked link (`javascript:`, `data:`) shows as plain text. A synced block copies as its content's text.
+- Right-click or long-press on a table of contents, breadcrumb or image caption opens the block menu. **Random order** is a checked item. A block whose settings fail to load says so.
+- Columns show a dashed outline, dividers have a taller clickable row, chart blocks scroll in their own box on phones, and table-of-contents entries and captions wrap.
+
+**Files and safety**
+
+- A damaged file in a storage location is never written over. It is skipped and named in Storage with its reason ("1 file couldn't be read and was left as it is: … Fix or remove it; it syncs again after that."); files that couldn't be copied are listed too.
+- A damaged `denotation.json` stops sync with "denotation.json can't be read … Nothing was changed; fix or remove that file and sync again." (app and AI connector). A damaged `permissions.json` is never rewritten. Files may start with a byte order mark.
+- Import results list skipped files with reasons ("Skipped: path (reason); …"). Records nested deeper than 512 levels are refused. CSV import allows 1,000 columns at most. ZIP errors name the damaged entry. Markdown, front-matter and CSV import no longer freeze on hostile input.
+- **Markdown export and import:** toggles export as `<details><summary>` and import back as toggles; callouts export as `> [!NOTE]` (GitHub alert types import as callouts); a heading with blocks inside is a folded `<details>`; a table of contents is a nested list; code fences are longer than any backtick run inside; captions are escaped; a picture without an attachment is `[image: caption]`; an unsafe bookmark link is plain text. Pivot tables, breadcrumbs and graphs are not exported, and blocks inside plain paragraphs or list items come back as ordinary blocks.
+- Page-property inputs are named by their label for screen readers.
+
 **Fixes**
 
 - Settings → About now shows the right version.
