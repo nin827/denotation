@@ -42,6 +42,57 @@ const FILE_FIELDS = "id,name,mimeType,modifiedTime,createdTime,trashed";
 const SEARCH_FIELDS = `${FILE_FIELDS},parents`;
 const ROOT_FILES = new Set(["denotation.json", "keys.json", "permissions.json"]); // always looked up fresh
 const NAME_RE = /^[^\\/:*?"<>|#%\u0000-\u001f]{1,60}$/;
+
+// ---------- request timeout (shared with OneDrive) ----------
+/** A request (headers and body) that takes longer than this fails; uploads get more time by size. */
+export const REQUEST_TIMEOUT_MS = 60_000;
+const UPLOAD_MS_PER_MB = 10_000; // allows for ~100 KB/s
+const NULL_BODY = new Set([101, 103, 204, 205, 304]);
+const bodyBytes = (b) => (typeof b === "string" ? b.length : b?.byteLength ?? b?.size ?? 0);
+/**
+ * fetch with a deadline per attempt (authedFetch keeps its retries and backoff for 429 / 5xx). The body is read
+ * within the deadline too, so a download that stalls half way also fails. On timeout the request is aborted and the
+ * promise rejects with an AbortError marked `timedOut` (authedFetch passes AbortErrors straight through, so a stalled
+ * request isn't retried); callers turn it into a plain error with timeoutError(). ms: deps.timeoutMs (tests).
+ */
+export function timedFetch(fetchFn, ms = REQUEST_TIMEOUT_MS) {
+  return async (url, init = {}) => {
+    const limit = ms + Math.ceil((bodyBytes(init.body) / 1e6) * UPLOAD_MS_PER_MB);
+    const ctrl = new AbortController();
+    const outer = init.signal;
+    const onAbort = () => ctrl.abort(outer.reason);
+    if (outer?.aborted) onAbort();
+    else outer?.addEventListener?.("abort", onAbort, { once: true });
+    let timer;
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(Object.assign(new Error("The request timed out."), { name: "AbortError", timedOut: true }));
+        ctrl.abort();
+      }, limit);
+    });
+    const go = async () => {
+      const res = await fetchFn(url, { ...init, signal: ctrl.signal });
+      if (NULL_BODY.has(res?.status) || typeof res?.arrayBuffer !== "function" || typeof Response !== "function") return res;
+      const buf = await res.arrayBuffer();
+      return new Response(buf, { status: res.status, statusText: res.statusText, headers: res.headers });
+    };
+    try {
+      return await Promise.race([go(), late]);
+    } finally {
+      clearTimeout(timer);
+      outer?.removeEventListener?.("abort", onAbort);
+    }
+  };
+}
+/** The error a timed-out request ends with (shown on the location and in a toast). */
+export const timeoutError = (label) => Object.assign(new Error(`${label} didn't answer in time. Check your connection and try again.`), { code: "timeout" });
+/** authedFetch with a per-request timeout. */
+export const timedAuthedFetch = (fetchFn, ms, label) => {
+  const timed = timedFetch(fetchFn, ms);
+  return (url, init, opts) => authedFetch(url, init, { ...opts, label, fetch: timed }).catch((e) => {
+    throw e?.timedOut ? timeoutError(label) : e;
+  });
+};
 /** "drive" | "appdata" | "full"; anything else is "drive". */
 export const gdriveSpace = (v) => (v === "appdata" || v === "full" ? v : "drive");
 export const cleanFolderName = (v) => {
@@ -186,7 +237,7 @@ onRedirectPurpose("reauth-gdrive", async (rec, purpose, { handles, fetch: fetchF
 });
 
 /**
- * The provider. deps (tests): { fetch, handles, sleep, now, win, silent: false to skip the quiet iframe renewal }
+ * The provider. deps (tests): { fetch, handles, sleep, now, win, timeoutMs, silent: false to skip the quiet iframe renewal }
  */
 export function gdriveProvider(handle, deps = {}) {
   const h = sanitizeGdriveHandle(handle);
@@ -231,7 +282,8 @@ export function gdriveProvider(handle, deps = {}) {
     rec.account = h.account?.id ? h.account : acct;
     await tokens.put(h.tokenKey, rec);
   }
-  const http = (url, init = {}, accept = []) => authedFetch(url, init, { getToken, label: "Google Drive", fetch: fetchFn, sleep: deps.sleep, isRateLimit, accept });
+  const authed = timedAuthedFetch(fetchFn, deps.timeoutMs, "Google Drive");
+  const http = (url, init = {}, accept = []) => authed(url, init, { getToken, sleep: deps.sleep, isRateLimit, accept });
   const json = async (url, init) => {
     const res = await http(url, init);
     if (!res.ok) throw Object.assign(new Error(`Google Drive request failed (HTTP ${res.status}).`), { status: res.status });
@@ -568,7 +620,7 @@ export function gdriveProvider(handle, deps = {}) {
  * The folder browser behind "Choose folder…" (full access): lists, inspects and creates folders in My Drive with the
  * stored token. It only reads folder metadata and creates folders; it never downloads, uploads, changes or trashes
  * anything. No quiet renewal: an expired sign-in throws a permission error (close the dialog and sign in again).
- * deps (tests): { fetch, handles, sleep, now }
+ * deps (tests): { fetch, handles, sleep, now, timeoutMs }
  */
 export function gdriveFolderBrowser(tokenKey, deps = {}) {
   if (!validTokenKey(tokenKey) || !tokenKey.startsWith("tok:google:")) throw new Error("This Google Drive sign-in is damaged.");
@@ -580,7 +632,8 @@ export function gdriveFolderBrowser(tokenKey, deps = {}) {
     if (!t || !(t.expiresAt - 30_000 > now())) throw permissionError("The Google Drive sign-in expired. Close this and sign in again.");
     return t.accessToken;
   };
-  const http = (url, init = {}) => authedFetch(url, init, { getToken, label: "Google Drive", fetch: fetchFn, sleep: deps.sleep, isRateLimit });
+  const authed = timedAuthedFetch(fetchFn, deps.timeoutMs, "Google Drive");
+  const http = (url, init = {}) => authed(url, init, { getToken, sleep: deps.sleep, isRateLimit });
   const fail = (res) => Object.assign(new Error(`Google Drive request failed (HTTP ${res.status}).`), { status: res.status });
   const parentOk = (id) => id === "root" || (typeof id === "string" && FOLDER_ID_RE.test(id));
   const folderOf = (f) => (f && typeof f.id === "string" && FOLDER_ID_RE.test(f.id) && f.mimeType === FOLDER_MIME && !f.trashed ? { id: f.id, name: displayText(f.name, 200) || "Untitled folder" } : null);

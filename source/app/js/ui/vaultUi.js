@@ -824,7 +824,14 @@ export function createVaultUi(ctx) {
     if (!ok) return;
     await ctx.flush();
     toast(`Switching the main location to "${loc.name}"…`);
-    const r = await store.makeMain(loc.id);
+    let r;
+    try {
+      r = await store.makeMain(loc.id);
+    } catch (e) {
+      // The roles switched but the first sync failed: say so (the error also shows on the location).
+      if (aborted(e) || mainLoc()?.id !== loc.id) throw e;
+      return toast(`"${loc.name}" is now the main location, but the first sync failed: ${e?.message ?? e}`, "error");
+    }
     if (r.needsPermission) {
       arm();
       toast(`"${loc.name}" is now the main location. ${CLOUD[loc.type] ? "Sign in" : "Reconnect"} to start syncing.`);
@@ -841,8 +848,9 @@ export function createVaultUi(ctx) {
   const backupNowTo = (loc) => run("Back up", async () => {
     toast(`Copying to "${loc.name}"…`);
     await ctx.flush();
-    await store.backupNow(loc.id);
-    toast(`Copied to "${loc.name}".`);
+    const r = await store.backupNow(loc.id);
+    if (r?.paused) toast(`Nothing was copied to "${loc.name}": encrypted storage is locked. Unlock the app, then try again.`, "error");
+    else toast(`Copied to "${loc.name}".`);
   });
   const restoreFrom = (loc) => run("Restore", async () => {
     await ctx.flush();
@@ -921,8 +929,9 @@ export function createVaultUi(ctx) {
         { class: "loc-actions" },
         loc.state === "needs-permission" ? btn(CLOUD[loc.type] ? "Sign In" : "Reconnect", CLOUD[loc.type] ? "log-in" : "refresh-cw", reconnectAll) : null,
         locked && /unlock to sync/.test(loc.error) ? btn("Unlock", "lock-keyhole-open", () => unlockLoc(loc), "loc-unlock") : null,
-        isMain && !needs ? btn(coolLabel("Pull"), "download", () => transfer("pull"), "", !!coolLeft()) : null,
-        isMain && !needs ? btn(coolLabel("Push"), "upload", () => transfer("push"), "", !!coolLeft()) : null,
+        // During the cooldown these stay clickable and say how long is left, like the menu items.
+        isMain && !needs ? btn(coolLabel("Pull"), "download", () => coolWait("Pull") || transfer("pull")) : null,
+        isMain && !needs ? btn(coolLabel("Push"), "upload", () => coolWait("Push") || transfer("push")) : null,
         !isMain ? btn("Make Main", "folder-sync", () => makeMain(loc)) : null,
         !isMain && !needs ? btn("Back Up Now", "upload", () => backupNowTo(loc), "loc-backup", loc.state === "syncing" || !!s.job) : null,
         !isMain && !needs ? btn("Restore Backup", "rotate-ccw", () => restoreFrom(loc)) : null,

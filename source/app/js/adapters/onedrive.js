@@ -15,8 +15,8 @@
 //   single-page apps); after that the location asks for one click to sign in again.
 // The handle (stored in IndexedDB as the location's handle) is plain data:
 //   { cloud: "onedrive", v: 1, tokenKey, folder, account: { id, hint } }
-import { authorize, tokenStore, authedFetch, permissionError, refreshAccess, cloudWarning, MAX_CLOUD_FILE_BYTES, onRedirectPurpose, registerLocationFromRedirect, newTokenKey, validTokenKey } from "./oauth.js";
-import { cleanFolderName } from "./gdrive.js";
+import { authorize, tokenStore, permissionError, refreshAccess, cloudWarning, MAX_CLOUD_FILE_BYTES, onRedirectPurpose, registerLocationFromRedirect, newTokenKey, validTokenKey } from "./oauth.js";
+import { cleanFolderName, timedAuthedFetch } from "./gdrive.js";
 import { unionFolderRecords, FOLDERS_KEY } from "./layoutIo.js";
 
 export const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -58,7 +58,7 @@ onRedirectPurpose("add-onedrive", async (rec, purpose, { handles }) => {
   return `Added "${onedriveName(handle)}".`;
 });
 
-/** The provider. deps (tests): { fetch, handles, sleep, now, win } */
+/** The provider. deps (tests): { fetch, handles, sleep, now, win, timeoutMs } */
 export function onedriveProvider(handle, deps = {}) {
   const h = sanitizeOnedriveHandle(handle);
   if (!h) throw new Error("This OneDrive location's settings are damaged. Remove it and add it again.");
@@ -85,7 +85,8 @@ export function onedriveProvider(handle, deps = {}) {
     });
     return renewing;
   }
-  const http = (url, init = {}) => authedFetch(url, init, { getToken, label: "OneDrive", fetch: fetchFn, sleep: deps.sleep });
+  const authed = timedAuthedFetch(fetchFn, deps.timeoutMs, "OneDrive");
+  const http = (url, init = {}) => authed(url, init, { getToken, sleep: deps.sleep });
   const item = (path) => `${APPROOT}:/${enc(h.folder)}${path ? `/${enc(path)}` : ""}:`;
   const fail = (what, res) => Object.assign(new Error(`OneDrive couldn't ${what} (HTTP ${res.status}).`), { status: res.status });
 

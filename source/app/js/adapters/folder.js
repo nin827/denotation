@@ -1286,29 +1286,65 @@ export function createFolderAdapter(cache, {
     backupDirty = false;
     for (const l of backups()) if (ready(l)) await runBackup(l).catch(() => {});
   }
-  function runBackup(l) {
-    l.busy = (l.busy ?? Promise.resolve()).then(() => backupOnce(l)).catch((e) => failLoc(l, e));
+  /**
+   * Queue a copy to backup `l` (one at a time per backup). explicit (Back Up Now): re-read the backup in full and show
+   * "Copying…" from the start (as does a first copy); an auto copy shows it only once it has something to write. A failed copy forgets the
+   * cached listing, so the next one re-reads the backup (it may have been changed outside the app).
+   * -> resolves "paused" when nothing was copied because encrypted storage is locked.
+   */
+  function runBackup(l, opts) {
+    l.busy = (l.busy ?? Promise.resolve()).then(() => backupOnce(l, opts)).catch((e) => {
+      l.known = null;
+      l.v2 = null;
+      if (l.role === "backup" && locs.includes(l)) failLoc(l, e);
+    });
     return l.busy;
   }
-  async function backupOnce(l) {
-    if (l.role !== "backup" || !ready(l) || paused()) return;
-    if (l.state === "synced" || l.state === "error") setLoc(l, "syncing"); // shown as "Copying…" until it ends
+  const planWrites = (plan) => plan.toRemote.length + plan.deleteRemote.length + plan.writeTombstones.length + plan.removeTombstones.length > 0;
+  async function backupOnce(l, { explicit = false } = {}) {
+    if (l.role !== "backup" || !ready(l)) return;
+    if (paused()) return "paused";
+    if (explicit) {
+      l.known = null;
+      l.v2 = null;
+    }
+    // "Copying…": from the start for Back Up Now, else only once there is something to write (no flicker)
+    const prev = { state: l.state, error: l.error };
+    let shown = false;
+    const ui = {
+      show() {
+        if (shown || l.role !== "backup" || (l.state !== "synced" && l.state !== "error")) return;
+        shown = true;
+        setLoc(l, "syncing");
+      },
+      // the location stopped being a backup (Make Main, Remove) during an await: stop, and undo "Copying…"
+      gone() {
+        if (l.role === "backup" && locs.includes(l)) return false;
+        if (shown && l.role !== "main" && l.state === "syncing") setLoc(l, prev.state, prev.error);
+        return true;
+      }
+    };
+    if (explicit || !l.lastSyncAt) ui.show(); // Back Up Now and a first copy: from the start
     // Backups follow this device's setting (which follows the main); resume or start a job first.
     await inspect(l, await readManifestFile(l.provider));
+    if (ui.gone()) return;
     if (keyring && l.mode !== wantedMode()) {
       await transform(l, wantedMode());
       l.known = null;
       l.v2 = null;
+      if (ui.gone()) return;
     }
     // layout: a flat location is moved to layout 2 first (a new one starts there)
     const lay = await ensureLayout(l, await readManifestFile(l.provider));
+    if (ui.gone()) return;
     l.layout = lay.layout;
-    if (lay.layout === 2) return backupOnce2(l);
+    if (lay.layout === 2) return backupOnce2(l, ui);
     const now = Date.now();
     if (!l.known) {
       const records = new Map();
       for (const col of COLS) for (const r of (await readRecords(l.provider, col, dek())).values()) records.set(keyOf(col, r.id), { collection: col, id: r.id, at: stamp(r), rec: r });
       const tombs = new Map((await readTombs(l.provider, now, dek())).tombs.map((t) => [keyOf(t.collection, t.id), t]));
+      if (ui.gone()) return;
       l.known = { records, tombs };
     }
     if (!main()) for (const t of await localTombs()) if (t.deletedAt < now - TOMBSTONE_TTL_MS) await cache.remove(TOMBS, t.id);
@@ -1322,6 +1358,8 @@ export function createFolderAdapter(cache, {
     plan.deleteRemote = plan.deleteRemote.filter((c) => !foreign.has(keyOf(c.collection, c.id)));
     plan.writeTombstones = plan.writeTombstones.filter((t) => !foreign.has(keyOf(t.collection, t.id)));
     plan.forgetLocalTombstones = [];
+    if (ui.gone()) return;
+    if (planWrites(plan)) ui.show();
     await applyPlan(plan, {
       getLocal: (c, id) => cache.get(c, id),
       putRemote: async (c, id, r) => {
@@ -1355,10 +1393,14 @@ export function createFolderAdapter(cache, {
   }
 
   /** A backup in layout 2: the same moves as the main, copy-only (nothing the app didn't delete itself is removed). */
-  async function backupOnce2(l) {
+  async function backupOnce2(l, ui) {
     const ctx = ctxFor(l);
     const now = Date.now();
-    if (!l.v2) l.v2 = { loc: await readLocation(ctx, { withFiles: !!files && bytesCapable(l) }) };
+    if (!l.v2) {
+      const read = await readLocation(ctx, { withFiles: !!files && bytesCapable(l) });
+      if (ui.gone()) return;
+      l.v2 = { loc: read };
+    }
     const loc = l.v2.loc;
     if (!main()) for (const t of await localTombs()) if (t.deletedAt < now - TOMBSTONE_TTL_MS) await cache.remove(TOMBS, t.id);
     const local = { pages: await cache.list("pages"), rows: await cache.list("rows") };
@@ -1373,6 +1415,8 @@ export function createFolderAdapter(cache, {
     plan.deleteRemote = plan.deleteRemote.filter((c) => !foreign.has(keyOf(c.collection, c.id)));
     plan.writeTombstones = plan.writeTombstones.filter((t) => !foreign.has(keyOf(t.collection, t.id)));
     plan.forgetLocalTombstones = [];
+    if (ui.gone()) return;
+    if (planWrites(plan)) ui.show();
     applyingFiles = true;
     try {
       await applyV2(l, { local, loc, ctx, legacyOnly: new Set() }, plan, "push", { copyOnly: true });
@@ -1641,8 +1685,14 @@ export function createFolderAdapter(cache, {
       if (!l) throw new Error("That storage location no longer exists. Reload the page and try again.");
       if (l.role === "main") return { id };
       await adapter.flush();
-      await l.busy?.catch(() => {}); // a copy to it still running finishes first
+      // A copy to it still running finishes first, and so does any copy queued meanwhile: wait until the queue stops
+      // growing, then switch roles with no await in between (a copy queued later sees the new role and does nothing).
+      for (let p; p !== l.busy; ) {
+        p = l.busy;
+        await p?.catch(() => {});
+      }
       if (l.role === "main") return { id };
+      if (!locs.includes(l)) throw new Error("That storage location no longer exists. Reload the page and try again.");
       const old = main();
       if (old) {
         clearTimers();
@@ -1771,8 +1821,9 @@ export function createFolderAdapter(cache, {
       if (!l || l.role !== "backup") throw new Error("That location is not a backup.");
       if (!ready(l)) throw new Error(`"${l.name}" needs access first.`);
       await adapter.flush();
-      await runBackup(l);
+      const r = await runBackup(l, { explicit: true });
       if (l.state === "error" || l.state === "needs-permission" || l.state === "locked") throw new Error(l.error || `Couldn't copy to "${l.name}".`);
+      return { paused: r === "paused" };
     },
     /**
      * Read a backup as vault JSON files for importFiles(). Records are restamped to now so they win
