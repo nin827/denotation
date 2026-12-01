@@ -1,0 +1,39 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { rangeIds, pruneSelection, topLevel, commonTargets, pagesLabel } from "../../source/app/js/pageSelect.js";
+
+test("rangeIds runs either way and falls back", () => {
+  const o = ["a", "b", "c", "d"];
+  assert.deepEqual(rangeIds(o, "b", "d"), ["b", "c", "d"]);
+  assert.deepEqual(rangeIds(o, "d", "b"), ["b", "c", "d"]);
+  assert.deepEqual(rangeIds(o, "c", "c"), ["c"]);
+  assert.deepEqual(rangeIds(o, "zz", "c"), ["c"]);
+  assert.deepEqual(rangeIds(o, "a", "zz"), []);
+});
+
+test("pruneSelection drops vanished ids", () => {
+  assert.deepEqual(pruneSelection(new Set(["a", "x", "b"]), ["b", "a"]), ["a", "b"]);
+});
+
+test("topLevel skips pages under a selected page", () => {
+  const pages = [{ id: "a", parentId: null }, { id: "b", parentId: "a" }, { id: "c", parentId: "b" }, { id: "d", parentId: null }];
+  assert.deepEqual(topLevel(pages, ["a", "c", "d"]).map((p) => p.id), ["a", "d"]);
+  assert.deepEqual(topLevel(pages, ["c"]).map((p) => p.id), ["c"]);
+  assert.deepEqual(topLevel(pages, ["nope"]), []);
+});
+
+test("topLevel survives a parent cycle", () => {
+  const pages = [{ id: "a", parentId: "b" }, { id: "b", parentId: "a" }];
+  assert.doesNotThrow(() => topLevel(pages, ["a"]));
+});
+
+test("commonTargets is the intersection", () => {
+  const t = { 1: [{ id: "x" }, { id: "y" }], 2: [{ id: "y" }, { id: "z" }] };
+  assert.deepEqual(commonTargets([{ id: 1 }, { id: 2 }], (p) => t[p.id]).map((x) => x.id), ["y"]);
+  assert.deepEqual(commonTargets([], () => []), []);
+});
+
+test("pagesLabel pluralises", () => {
+  assert.equal(pagesLabel(1), "1 page");
+  assert.equal(pagesLabel(3), "3 pages");
+});

@@ -11,7 +11,7 @@ import { openModal } from "./ui/modal.js";
 import { setPrintMode, setPrintSetup } from "./ui/printMode.js";
 import { setRowCreator } from "./ui/relationEditors.js";
 import { loadPrefs, applyPrefs, savePrefs, openSettings } from "./ui/appearance.js";
-import { toast, errorToast } from "./ui/dialogs.js";
+import { toast, errorToast, confirmDialog } from "./ui/dialogs.js";
 import { pickCsv } from "./ui/csvFile.js";
 import { createVaultUi } from "./ui/vaultUi.js";
 import { createFolderAdapter, folderSupported } from "./adapters/folder.js";
@@ -635,6 +635,40 @@ function drawSidebar() {
       if (!await archiveWithConfirm(env, p)) return;
       if (view) return route();
       if (currentId && isArchived(pages, pages.find((x) => x.id === currentId))) env.leave([p.id]);
+    },
+    // Batch actions from the sidebar selection: ask once, redraw once, return true when they went through.
+    onBatchMove: async (list, parentId) => {
+      await persistence.flush();
+      let moved = 0;
+      for (const p of list) if (await ws.movePage(p.id, parentId)) moved++;
+      await refresh();
+      toast(moved ? `${moved} page${moved === 1 ? "" : "s"} moved.` : "Nothing was moved.", "info");
+      return true;
+    },
+    onBatchArchive: async (list) => {
+      const n = list.length;
+      if (!await confirmDialog(`Archive ${n} page${n === 1 ? "" : "s"}? They leave the page tree and search and become read-only. Restore them any time from Archive in the workspace menu.`, { title: "Archive pages", confirmLabel: "Archive", danger: false })) return false;
+      await persistence.flush();
+      for (const p of list) await ws.archivePage(p.id);
+      await refresh();
+      toast(`${n} page${n === 1 ? "" : "s"} archived.`, "info", { action: { label: "Undo", run: async () => {
+        for (const p of list) await ws.unarchivePage(p.id);
+        await refresh();
+      } }, sticky: false });
+      if (view) route();
+      else if (currentId && isArchived(pages, pages.find((x) => x.id === currentId))) env.leave(list.map((p) => p.id));
+      return true;
+    },
+    onBatchTrash: async (list) => {
+      const n = list.length;
+      if (!await confirmDialog(`Move ${n} page${n === 1 ? "" : "s"} to trash? You can restore them from Trash.`, { title: "Move to trash", confirmLabel: "Move to Trash" })) return false;
+      await persistence.flush();
+      for (const p of list) await ws.trashPage(p.id);
+      await refresh();
+      toast(`${n} page${n === 1 ? "" : "s"} moved to trash.`);
+      if (view === "trash") route();
+      else if (currentId && isTrashed(pages, pages.find((x) => x.id === currentId))) env.leave(list.map((p) => p.id));
+      return true;
     },
     footer: buildFooter()
   });

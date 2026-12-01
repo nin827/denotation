@@ -11,6 +11,7 @@ import { aliasOf } from "./pageRefs.js";
 import { moveTargets } from "../moveTargets.js";
 import { currentInstallMode, promptInstall } from "../pwa.js";
 import { repoGroups, members as groupMembers, colorHue } from "../groups.js";
+import { rangeIds, pruneSelection, topLevel, commonTargets, pagesLabel } from "../pageSelect.js";
 import { groupMenuItems, pageGroupItem, folderItem, newGroupDialog } from "./groupsUi.js";
 
 const collapsed = new Set();
@@ -62,6 +63,77 @@ const finePointer = () => matchMedia("(pointer: fine)").matches;
 const DROP_CLASSES = ["drop-before", "drop-after", "drop-into"];
 const clearDrops = () => document.querySelectorAll(".side-item.drop-before, .side-item.drop-after, .side-item.drop-into").forEach((r) => r.classList.remove(...DROP_CLASSES));
 const call = (name) => (...args) => P[name](...args);
+// Selecting several pages: Ctrl/Cmd+click toggles, Shift+click picks a range, the page menu's "Select" starts it on touch.
+// While anything is selected, a plain click toggles too. The state lives here; rows and the bar are repainted in place.
+const sel = new Set();
+let selAnchor = null;
+let selRepo;
+let selEl = null;
+const selOrder = () => [...new Set([...selEl.querySelectorAll(".side-list .side-item[data-id]")].map((r) => r.dataset.id))];
+const selPages = () => topLevel(P.live ?? [], [...sel]);
+function clearSel() {
+  sel.clear();
+  selAnchor = null;
+  paintSel();
+}
+function toggleSel(id) {
+  if (sel.has(id)) sel.delete(id);
+  else sel.add(id);
+  selAnchor = id;
+  paintSel();
+}
+function rangeSel(id) {
+  if (selAnchor == null || !sel.size) return toggleSel(id);
+  for (const x of rangeIds(selOrder(), selAnchor, id)) sel.add(x);
+  paintSel();
+}
+// Runs a batch action over the actionable pages (not repositories); the selection clears once it went through.
+async function batch(name, ...args) {
+  const all = selPages();
+  const list = all.filter((p) => p.type !== "repo");
+  const skipped = all.length - list.length;
+  if (skipped) toast(`${pagesLabel(skipped)} skipped: repositories can't be moved, archived or trashed.`, "info");
+  if (!list.length) return;
+  if (await P[name](list, ...args)) clearSel();
+}
+const batchMoveItems = () => {
+  const list = selPages().filter((p) => p.type !== "repo");
+  return commonTargets(list, (p) => moveTargets(P.live, p)).map((t) => ({ label: t.title || "Untitled", icon: pageIcon(t), onSelect: () => batch("onBatchMove", t.id) }));
+};
+const batchMenu = () => [
+  { label: "Move to:", icon: ico("corner-up-right"), items: batchMoveItems() },
+  { label: "Archive", icon: ico("archive"), onSelect: () => batch("onBatchArchive") },
+  { separator: true },
+  { label: "Move to trash", icon: ico("trash"), danger: true, onSelect: () => batch("onBatchTrash") },
+  { separator: true },
+  { label: "Clear selection", icon: ico("x"), onSelect: clearSel }
+];
+function paintSel() {
+  const el = selEl;
+  if (!el) return;
+  for (const row of el.querySelectorAll(".side-item[data-id]")) {
+    const on = sel.has(row.dataset.id);
+    row.classList.toggle("selected", on);
+    const mark = row.querySelector(":scope > .side-check");
+    if (on && !mark) row.append(h("span", { class: "side-check", role: "img", "aria-label": "Selected" }, ico("check")));
+    else if (!on && mark) mark.remove();
+  }
+  el.querySelector(".side-selbar")?.remove();
+  const list = el.querySelector(".side-list");
+  if (!sel.size || !list) return;
+  const btn = (label, icon, onClick, extra = "") => h("button", { type: "button", class: `side-selbtn${extra}`, onClick }, ico(icon), h("span", {}, label));
+  list.before(h("div", { class: "side-selbar", role: "toolbar", "aria-label": "Selected pages" },
+    h("span", { class: "side-selcount", role: "status" }, `${sel.size} selected`),
+    btn("Move to\u2026", "corner-up-right", (e) => openMenu(e.currentTarget, batchMoveItems(), { width: 230, empty: "No place to move them" }), ""),
+    btn("Archive", "archive", () => batch("onBatchArchive")),
+    btn("Move to Trash", "trash", () => batch("onBatchTrash"), " danger"),
+    btn("Clear", "x", clearSel)));
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !sel.size) return;
+  if (document.querySelector(".menu, .modal, dialog[open]") || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable) return;
+  clearSel();
+});
 let built = null; // { el, sig, list } of the last full build
 const sigOf = (live, locked, repoId, showHidden, favOpen, tplOpen, labelSig, sort) => {
   const dates = sort.some((s) => s.key === "created" || s.key === "modified");
@@ -107,6 +179,14 @@ export function renderSidebar(el, props) {
   const here = activeRepo(pages, currentId);
   props.live = live; // read at click time by the menus
   props.here = here;
+  selEl = el;
+  if (here?.id !== selRepo) {
+    selRepo = here?.id;
+    sel.clear();
+    selAnchor = null;
+  }
+  const kept = new Set(pruneSelection(sel, live.map((p) => p.id)));
+  for (const id of [...sel]) if (!kept.has(id)) sel.delete(id);
   if (here && ancestors(pages, currentId).some((p) => p.id === here.id)) pickRepo(here.id); // remember it for views without a page (graph, trash)
   const sig = sigOf(live, locked, here?.id, showHidden, favOpen, tplOpen, `${showName ? 1 : 0}${showId ? 1 : 0}`, sort);
   if (built && built.el === el && built.sig === sig && el.contains(built.list)) {
@@ -114,6 +194,7 @@ export function renderSidebar(el, props) {
     for (const row of el.querySelectorAll(".side-item.active")) row.classList.remove("active");
     if (currentId && !view) for (const row of el.querySelectorAll(`.side-item[data-id="${CSS.escape(currentId)}"]`)) row.classList.add("active");
     if (footer && el.lastElementChild !== footer) el.lastElementChild.replaceWith(footer);
+    paintSel();
     return;
   }
   const shown = treePages(live, showHidden); // hidden pages (and their children) leave the tree unless "Show: Hidden files" is on
@@ -167,6 +248,7 @@ export function renderSidebar(el, props) {
       e.stopPropagation();
       const rect = e.currentTarget.getBoundingClientRect();
       const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: rect.left + 24, y: rect.bottom };
+      if (sel.size > 1 && sel.has(p.id)) return openMenu(anchor ?? at, stepAside(batchMenu()), { width: 230 });
       const canHold = p.type === "doc" || p.type === "repo";
       // Groups: create / open, frequent edits, move, "Other" (rare or technical), then destructive. No empty groups.
       const repoPage = ancestors(P.live, p.id).find((x) => x.type === "repo");
@@ -205,7 +287,8 @@ export function renderSidebar(el, props) {
           { label: "Rename", icon: ico("pencil"), onSelect: () => onRename(p) },
           { label: "Duplicate", icon: ico("copy"), onSelect: () => onDuplicate(p) },
           p.type !== "repo" ? { label: p.favorite ? "Remove from favourites" : "Add to favourites", icon: ico("star"), onSelect: () => onFavorite(p) } : null,
-          pageGroupItem(P.env, p, repoPage)
+          pageGroupItem(P.env, p, repoPage),
+          { label: sel.has(p.id) ? "Deselect" : "Select", icon: ico("square-check"), stay: true, onSelect: () => toggleSel(p.id) }
         ],
         moveSub.length ? [{ label: "Move:", icon: ico("arrow-up-down"), items: moveSub }] : [],
         [{ label: "Other:", icon: ico("ellipsis"), items: other }],
@@ -269,6 +352,12 @@ export function renderSidebar(el, props) {
         clearDrops();
       }
     } : {};
+    // Ctrl/Cmd toggles, Shift picks a range, a plain click toggles while a selection exists, else it opens the page.
+    const pick = (e) => {
+      if (e.shiftKey) return rangeSel(p.id);
+      if (e.ctrlKey || e.metaKey || sel.size) return toggleSel(p.id);
+      onOpen(p.id);
+    };
     let press = null;
     let longPressed = false; // a long-press opened the menu: swallow the click that follows the finger lifting
     const cancelPress = () => {
@@ -285,15 +374,22 @@ export function renderSidebar(el, props) {
           ...dnd,
           role: "link",
           tabindex: 0,
-          onClick: () => {
+          onMousedown: (e) => {
+            if (e.shiftKey) e.preventDefault(); // no text selection while picking a range
+          },
+          onClick: (e) => {
             if (longPressed) {
               longPressed = false;
               return;
             }
-            onOpen(p.id);
+            pick(e);
           },
           onKeydown: (e) => {
-            if (e.key === "Enter") onOpen(p.id);
+            if (e.key === "Enter") pick(e);
+            else if (e.key === " " && sel.size) {
+              e.preventDefault();
+              toggleSel(p.id);
+            }
           },
           onContextmenu: (e) => {
             if (press !== null) longPressed = true; // the browser's own long-press contextmenu beat our timer
@@ -568,6 +664,7 @@ export function renderSidebar(el, props) {
     footer
   );
   built = { el, sig, list: el.querySelector(".side-list") };
+  paintSel();
   startMarquees(el);
 }
 const HOLD_MS = 2e3;
