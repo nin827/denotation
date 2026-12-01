@@ -389,7 +389,7 @@ function searchList({ placeholder, items, onPick, empty }) {
         main,
         h("button", { type: "button", class: "ip-act", title: it.action.label, "aria-label": `${it.action.label}: ${it.label}`, onClick: () => it.action.run(it) }, ico(it.action.icon))
       );
-    }) : [h("div", { class: "ip-empty" }, empty)].filter(Boolean));
+    }) : [h("div", { class: "ip-empty" }, typeof empty === "function" ? empty(input.value.trim()) : empty)].filter(Boolean));
     list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
   };
   input.addEventListener("input", () => {
@@ -563,7 +563,7 @@ export function openInlinePicker(kind, ctx, { onPick, onCancel, presetId } = {})
     const dbs = sourceList(ctx.livePages()); // data sources first, then other databases, then table sources
     const sl = searchList({
       placeholder: "Search databases\u2026",
-      empty: "No databases yet.",
+      empty: (q) => dbs.length ? `No database matches \u201c${q}\u201d.` : "No databases yet.",
       items: dbs.map((p) => ({ label: sourceLabel(p), hint: p.dataSource ? "data source" : p.virtual ? "read-only" : "", p })),
       onPick: (it) => {
         state.db = it.p;

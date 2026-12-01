@@ -1,4 +1,4 @@
-import { detectShortcut, toggleMarker, scanTokens, replaceNthToken, buildToken } from "../blocks/inline.js";
+import { detectShortcut, detectFenceEnter, toggleMarker, scanTokens, replaceNthToken, buildToken } from "../blocks/inline.js";
 import { findRepo, constantsOf, formatConstant } from "../constants.js";
 import {
   isTexty,
@@ -627,12 +627,21 @@ export function createBlockEditor(container, ctx) {
     if (!items.length) return closeSlash();
     showPageMenu(b, ta, items);
   }
+  // `{{` opens the database-value picker only after a short pause: typing on (`{{= 1+2}}`, `{{date:2026-12-01}}`) writes a text token.
+  let braceTimer = 0;
+  const VALUE_PICKER_DELAY = 450;
   function updateTrigger(b, ta) {
     const caret = ta.selectionStart;
     const before = ta.value.slice(0, caret);
+    clearTimeout(braceTimer);
     if (b.type !== "code" && before.endsWith("{{")) {
       closeSlash();
-      return openPicker(b, ta, "value", caret - 2, caret);
+      braceTimer = setTimeout(() => {
+        const el = root.querySelector(`textarea[data-id="${b.id}"]`);
+        if (!el || document.activeElement !== el || el.selectionStart !== caret || !el.value.slice(0, caret).endsWith("{{")) return;
+        openPicker(b, el, "value", caret - 2, caret);
+      }, VALUE_PICKER_DELAY);
+      return;
     }
     const wiki = b.type !== "code" && before.includes("[[") ? wikiTrigger(before) : null;
     if (wiki) return openWikiMenu(b, ta, wiki, caret);
@@ -713,7 +722,7 @@ export function createBlockEditor(container, ctx) {
         label: entry.label,
         icon: ico(entry.icon),
         hint,
-        onSelect: () => openPicker(b, ta, entry.inline, start, caret, entry.presetId)
+        onSelect: () => openPicker(b, ta, entry.inline, start, caret, entry.presetId, true)
       } : {
         label: labelFor(entry, args),
         icon: ico(entry.icon),
@@ -724,7 +733,8 @@ export function createBlockEditor(container, ctx) {
     return out;
   }
   // Open the inline picker and put the chosen token in place of text[start, end).
-  function openPicker(b, ta, kind, start, end, presetId) {
+  // `dropTyped`: opened from the slash menu, so cancelling removes the typed "/query" it started from.
+  function openPicker(b, ta, kind, start, end, presetId, dropTyped = false) {
     const id = b.id;
     const refocus = (pos) => {
       const el = root.querySelector(`textarea[data-id="${id}"]`);
@@ -744,7 +754,19 @@ export function createBlockEditor(container, ctx) {
         save();
         refocus(start + token.length);
       },
-      onCancel: () => refocus(Math.min(end, (b.text ?? "").length))
+      onCancel: () => {
+        if (dropTyped) {
+          const cur = b.text ?? "";
+          if (cur.slice(start, end).startsWith("/")) {
+            b.text = cur.slice(0, start) + cur.slice(end);
+            const el = root.querySelector(`textarea[data-id="${id}"]`);
+            if (el) el.value = b.text;
+            save();
+          }
+          return refocus(Math.min(start, (b.text ?? "").length));
+        }
+        refocus(Math.min(end, (b.text ?? "").length));
+      }
     });
   }
   function openSlashMenu(b, ta, m, caret, kind) {
@@ -872,6 +894,9 @@ export function createBlockEditor(container, ctx) {
     }
     if (e.key === "Enter" && !e.shiftKey && !isCode) {
       e.preventDefault();
+      // ```js then Enter: a code block in that language (Space does the same, see detectShortcut)
+      const fence = b.type === "p" && collapsed && ta.selectionStart === ta.value.length && !hasChildren(b) ? detectFenceEnter(ta.value) : null;
+      if (fence) return applyShortcut(b, fence);
       return split(b, ta);
     }
     if ((e.key === "Backspace" || e.key === "Delete") && collapsed && !isCode && ta.value.includes("{{")) {
@@ -1097,7 +1122,15 @@ export function createBlockEditor(container, ctx) {
       clip.block = clip.list[0];
       try {
         const inline = await inlineResolver(ctx, blockTexts(list));
-        await navigator.clipboard.writeText(blocksToMarkdown(list, { ...mdCtx, inline }));
+        // synced blocks copy as the text of their content: load it first (the Markdown writer reads it synchronously)
+        const synced = new Map();
+        const refs = [];
+        walk(list, (x) => {
+          if (x.type === "synced" && x.ref) refs.push(x.ref);
+        });
+        for (const ref of new Set(refs)) synced.set(ref, (await Promise.resolve(ctx.getSync?.(ref)).catch(() => null))?.page?.blocks ?? []);
+        const syncBlocks = (ref) => (synced.get(ref) ?? []).filter((x) => x.type !== "synced");
+        await navigator.clipboard.writeText(blocksToMarkdown(list, { ...mdCtx, inline, syncBlocks }));
       } catch {
       }
       if (cut) {
@@ -1434,7 +1467,7 @@ export function createBlockEditor(container, ctx) {
     };
     // pressed while it did not have focus: a code block's textarea is always in edit mode, but not "being edited" until then
     let idleAtDown = false;
-    const forced = (t) => !!t.closest?.(".tbl-cell, .bm-card, .page-link") || !!t.closest?.(".t-code") && t.matches?.("textarea.blk-ta") && idleAtDown;
+    const forced = (t) => !!t.closest?.(".tbl-cell, .bm-card, .page-link, nav.toc, nav.crumbs, input.caption") || !!t.closest?.(".t-code") && t.matches?.("textarea.blk-ta") && idleAtDown;
     const open = (row, anchor, target = null) => {
       const b = blockOf(row);
       if (!b) return false;

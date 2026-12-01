@@ -77,7 +77,7 @@ export function filterCatalog(query, entries = CATALOG) {
     const label = e.label.toLowerCase();
     const hay = `${label} ${e.keywords}`;
     if (!words.every((w) => hay.includes(w))) continue;
-    scored.push([label.startsWith(words[0]) ? 0 : label.includes(words[0]) ? 1 : 2, e]);
+    scored.push([label === q ? -1 : label.startsWith(words[0]) ? 0 : label.includes(words[0]) ? 1 : 2, e]);
   }
   return scored.sort((a, b) => a[0] - b[0]).map((s) => s[1]);
 }

@@ -203,7 +203,7 @@ export function plotChipAction(el, ctx, apply) {
 export function pickPlot(ctx, { onPick, onCancel } = {}, spec) {
   let saved = false;
   openPlotEditor({
-    spec, ctx, title: "Insert inline graph", always: true,
+    spec, ctx, title: "Insert inline graph", always: true, isNew: true,
     onSave: (next) => {
       const token = plotToken(next);
       if (!token) return;
@@ -224,7 +224,7 @@ const fmt = (n) => (n === undefined || n === null ? "" : String(Number(Number(n)
  * The dedicated editor (a popover next to its anchor on desktop, a bottom sheet on phones). Works on a copy; Esc, a click outside or Done saves
  * through onSave(spec) when something changed, Cancel leaves the graph as it was.
  */
-export function openPlotEditor({ spec, ctx, title, onSave, onClose, always = false, anchor }) {
+export function openPlotEditor({ spec, ctx, title, onSave, onClose, always = false, isNew = false, anchor }) {
   const start = cleanPlot(spec);
   const st = {
     fns: start.fns.map((f) => ({ expr: f.expr, hue: f.hue })),
@@ -399,9 +399,11 @@ export function openPlotEditor({ spec, ctx, title, onSave, onClose, always = fal
 
   let cancelled = false;
   let committed = false;
+  let confirmed = false; // Done / Insert pressed (a new chip is only inserted then, never by Esc or a click outside)
   const commit = () => {
     if (cancelled || committed) return;
     committed = true;
+    if (isNew && !confirmed) return;
     const next = readState().spec;
     if (always || !same(next, start)) onSave(next);
   };
@@ -409,7 +411,7 @@ export function openPlotEditor({ spec, ctx, title, onSave, onClose, always = fal
     anchor, width: 780,
     title,
     content: body,
-    actions: [{ label: "Cancel", run: () => { cancelled = true; } }, { label: "Done", class: "primary" }],
+    actions: [{ label: "Cancel", run: () => { cancelled = true; } }, { label: isNew ? "Insert" : "Done", class: "primary", run: () => { confirmed = true; } }],
     onClose: () => {
       commit();
       onClose?.();

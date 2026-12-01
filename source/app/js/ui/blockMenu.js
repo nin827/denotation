@@ -222,7 +222,7 @@ export function openBlockMenu(anchor, b, inst, a, { target = null, multi = null 
     items.push({
       label: "Random order",
       icon: ico("shuffle"),
-      hint: b.shuffle ? "on" : "off",
+      checked: !!b.shuffle,
       onSelect: () => a.setShuffle(b, !b.shuffle)
     });
   }

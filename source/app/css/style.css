@@ -171,7 +171,7 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: calc(var(--ra
 .banner { display: flex; gap: var(--sp-8); align-items: center; flex-wrap: wrap; background: color-mix(in srgb, var(--c-red) 14%, var(--bg)); border-radius: var(--radius); padding: 6px 10px; margin: 8px 0; font-size: var(--fs-md); }
 .quick-row { display: flex; gap: var(--sp-6); min-height: 28px; margin-top: 6px; }
 .quick { font-size: var(--fs-sm); }
-.title-row { display: flex; align-items: center; gap: var(--sp-12); }
+.title-row { display: flex; align-items: center; gap: var(--sp-12); position: relative; }
 .page-icon { font-size: 2.2rem; line-height: 1; border: 0; background: transparent; padding: 2px 4px; }
 .page-icon.empty { color: var(--muted); opacity: .6; display: inline-flex; align-items: center; justify-content: center; width: calc(1em + 8px); height: calc(1em + 4px); }
 .page-icon.empty .row-icon-ph { font-size: 0; display: block; width: 14px; height: 2px; border-radius: 1px; background: currentColor; } /* a centred bar: the "—" glyph sits low in some fonts */
@@ -180,6 +180,9 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: calc(var(--ra
   .page-icon.empty { opacity: 0; }
   .title-row:hover .page-icon.empty, .title-row:focus-within .page-icon.empty { opacity: .6; }
   .page-icon.empty:hover, .page-icon.empty:focus-visible { opacity: 1; }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 700px) {
+  .title-row > .page-icon.empty { position: absolute; right: 100%; top: 0; margin-right: var(--sp-2); }   /* sits in the left margin, so the title stays flush and nothing shifts on hover */
 }
 .page-title { flex: 1; min-width: 0; border: 0; background: transparent; font-size: clamp(1.45rem, 6.2vw, 2rem); font-weight: 700; padding: 0; margin-bottom: 12px; text-overflow: ellipsis; }
 .page-title:focus { outline: none; }
@@ -260,6 +263,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .t-callout { background: var(--bg-soft); border-radius: var(--radius); padding: 8px 10px; margin: 4px 0; }
 .callout-icon { border: 0; background: transparent; font-size: 1.2rem; padding: 0; flex: 0 0 1.8em; text-align: center; height: 1.8em; }
 .divider { border: 0; border-top: 1px solid var(--border); margin: 10px 0; }
+.blk-row.t-divider { min-height: 24px; display: flex; align-items: center; }   /* tall enough for its own handle; the rule stays centred */
+.blk-row.t-divider > .divider { flex: 1; margin: 0; }
 
 .code-box { position: relative; background: var(--bg-soft); border-radius: var(--radius); padding: 10px 12px; margin: 4px 0; }
 .code-box .blk-ta { font-family: var(--mono); font-size: var(--fs-md); white-space: pre; overflow-x: auto; overflow-wrap: normal; }
@@ -293,7 +298,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .img-empty .hint { margin: 0; }
 .img-empty .hint:last-child { flex-basis: 100%; }
 .img-fail { background: var(--bg-soft); color: var(--muted); border-radius: var(--radius); padding: 14px; font-size: var(--fs-md); }
-.caption { width: 100%; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-md); padding: 2px 0; }
+.caption { width: 100%; white-space: normal; overflow-wrap: anywhere; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-md); padding: 2px 0; }
 .caption:focus { outline: none; }
 
 .bookmark { display: flex; gap: var(--sp-8); align-items: center; margin: 4px 0; flex-wrap: wrap; }
@@ -304,7 +309,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .bm-url { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .toc { display: grid; gap: var(--sp-2); padding: 6px 0; }
-.toc-item { color: var(--muted); text-decoration: none; font-size: var(--fs-ui); padding: 1px 4px; border-radius: var(--r-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-item { color: var(--muted); text-decoration: none; font-size: var(--fs-ui); padding: 1px 4px; border-radius: var(--r-xs); overflow-wrap: anywhere; }
 .toc-item:hover { background: var(--bg-hover); color: var(--text); }
 .toc-item.l2 { margin-left: 14px; } .toc-item.l3 { margin-left: 28px; } .toc-item.l4 { margin-left: 42px; }
 
@@ -795,7 +800,8 @@ body { overscroll-behavior-y: none; }
   .row-props { gap: var(--sp-12); }
   .cal-title { min-width: 0; flex: 1; }
   .chart { overflow-x: auto; }
-  .chart-svg { min-width: 560px; }   /* keeps axis labels readable; the chart scrolls in its own box */
+  .chart-svg { min-width: 560px; }
+  .chart-block { max-width: 100%; overflow-x: auto; }   /* a chart block scrolls in its own box, never the page */   /* keeps axis labels readable; the chart scrolls in its own box */
   .chart-txt { font-size: var(--fs-sm); }
   .board { scroll-snap-type: x proximity; }
   .board-col { scroll-snap-align: start; }

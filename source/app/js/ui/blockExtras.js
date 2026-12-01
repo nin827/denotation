@@ -1,3 +1,5 @@
+import { ico } from "../icons/index.js";
+import { errorToast } from "./dialogs.js";
 // Block settings live in the block menu (the ≡ handle, right-click, long-press, Shift+F10), never in a bar in the page flow.
 // A block body registers a function for its block object; openBlockMenu asks for the items every time the menu opens, so
 // they always reflect the current state. fn({ target }) gets the element that was right-clicked (a table cell, say) or null.
@@ -11,7 +13,9 @@ export function setBlockMenu(block, fn) {
 export function blockMenuExtras(block, opts = {}) {
   try {
     return registry.get(block)?.(opts) ?? [];
-  } catch {
-    return [];
+  } catch (e) {
+    console.error("Block menu items failed:", e);
+    errorToast("Could not load this block's settings.", e, "The rest of the menu still works.");
+    return [{ label: "Block settings unavailable", icon: ico("info"), disabled: true }];
   }
 }

@@ -11,8 +11,14 @@ export function detectShortcut(text) {
   if (m = /^> ([\s\S]*)$/.exec(text)) return { type: "toggle", rest: m[1] };
   if (m = /^" ([\s\S]*)$/.exec(text)) return { type: "quote", rest: m[1] };
   if (/^(---|\*\*\*|___)$/.test(text)) return { type: "divider", rest: "" };
-  if (m = /^```(\w*)$/.exec(text)) return { type: "code", props: { lang: m[1] || "plain" }, rest: "" };
+  // a code fence converts on Space (```js then a space), so the language typed after the backticks becomes the block's language
+  if (m = /^```(\w{0,20}) $/.exec(text)) return { type: "code", props: { lang: m[1].toLowerCase() || "plain" }, rest: "" };
   return null;
+}
+/** The same code fence, completed with Enter instead of Space (no trailing space in the text). */
+export function detectFenceEnter(text) {
+  const m = /^```(\w{0,20})$/.exec(text);
+  return m ? { type: "code", props: { lang: m[1].toLowerCase() || "plain" }, rest: "" } : null;
 }
 // ---------- inline tokens: {{kind:arg|arg|...}} ----------
 // Args escape \\, | and } with a backslash. Unknown kinds or invalid args are not tokens (they stay literal text).
@@ -357,6 +363,20 @@ export function parseInline(s) {
       LINK_AT.lastIndex = i;
       const m = LINK_AT.exec(s);
       if (m) {
+        if (/^[a-z][a-z0-9+.-]*:/i.test(m[2]) && !isSafeHref(m[2])) {
+          // a blocked link (javascript:, data:, ...) stays as the plain text that was typed, up to its closing bracket
+          let end = i + m[1].length + 3;
+          let depth = 1;
+          while (end < s.length && depth > 0 && s[end] !== "\n") {
+            if (s[end] === "(") depth++;
+            else if (s[end] === ")") depth--;
+            end++;
+          }
+          if (depth !== 0) end = i + m[0].length;
+          buf += s.slice(i, end);
+          i = end;
+          continue;
+        }
         flush();
         out.push({ t: "link", href: m[2], children: parseInline(m[1]) });
         i += m[0].length;
