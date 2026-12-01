@@ -613,7 +613,8 @@ export function renderSidebar(el, props) {
         { label: "AI access\u2026", icon: ico("bot"), onSelect: () => onPageAiAccess(here) }
       ] } : null,
       here ? { separator: true } : null,
-      { label: "New repository\u2026", icon: ico("plus"), onSelect: () => onCreate("repo", null) }
+      { label: "New repository\u2026", icon: ico("plus"), onSelect: () => onCreate("repo", null) },
+      { label: "Add example pages", icon: ico("sparkles"), onSelect: () => call("onAddExamples")() }
     ].filter(Boolean) },
     { separator: true },
     { label: "Show:", icon: ico("eye"), items: [

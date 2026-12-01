@@ -716,7 +716,7 @@ const idbRecords = (page, re) =>
     page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
     await page.goto(`http://127.0.0.1:${PORT}${targets[0]}`);
     await page.waitForSelector(".side-item");
-    await page.locator(".side-item", { hasText: "Welcome to Denotation" }).click();
+    await page.locator(".side-item", { hasText: "Writing basics" }).click();
     await page.waitForSelector(".page-title");
     const pageMenu = async (re, inOther = false) => {
       await page.locator(".page-actions button[aria-label='Page options']").click();
@@ -754,8 +754,8 @@ const idbRecords = (page, re) =>
     await page.waitForSelector(".side-templates + .side-item", { timeout: 3000 }).catch(() => errs.push("Templates group does not list the template"));
     await page.locator(".act-new").click();
     await page.locator(".menu-item", { hasText: "From template" }).click();
-    await page.locator(".menu-item", { hasText: "Welcome to Denotation" }).click();
-    await page.waitForFunction(() => !document.querySelector(".banner-template") && document.querySelector(".page-title")?.value === "Welcome to Denotation", null, { timeout: 5000 }).catch(() => errs.push("From template did not open a new page"));
+    await page.locator(".menu-item", { hasText: "Writing basics" }).click();
+    await page.waitForFunction(() => !document.querySelector(".banner-template") && document.querySelector(".page-title")?.value === "Writing basics", null, { timeout: 5000 }).catch(() => errs.push("From template did not open a new page"));
     if (!(await page.locator(".pp-row").count())) errs.push("template copy has no properties");
     if (!(await page.locator(".auto-callout").count())) errs.push("template copy has no automatic callout");
     // archive + restore

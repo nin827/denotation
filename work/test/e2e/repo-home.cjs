@@ -44,7 +44,7 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     ok(await page.locator(".repo-contents .repo-actions .act-new-page").count() === 1, "no New Page button in Contents");
     ok(await page.locator(".page-head .fav").count() === 0, "favourite star shown on a repository");
     const name0 = (await stored(repoId)).name;
-    ok(name0 === "my_repository", `migrated name: ${name0}`);
+    ok(name0 === "getting_started", `migrated name: ${name0}`);
     ok((await page.locator(".repo-name").textContent()) === name0, "name not shown under the title");
     // blocks on top, contents below
     const order = () => page.evaluate(() => [...document.querySelector("#main").children].map((e) => e.classList.contains("repo-contents") ? "contents" : e.classList.contains("doc-body") ? "blocks" : null).filter(Boolean).join(","));
@@ -96,7 +96,7 @@ const shot = (page, name) => process.env.SHOT_DIR ? page.screenshot({ path: `${p
     // Rename: label + name
     await menu("Rename");
     await page.waitForSelector(".modal .repo-name-input");
-    ok(await page.locator(".modal .repo-label-input").inputValue() === "My repository", "label field not filled");
+    ok(await page.locator(".modal .repo-label-input").inputValue() === "Getting started", "label field not filled");
     ok(await page.locator(".modal .repo-name-input").inputValue() === name0, "name field not filled");
     await page.fill(".modal .repo-label-input", "Home base");
     await page.fill(".modal .repo-name-input", "home base");

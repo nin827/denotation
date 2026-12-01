@@ -2,6 +2,7 @@ import { config } from "./config.js";
 import { createStore } from "./store.js";
 import { registerFlushHook } from "./adapters/indexeddb.js";
 import { newBlock } from "./blocks/model.js";
+import { buildStarter } from "./starter.js";
 import { batchLabel, skippedNote } from "./pageSelect.js";
 import { isTrashed, isHidden, isArchived, inTemplate, createWorkspace } from "./workspace.js";
 import { h } from "./ui/dom.js";
@@ -601,6 +602,7 @@ function drawSidebar() {
     onOpen: (id) => env.open(id),
     onRedraw: drawSidebar,
     onCreate: createPage,
+    onAddExamples: addExamples,
     onImportCsv: importCsv,
     onTrash: trashPage,
     onRename: renamePage,
@@ -785,63 +787,21 @@ function buildFooter() {
     input
   );
 }
+/** First run: the starter repository (js/starter.js). "Add example pages" in the workspace menu builds the same one again. */
 async function seed() {
-  const N = newBlock;
-  const repo = await ws.createPage({ type: "repo", title: "My repository" });
-  const welcome = await ws.createPage({ title: "Welcome to Denotation", parentId: repo.id });
-  welcome.icon = "icon:hand";
-  const sub = await ws.createPage({ title: "A sub-page", parentId: welcome.id });
-  sub.blocks = [N("p", { text: "Sub-pages live inside their parent. Use the breadcrumb above to go back." })];
-  await ws.savePage(sub);
-  const toggle = N("toggle", { text: "Toggle lists fold away" });
-  toggle.children = [N("p", { text: "Press Tab to nest a block under a toggle, Shift+Tab to move it back out." })];
-  const fold = N("h3", { text: "Toggle headings fold too", fold: true });
-  fold.children = [N("p", { text: "Make any heading foldable from its handle menu." })];
-  const table = N("table", { rows: 3, cols: 4 });
-  table.cells = [["Name", "Rows", "Columns", "Note"], ["Table", "any", "any", "Type /table 4x5"], ["Columns", "-", "2 to 6", "Type /columns 3"]];
-  const cols = N("columns", { count: 2 });
-  cols.children[0].children = [N("h4", { text: "Left column" }), N("p", { text: "Drag blocks between columns by their handle." })];
-  cols.children[1].children = [N("h4", { text: "Right column" }), N("todo", { text: "Try a to-do" })];
-  welcome.blocks = [
-    N("h1", { text: "Welcome" }),
-    N("p", { text: "Denotation is a small Notion-style workspace you can bend to your needs. Hover a block and use the three-line handle at its left to change type, move, copy, link or delete it. Type `/` for every block type." }),
-    N("callout", { text: "Select text and press Ctrl/Cmd+B, I, E or K for bold, italic, code or link. Or just type the markdown.", icon: "icon:lightbulb" }),
-    N("toc"),
-    N("h2", { text: "Blocks" }),
-    toggle,
-    fold,
-    N("quote", { text: "Quotes and callouts take colours from the handle menu." }),
-    N("h2", { text: "Layout" }),
-    table,
-    cols,
-    N("h2", { text: "Pages" }),
-    N("page", { ref: sub.id }),
-    N("p", { text: "Open **Column type demo** in the sidebar to see Dictionary and Array columns. Click the open icon on a row to open it as a full page. These are example entries; delete them whenever you like." })
-  ];
-  await ws.savePage(welcome);
-  const demo = await ws.createPage({ type: "database", title: "Column type demo", parentId: repo.id });
-  // name = the identifier formulas use ([scores]); label = what headers show
-  const col = (name, label, type, cfg) => ({ id: crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`, name, label, type, config: cfg });
-  demo.rowPages = true; // the demo row shows its page body
-  const [nameCol] = demo.columns;
-  const tags = col("tags", "Tags", "array", { itemType: "text", size: null });
-  const scores = col("scores", "Scores (3)", "array", { itemType: "number", size: 3 });
-  const contact = col("contact", "Contact", "dictionary", {
-    mode: "strict",
-    fields: [{ key: "email", type: "text" }, { key: "age", type: "number" }]
-  });
-  const extra = col("extra", "Extra", "dictionary", { mode: "loose" });
-  await ws.updateColumns(demo, [nameCol, tags, scores, contact, extra]);
-  const row = await ws.createRow(demo);
-  Object.assign(row.values, {
-    [nameCol.id]: "Ada Lovelace",
-    [tags.id]: ["math", "poetry"],
-    [scores.id]: [9, 8, 10],
-    [contact.id]: { email: "ada@example.com", age: 36 },
-    [extra.id]: { born: 1815, famous: true }
-  });
-  row.blocks = [N("p", { text: "Every database row is also a page. Write notes here." })];
-  await ws.saveRow(row);
+  const { pages: made } = await buildStarter(ws);
+  if (!location.hash) history.replaceState(null, "", `#page-${made.welcome.id}`); // open Welcome first (no hashchange yet)
+}
+async function addExamples() {
+  try {
+    await persistence.flush();
+    const { pages: made } = await buildStarter(ws);
+    await refresh();
+    env.open(made.welcome.id);
+    toast("Example pages added.");
+  } catch (e) {
+    errorToast("Could not add the example pages.", e, "Try again.");
+  }
 }
 window.addEventListener("unhandledrejection", (e) => {
   toast(e.reason?.message || "Something went wrong, so your last change may not be saved. Reload the page and check it.", "error");

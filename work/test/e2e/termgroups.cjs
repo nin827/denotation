@@ -80,9 +80,10 @@ async function addMember(page, group, member) {
   check(await tree.locator("li[data-tree='Group1'] li[data-tree='Term1A']").count() === 1, "nested tree shows Term1A under Group1 under All");
   // filters
   await page.locator(".tm-kind").selectOption("groups");
-  check(await page.locator(".tm-row").count() === 4, "groups filter shows 4, got " + await page.locator(".tm-row").count());
+  // the starter repository already has one group (Core team) and one level-2 term (Epic)
+  check(await page.locator(".tm-row").count() === 5, "groups filter shows 5, got " + await page.locator(".tm-row").count());
   await page.locator(".tm-kind").selectOption("L2");
-  check(await page.locator(".tm-row").count() === 1, "level filter");
+  check(await page.locator(".tm-row").count() === 2, "level filter");
   await page.locator(".tm-kind").selectOption("all");
 
   // @ mention in a definition

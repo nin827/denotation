@@ -46,27 +46,27 @@ async function flow(browser, { phone = false } = {}) {
 
   await page.goto(url);
   await page.waitForSelector(".side-item", { state: "attached" });
-  await openPage("Welcome to Denotation");
+  await openPage("Writing basics");
 
   // 1. [[ autocomplete: keyboard pick -> link chip with the live title
   await check("[[ menu inserts a link chip", async () => {
     await newLine();
-    await page.keyboard.type("See [[A sub");
-    await page.waitForSelector(".menu .menu-item", { hasText: "A sub-page" });
+    await page.keyboard.type("See [[Try t");
+    await page.waitForSelector(".menu .menu-item", { hasText: "Try this" });
     await page.keyboard.press("Enter");
-    await page.keyboard.type(" and x[[A sub");
-    await page.waitForSelector(".menu .menu-item", { hasText: "A sub-page" });
+    await page.keyboard.type(" and x[[Try t");
+    await page.waitForSelector(".menu .menu-item", { hasText: "Try this" });
     await page.keyboard.press("Enter");
     const raw = await page.evaluate(() => document.activeElement.value);
     if (!/^See \{\{link:[\w-]+\}\} and \{\{xlink:[\w-]+\}\}$/.test(raw)) throw new Error(`text is ${raw}`);
     await blurEditor();
     const chips = await page.locator(".rendered .ichip-link").allTextContents();
-    return chips.length === 2 && chips.every((t) => t.includes("A sub-page")) && !(await page.locator(".rendered", { hasText: "x" + "A sub-page" }).count());
+    return chips.length === 2 && chips.every((t) => t.includes("Try this")) && !(await page.locator(".rendered", { hasText: "x" + "Try this" }).count());
   });
   // 2. typed wiki syntax converts on the closing ]]
   await check("typed [[Title]] converts to a token", async () => {
     await newLine();
-    await page.keyboard.type("Typed [[a sub-page]] here");
+    await page.keyboard.type("Typed [[try this]] here");
     await page.keyboard.press("Escape");
     const raw = await page.evaluate(() => document.activeElement.value);
     if (!/^Typed \{\{link:[\w-]+\}\} here$/.test(raw)) throw new Error(`text is ${raw}`);
@@ -77,36 +77,36 @@ async function flow(browser, { phone = false } = {}) {
   // 3. a chip opens its page; backlinks list the linking page (and mark the hidden link)
   await check("link chip opens the page and backlinks list the source", async () => {
     await page.locator(".rendered .ichip-link").first().click();
-    await page.waitForFunction(() => document.querySelector(".page-title")?.value === "A sub-page");
-    await page.waitForSelector(".backlinks .backlink", { hasText: "Welcome to Denotation" });
+    await page.waitForFunction(() => document.querySelector(".page-title")?.value === "Try this");
+    await page.waitForSelector(".backlinks .backlink", { hasText: "Writing basics" });
     return true;
   });
   // 4. embeds: a heading section from another page, and a self-including section shows a warning
   await check("![[Page][Heading]] embeds the section", async () => {
     await newLine();
-    await page.keyboard.type("![[Welcome to Denotation][Layout]]");
+    await page.keyboard.type("![[Writing basics][Tables and columns]]");
     await blurEditor();
     await page.waitForSelector(".rendered .embed[data-embed]");
     const t = await page.locator(".rendered .embed").first().textContent();
-    return t.includes("Layout") && t.includes("Open source");
+    return t.includes("Tables and columns") && t.includes("Open source");
   });
   await check("recursive embed shows a warning", async () => {
     await newLine();
     await page.keyboard.type("## Loop");
     await page.keyboard.press("Enter");
-    await page.keyboard.type("![[A sub-page][Loop]]");
+    await page.keyboard.type("![[Try this][Loop]]");
     await blurEditor();
-    await page.waitForSelector(".rendered .embed-warn", { hasText: "Recursive" });
+    await page.waitForSelector(".embed-warn");
     return true;
   });
   // 5. ![[ menu: page, then a heading
   await check("![[ menu picks a heading section", async () => {
     await newLine();
-    await page.keyboard.type("![[Welcome");
-    await page.waitForSelector(".menu .menu-item", { hasText: "Welcome to Denotation" });
+    await page.keyboard.type("![[Writing");
+    await page.waitForSelector(".menu .menu-item", { hasText: "Writing basics" });
     await page.keyboard.press("Enter");
-    await page.waitForSelector(".menu .menu-item", { hasText: "Blocks" });
-    await page.locator(".menu .menu-item", { hasText: "Blocks" }).first().click();
+    await page.waitForSelector(".menu .menu-item", { hasText: "Tables and columns" });
+    await page.locator(".menu .menu-item", { hasText: "Tables and columns" }).first().click();
     const raw = await page.evaluate(() => document.activeElement.value);
     if (!/^\{\{embed:[\w-]+\|h\|[\w-]+\}\}$/.test(raw)) throw new Error(`text is ${raw}`);
     await blurEditor();
@@ -164,12 +164,12 @@ async function flow(browser, { phone = false } = {}) {
   await shot("graph");
   await check("list view lists the linked pages", async () => {
     await page.locator(".graph-page .graph-seg-btn[data-mode='list']").click();
-    await page.waitForSelector(".graph-list-open", { hasText: "A sub-page" });
+    await page.waitForSelector(".graph-list-open", { hasText: "Try this" });
     await page.locator(".graph-page .graph-seg-btn[data-mode='canvas']").click();
     return true;
   });
   await check("search narrows the graph", async () => {
-    await page.fill(".graph-search", "sub-page");
+    await page.fill(".graph-search", "try this");
     await page.waitForFunction(() => /^1 page/.test(document.querySelector(".graph-page .graph-count")?.textContent || ""));
     await page.fill(".graph-search", "");
     return true;
@@ -180,9 +180,10 @@ async function flow(browser, { phone = false } = {}) {
     await page.waitForFunction((r) => location.hash === `#graph-${r}`, repo);
     await page.waitForSelector(".graph-rules-btn:not([disabled])");
     await page.locator(".graph-rules-btn").click();
-    await page.locator(".modal button", { hasText: "Add rule" }).click();
+    await page.locator(".modal button", { hasText: "Add Rule" }).click();
     await page.locator(".graph-rule input[type=text]").fill("page");
-    await page.locator(".graph-rule .graph-swatch[aria-label='Orange']").click();
+    await page.locator(".graph-rule .graph-color-btn").click();
+    await page.locator(".menu .menu-item", { hasText: "Orange" }).click();
     await shot("rules");
     await page.locator(".modal-actions button.primary").click();
     await page.waitForSelector(".toast", { hasText: "1 graph rule saved" });

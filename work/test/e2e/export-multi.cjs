@@ -100,7 +100,7 @@ function unzip(buf, raw = false) {
   const clean = (t) => t.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   check(view && clean(files[view])[0] === "Name,Extra", `view headers: ${view && clean(files[view])[0]}`);
   check(all && clean(files[all])[0] === "Name,Tags,Scores (3),Contact,Extra", `all headers: ${all && clean(files[all])[0]}`);
-  check(view && /^Ada Lovelace,/.test(clean(files[view])[1] ?? ""), "view row");
+  check(view && /^Nora Finch,/.test(clean(files[view])[1] ?? ""), "view row");
   // the preset restores in a new session of the window
   await page.locator("button[aria-label='Workspace menu']").click();
   await page.locator(".menu-item", { hasText: /^Manage/ }).click();
@@ -221,7 +221,7 @@ function unzip(buf, raw = false) {
   check(names.some((n) => /^Intro \d{4}-\d{2}-\d{2}\.md$/.test(n)), `per-item name: ${names}`);
   check(names.length === 2, `2 files expected: ${names}`);
   const demo = files["Column type demo.csv"] ?? "";
-  check(/Name/.test(demo) && /Tags/.test(demo) && /Ada Lovelace/.test(demo), "csv content (all columns)");
+  check(/Name/.test(demo) && /Tags/.test(demo) && /Nora Finch/.test(demo), "csv content (all columns)");
   const openMixed = async () => {
     await p2.keyboard.press("Escape");
     await p2.locator("button[aria-label='Page options']").click();
